@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">PetalBook</string>
+    <string name="update_title">Update Android System WebView</string>
+    <string name="update_text">PetalBook shows its pages with this part of Android, and the version on this device is too old. Update it, then open PetalBook again.</string>
+    <string name="update_action">Update</string>
+    <string name="failed_title">The page could not be loaded</string>
+    <string name="failed_text">What you saved is not affected.</string>
+    <string name="try_again">Try again</string>
+    <string name="not_here">Not available here</string>
+    <plurals name="unread">
+        <item quantity="one">%1$s, %2$d unread</item>
+        <item quantity="other">%1$s, %2$d unread</item>
+    </plurals>
+</resources>

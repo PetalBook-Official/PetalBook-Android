@@ -1,0 +1,69 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id("com.android.application")
+}
+
+fun setting(file: String, name: String) =
+    (JsonSlurper().parseText(providers.fileContents(rootProject.layout.projectDirectory.file(file)).asText.get()) as Map<*, *>)[name] as String
+
+// The one server the app talks to, built in: nothing at run time can name another.
+val origin = setting("server.json", "origin").also { require(Regex("https://[a-z0-9.-]+").matches(it)) { "server.json: the origin is https, a host and nothing more" } }
+
+android {
+    namespace = "app.petalbook.android"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "app.petalbook.android"
+        // Core's docs/design/android-web-view.md: before Android 11 the keyboard covers the page.
+        minSdk = 30
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        buildConfigField("String", "ORIGIN", "\"$origin\"")
+    }
+
+    buildFeatures { buildConfig = true }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        // Core's interface, made by scripts/web.sh.
+        getByName("main").assets.srcDir("../vendor/assets")
+        // The test server of this machine, where scripts/dev-server.sh named one. Never in a release.
+        getByName("debug").res.srcDir("../dev/res")
+    }
+
+    androidResources {
+        // The interface holds no such files; what begins with "_" or "." is left out by default, and nothing may be.
+        ignoreAssetsPattern = "!.DS_Store"
+    }
+
+    lint {
+        abortOnError = true
+        // English and Chinese are written; which SDK is the newest is not this build's question.
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "OldTargetApi")
+    }
+}
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.18.0")
+    testImplementation("junit:junit:4.13.2")
+}
+
+// The interface in the package is the one that core.json names, or there is no package.
+val checkInterface by tasks.registering {
+    val wanted = setting("core.json", "commit")
+    val stamp = rootProject.layout.projectDirectory.file("vendor/assets/web/commit.txt").asFile
+    doLast {
+        val found = if (stamp.isFile) stamp.readText().trim() else "none"
+        if (found != wanted) throw GradleException("The interface in vendor/assets/web is of Core $found, core.json names $wanted: run scripts/web.sh")
+    }
+}
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(checkInterface)
+}

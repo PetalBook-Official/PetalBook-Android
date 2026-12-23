@@ -76,5 +76,5 @@ export const look = (p) => p.run(() => {
   document.body.append(d)
   const c = getComputedStyle(d), env = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(parseFloat)
   d.remove()
-  return { same: window.__mark === 1, at: location.pathname, size: `${innerWidth}x${innerHeight}`, visual: Math.round(visualViewport.height), env, shellBottom: document.documentElement.style.getPropertyValue('--shell-bottom'), top: Math.round([...document.querySelectorAll('.ProseMirror > *')].find((e) => e.getBoundingClientRect().bottom > 60)?.getBoundingClientRect().top ?? 0), dark: document.documentElement.classList.contains('dark'), sideways: document.documentElement.scrollWidth > innerWidth }
+  return { same: window.__mark === 1, at: location.pathname, size: `${innerWidth}x${innerHeight}`, visual: Math.round(visualViewport.height), env, shellBottom: document.documentElement.style.getPropertyValue('--shell-bottom'), top: Math.round([...document.querySelectorAll('.ProseMirror > *')].find((e) => e.getBoundingClientRect().bottom > 60)?.getBoundingClientRect().top ?? 0), dark: document.documentElement.classList.contains('dark'), line: Math.round(document.querySelector('.ProseMirror > p')?.getBoundingClientRect().height ?? 0), sideways: document.documentElement.scrollWidth > innerWidth }
 })

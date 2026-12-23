@@ -12,8 +12,11 @@ The window has one web view for as long as the app runs. Turning, splitting, fol
 goes, another text size or language, light and dark: none of them loads the page again. Android would make the activity
 anew for each; the manifest names them all, and `Shell.configured` does what is left to do.
 
-The page is opened again only when its process has ended, at the same address. If that happens twice within ten seconds,
-the app stops and says so, with "Try again". When Android ends the app in the background, the history of the page comes
+The page takes over the system's text size when it changes, without loading.
+
+The page is opened again only when its process has ended, at the same address; in the background, only once the app comes
+to the front. If that happens twice within ten seconds, the app stops and says so, with "Try again". The same holds for a
+page that was refused, as after a form posted to the server. When Android ends the app in the background, the history of the page comes
 back with it.
 
 ## The bridge
@@ -84,7 +87,8 @@ a touch, and `WebView.goBack` jumps over them, so neither is used.
   the app answers back and sends the event `nav.back`. While it was no, the app has no part in back: the system shows where
   it leads, and leaves the app. A new document, or the end of the page's process, counts as no until it says otherwise.
 - **Core does not send it yet.** Until it does, each back asks the page: is there a page before, or a layer open? Then
-  `history.back()` in the page, else the app goes to the background. In that time the system cannot show beforehand that
+  `history.back()` in the page, else the app goes to the background. A page that does not answer within a second counts as no,
+  and does not go back later. In that time the system cannot show beforehand that
   back leaves the app.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
 - With the keyboard up, the first back only puts the keyboard away. That is the system's.

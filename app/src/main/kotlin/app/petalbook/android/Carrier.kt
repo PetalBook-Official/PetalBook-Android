@@ -15,8 +15,8 @@ class Carrier(private val origin: Origin, private val assets: AssetManager) {
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         if (origin.place(url.toString()) != Origin.Place.INSIDE) {
-            // Pictures of other sites are the page's business (its policy says what it may load), another page is not.
-            return if (request.isForMainFrame) refusal(403, "Forbidden") else null
+            // Pictures of other sites are the page's business (its policy says what it may load), another page or frame is not.
+            return if (Route.isShown(request.isForMainFrame, request.requestHeaders)) refusal(403, "Forbidden") else null
         }
         if (Route.of(url.path ?: "/") == Route.Server) {
             // What the server answers is data, never a page or a frame, however it was asked for.

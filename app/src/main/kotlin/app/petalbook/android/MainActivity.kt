@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -68,7 +69,8 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         // Back from the store, with a web view that is new enough.
-        if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName)) recreate()
+        if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
+        shell?.seen(true)
     }
 
     override fun onConfigurationChanged(configuration: Configuration) {
@@ -84,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        shell?.seen(false)
         // The sign-in must not be lost when the system ends the app a moment later.
         if (shell != null) android.webkit.CookieManager.getInstance().flush()
     }
@@ -114,6 +117,7 @@ class MainActivity : Activity() {
         }
     }
 
+    @SuppressLint("GestureBackNavigation") // Android 13 and later have the callback above.
     @Deprecated("Up to Android 12")
     override fun onBackPressed() = shell?.goBack(::leave) ?: leave()
 

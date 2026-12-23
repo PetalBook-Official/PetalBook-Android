@@ -72,6 +72,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun save(state: Bundle) = state.putBundle(STATE, Bundle().also(page::save))
     fun close() = page.close()
 
+    /** The app is in front, or no longer. */
+    fun seen(seen: Boolean) {
+        page.isSeen = seen
+    }
+
     /** The window was turned, split or folded, or the system's look, language or text size changed. The page stays. */
     fun configured() {
         if (scale != scaleNow()) {
@@ -81,7 +86,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             addBar()
             bottomBar.set(bar)
         } else bottomBar.name()
+        page.sizeText()
         paint(Ground.before(ground, theme, night()))
+        if (notice != null) sayFailed()
         lay(animated = false)
     }
 
@@ -109,6 +116,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         holder.removeAllViews()
         documentStarts()
         lay(animated = false)
+        sayFailed()
+    }
+
+    private fun sayFailed() {
+        notice?.let(root::removeView)
         notice = Notice(activity, ground, R.string.failed_title, R.string.failed_text, R.string.try_again) {
             notice?.let(root::removeView)
             notice = null
@@ -222,14 +234,17 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                     if (!went) leave()
                 }
                 // A page that hangs must not hold the person.
-                root.postDelayed({ answered(false) }, 1000)
-                view.evaluateJavascript(Back.SCRIPT) { answered(it == "true") }
+                root.postDelayed({ answered(false) }, ANSWERS)
+                view.evaluateJavascript(Back.script(System.currentTimeMillis() + ANSWERS)) { answered(it == "true") }
             }
         }
     }
 
     companion object {
         private const val STATE = "page"
+
+        /** How long the page has to say whether it went back, in milliseconds. */
+        private const val ANSWERS = 1000L
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
         fun paint(activity: Activity, ground: Ground) {

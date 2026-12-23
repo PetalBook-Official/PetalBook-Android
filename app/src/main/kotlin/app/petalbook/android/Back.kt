@@ -11,7 +11,7 @@ class Back {
     enum class Answer {
         /** Send `nav.back`. */
         TELL,
-        /** Run [SCRIPT]; where it does not say yes, back is the system's. */
+        /** Run [script]; where it does not say yes, back is the system's. */
         ASK,
         SYSTEM,
     }
@@ -36,6 +36,9 @@ class Back {
     companion object {
         // What Core keeps in each entry of its history: `idx`, how many pages are before it, and `layer`, how many menus and
         // dialogs are open on it.
-        const val SCRIPT = "(s => s && (s.idx > 0 || s.layer > 0) ? (history.back(), true) : false)(history.state)"
+        //
+        // Not after [until], in milliseconds since 1970: a page that was too slow to answer must not go back later, when the
+        // app has left already.
+        fun script(until: Long) = "(s => Date.now() < $until && s && (s.idx > 0 || s.layer > 0) ? (history.back(), true) : false)(history.state)"
     }
 }

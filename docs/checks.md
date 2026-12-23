@@ -35,7 +35,8 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 |---|---|
 | WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
 | WebView 139: home, dark, a document, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard |
-| No WebView | The page that asks for an update, light and dark |
+| No WebView | The page that asks for an update, light and dark. With one installed meanwhile, the interface opens when the app comes to the front again |
+| The page's process ended while the app was in the background (WebView 147) | None is started until the app comes to the front; then the page is there at the same address |
 
 The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
 

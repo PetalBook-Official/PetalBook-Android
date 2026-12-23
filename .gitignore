@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+*.iml
+local.properties
+# Signing material never belongs in the repository.
+*.jks
+*.keystore
+*.p12
+# Core's interface, made by scripts/web.sh.
+vendor/
+# The test server of one machine, made by scripts/dev-server.sh.
+dev/
+tools/dev-server/certs/

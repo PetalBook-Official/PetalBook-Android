@@ -14,7 +14,7 @@ export const sh = (c) => adb('shell', c)
 export const shot = (name) => writeFileSync(path.join(out, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }))
 export const note = (check, what) => { const line = JSON.stringify({ check, ...what }); appendFileSync(path.join(out, 'results.jsonl'), line + '\n'); console.log(line) }
 export const stop = () => sh(`am force-stop ${APP}`)
-export const start = (at) => sh(`am start -W -n ${APP}/.MainActivity${at ? ` --es path '${at}'` : ''}`)
+export const start = (at) => sh(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity${at ? ` --es path '${at}'` : ''}`)
 export const inFront = () => /topResumedActivity.*app\.petalbook\.android/.test(sh('dumpsys activity activities | grep topResumedActivity || true'))
 
 export async function page(limit = 90_000) {

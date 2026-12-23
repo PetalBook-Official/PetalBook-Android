@@ -3,7 +3,7 @@ import { DOCUMENT, drawn, inEditor, look, note, page, sh, shot, sleep, start, st
 sh('cmd uimode night no; cmd window user-rotation lock 0')
 stop(); start(DOCUMENT); const p = await page(); await inEditor(p); await sleep(3000)
 await p.run(() => { window.__mark = 1; document.querySelectorAll('.ProseMirror > *')[4].scrollIntoView({ block: 'start' }) }); await sleep(1500)
-const activity = () => /ActivityRecord\{(\w+)/.exec(sh('dumpsys activity activities | grep -m1 topResumedActivity 2>/dev/null'))?.[1]
+const activity = () => /ActivityRecord\{(\w+)/.exec(sh('dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity'))?.[1]
 const first = activity(), id = sh('pidof app.petalbook.android')
 const cases = {
   turned: ['cmd window user-rotation lock 1', 'cmd window user-rotation lock 0'],

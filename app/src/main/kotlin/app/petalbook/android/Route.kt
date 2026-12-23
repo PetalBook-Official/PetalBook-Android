@@ -22,6 +22,9 @@ sealed interface Route {
             }
         }
 
+        /** Whether the interface draws a page there. */
+        fun isInterface(path: String) = of(path) == File("index.html")
+
         // As Core's own server does it (client/webui): the names of spaces, folders, tags and pages may have a dot.
         private fun isPage(parts: List<String>) = parts.isEmpty() || parts[0] in setOf("s", "f", "t", "p") || '.' !in parts.last()
 

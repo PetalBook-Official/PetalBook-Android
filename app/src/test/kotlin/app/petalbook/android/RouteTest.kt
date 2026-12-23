@@ -14,6 +14,11 @@ class RouteTest {
         for (path in listOf("/", "", "/me", "/s/default/p/01F", "/s/default/f/a.b", "/p/x.y", "/apis")) assertEquals(Route.File("index.html"), Route.of(path))
     }
 
+    @Test fun onlyPagesAreTheInterface() {
+        for (path in listOf("/", "/me", "/s/default/f/a.b")) assertTrue(Route.isInterface(path))
+        for (path in listOf("/x.txt", "/device/x", "/api/meta", "/assets/a.js")) assertFalse(Route.isInterface(path))
+    }
+
     @Test fun filesAreFiles() {
         assertEquals(Route.File("assets/index-1.js"), Route.of("/assets/index-1.js"))
         assertEquals(Route.File("favicon.svg"), Route.of("/favicon.svg"))

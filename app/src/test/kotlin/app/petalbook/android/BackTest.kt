@@ -2,6 +2,7 @@ package app.petalbook.android
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,5 +33,36 @@ class BackTest {
         assertEquals(Back.Answer.SYSTEM, back.answer)
         back.said(true)
         assertEquals(Back.Answer.TELL, back.answer)
+    }
+
+    @Test fun aPressIsSettledOnce() {
+        val back = Back()
+        val first = back.press()!!
+        assertNull(back.press())
+        assertTrue(back.settle(first))
+        assertFalse(back.settle(first))
+        val second = back.press()!!
+        assertFalse(back.settle(first))
+        assertTrue(back.settle(second))
+    }
+
+    @Test fun afterTheAppWasLeftNoPressIsOpen() {
+        val back = Back()
+        val press = back.press()!!
+        back.forget()
+        assertFalse(back.settle(press))
+    }
+
+    @Test fun aNewDocumentOwesNoAnswer() {
+        val back = Back()
+        val press = back.press()!!
+        back.documentStarts()
+        assertFalse(back.settle(press))
+        assertTrue(back.press() != null)
+    }
+
+    @Test fun thePageStopsBeforeTheAppLeaves() {
+        assertTrue(Back.PAGE < Back.APP)
+        assertTrue("Date.now() < 5 " in Back.script(5))
     }
 }

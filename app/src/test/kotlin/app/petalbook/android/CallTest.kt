@@ -35,6 +35,8 @@ class CallTest {
         assertEquals(Call.Painted(Ground(0xFF0A0A0A.toInt(), true)), read("document.painted", "r" to 10, "g" to 10, "b" to 10))
         assertEquals(Call.Painted(Ground(0xFFFDF6E3.toInt(), false)), read("document.painted", "r" to 253, "g" to 246, "b" to 227))
         assertEquals("denied", refused("document.painted", "r" to 256, "g" to 0, "b" to 0))
+        assertEquals(Call.WentBack(3), read("back.went", "press" to 3))
+        assertEquals("denied", refused("back.went", "press" to "3"))
         assertEquals("denied", refused("document.painted", "r" to 1, "g" to 0))
     }
 

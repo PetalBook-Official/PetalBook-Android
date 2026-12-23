@@ -18,6 +18,8 @@ class Back {
 
     private var speaks = false
     private var canGoBack = false
+    private var press = 0
+    private var isOpen = false
 
     /** Whether the app answers back at all. False: the system does as if the app had no word in it. */
     val isOurs: Boolean get() = !speaks || canGoBack
@@ -31,14 +33,39 @@ class Back {
     /** A new document, or the end of the page's process: what the one before said no longer holds. */
     fun documentStarts() {
         canGoBack = false
+        isOpen = false
+    }
+
+    /** A press of back that the page has to answer. Null: it has not answered the one before, and gets no second one. */
+    fun press(): Int? {
+        if (isOpen) return null
+        isOpen = true
+        return ++press
+    }
+
+    /** The app was left: what the page still owes is of no interest. */
+    fun forget() {
+        isOpen = false
+    }
+
+    /** The page answered [press], or its time is over. True for the first of the two: what comes later changes nothing. */
+    fun settle(press: Int): Boolean {
+        if (!isOpen || press != this.press) return false
+        isOpen = false
+        return true
     }
 
     companion object {
+        /** How long the page may take to go back, in milliseconds. After that it does not, not even when it comes to it. */
+        const val PAGE = 1000L
+
+        /** How long the app waits: longer, so that what the page did just in time is heard before the app leaves. */
+        const val APP = 1500L
+
         // What Core keeps in each entry of its history: `idx`, how many pages are before it, and `layer`, how many menus and
         // dialogs are open on it.
         //
-        // Not after [until], in milliseconds since 1970: a page that was too slow to answer must not go back later, when the
-        // app has left already.
+        // Not from [until] on, in milliseconds since 1970: the app has left by then.
         fun script(until: Long) = "(s => Date.now() < $until && s && (s.idx > 0 || s.layer > 0) ? (history.back(), true) : false)(history.state)"
     }
 }

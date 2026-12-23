@@ -75,6 +75,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     /** The app is in front, or no longer. */
     fun seen(seen: Boolean) {
         page.isSeen = seen
+        if (!seen) back.forget()
     }
 
     /** The window was turned, split or folded, or the system's look, language or text size changed. The page stays. */
@@ -134,6 +135,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
             // No browser, or no mail app.
+        } catch (_: SecurityException) {
+            // One that does not let itself be opened from here.
         }
     }
 
@@ -158,6 +161,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 back.said(call.canGoBack)
                 backChanged()
             }
+            is Call.WentBack -> back.settle(call.press)
             is Call.Bar -> {
                 val first = !barWasShown
                 bar = call.bar
@@ -222,29 +226,22 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** [leave]: there is nothing to go back to, and back is the system's. */
     fun goBack(leave: () -> Unit) {
-        when (back.answer) {
-            Back.Answer.SYSTEM -> leave()
-            Back.Answer.TELL -> bridge.send("nav.back", emptyMap())
-            Back.Answer.ASK -> {
-                val view = page.view ?: return leave()
-                var open = true
-                fun answered(went: Boolean) {
-                    if (!open) return
-                    open = false
-                    if (!went) leave()
-                }
-                // A page that hangs must not hold the person.
-                root.postDelayed({ answered(false) }, ANSWERS)
-                view.evaluateJavascript(Back.script(System.currentTimeMillis() + ANSWERS)) { answered(it == "true") }
-            }
+        val answer = back.answer
+        val view = page.view
+        if (answer == Back.Answer.SYSTEM || view == null) return leave()
+        val press = back.press() ?: return
+        fun settled(went: Boolean) {
+            if (back.settle(press) && !went) leave()
         }
+        // A page that hangs must not hold the person.
+        root.postDelayed({ settled(false) }, Back.APP)
+        val until = System.currentTimeMillis() + Back.PAGE
+        if (answer == Back.Answer.TELL) bridge.goBack(press, until)
+        else view.evaluateJavascript(Back.script(until)) { settled(it == "true") }
     }
 
     companion object {
         private const val STATE = "page"
-
-        /** How long the page has to say whether it went back, in milliseconds. */
-        private const val ANSWERS = 1000L
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
         fun paint(activity: Activity, ground: Ground) {

@@ -19,7 +19,12 @@
     for (const handler of [...(handlers.get(name) ?? [])]) handler(payload)
   }
   port.onmessage = ({ data }) => {
-    const { id, event, payload, code, result } = JSON.parse(data)
+    const { id, event, payload, code, result, press, until } = JSON.parse(data)
+    if (press) {
+      // The app waits for a page that is slow, but not for ever: from then on the press is not the page's any more.
+      if (Date.now() >= until) return
+      ask('back.went', { press }).catch(() => {})
+    }
     if (event) return emit(event, payload)
     const call = waiting.get(id)
     waiting.delete(id)

@@ -58,6 +58,8 @@ class MainActivity : Activity() {
                     return@Notice startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
                 } catch (_: ActivityNotFoundException) {
                     // No store on this device: its page in the browser.
+                } catch (_: SecurityException) {
+                    // One that does not let itself be opened from here.
                 }
             }
         })

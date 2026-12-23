@@ -34,6 +34,9 @@ sealed interface Call {
     /** Of the app's own script: the color of the page's ground. */
     data class Painted(val ground: Ground) : Call
 
+    /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
+    data class WentBack(val press: Int) : Call
+
     companion object {
         /** What the page is told it may call. */
         val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.back.state")
@@ -48,6 +51,7 @@ sealed interface Call {
             "theme.set" -> SetTheme(Theme.of(payload["mode"]) ?: throw Refusal.denied())
             "nav.back.state" -> BackState(payload["canGoBack"] as? Boolean ?: throw Refusal.denied())
             "nav.bar" -> Bar(bar(payload, entries))
+            "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }

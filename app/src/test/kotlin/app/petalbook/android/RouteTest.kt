@@ -1,0 +1,34 @@
+package app.petalbook.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RouteTest {
+    @Test fun apiIsTheServers() {
+        for (path in listOf("/api", "/api/", "/api/meta", "//api/meta", "/api/a.html")) assertEquals(Route.Server, Route.of(path))
+    }
+
+    @Test fun pagesAreTheInterfacesOwn() {
+        for (path in listOf("/", "", "/me", "/s/default/p/01F", "/s/default/f/a.b", "/p/x.y", "/apis")) assertEquals(Route.File("index.html"), Route.of(path))
+    }
+
+    @Test fun filesAreFiles() {
+        assertEquals(Route.File("assets/index-1.js"), Route.of("/assets/index-1.js"))
+        assertEquals(Route.File("favicon.svg"), Route.of("/favicon.svg"))
+    }
+
+    @Test fun nothingLeavesTheFolder() {
+        for (path in listOf("/../bridge.js", "/assets/../../bridge.js", "/s/..", "/./x.js", "/a\\..\\b.js", "/a\u0000.js", "/device/api/spaces")) assertEquals(Route.Nothing, Route.of(path))
+    }
+
+    @Test fun whatWouldBeShownIsKnown() {
+        assertTrue(Route.isShown(true, emptyMap()))
+        assertTrue(Route.isShown(false, mapOf("Accept" to "text/html,application/xhtml+xml")))
+        assertTrue(Route.isShown(false, mapOf("accept" to "text/html")))
+        assertTrue(Route.isShown(false, mapOf("Accept" to "*/*", "sec-fetch-dest" to "iframe")))
+        assertFalse(Route.isShown(false, mapOf("Accept" to "*/*", "Sec-Fetch-Dest" to "empty")))
+        assertFalse(Route.isShown(false, mapOf("Accept" to "application/json")))
+    }
+}

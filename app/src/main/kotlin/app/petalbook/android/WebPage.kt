@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -89,6 +90,17 @@ class WebPage(
         Origin.Place.NOWHERE -> true
     }
 
+    /** Once. A page that is lost again within ten seconds would be so forever. */
+    private fun reopen(open: () -> Unit) {
+        val now = SystemClock.elapsedRealtime()
+        val again = ended.let { it != null && now - it < 10_000 }
+        ended = now
+        if (again) {
+            close()
+            failed()
+        } else open()
+    }
+
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = carrier.answer(request)
 
@@ -96,19 +108,21 @@ class WebPage(
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = leads(request.url.toString(), request.isForMainFrame)
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, reload: Boolean) {
-            if (origin.place(url) == Origin.Place.INSIDE) address = url
+            if (origin.place(url) == Origin.Place.INSIDE && Route.of(android.net.Uri.parse(url).path ?: "/") != Route.Server) address = url
+        }
+
+        // Every page of the app is in the package. What fails in the page's place was refused, a posted form for one.
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) = lost(view, request)
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) = lost(view, request)
+
+        private fun lost(view: WebView, request: WebResourceRequest) {
+            if (request.isForMainFrame) view.post { if (view === this@WebPage.view) reopen { view.loadUrl(address) } }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view !== this@WebPage.view) return true
-            val now = SystemClock.elapsedRealtime()
-            val again = ended.let { it != null && now - it < 10_000 }
-            ended = now
-            // A page that ends its process again at once would do so forever.
-            if (again) {
-                close()
-                failed()
-            } else make().loadUrl(address)
+            reopen { make().loadUrl(address) }
             return true
         }
     }

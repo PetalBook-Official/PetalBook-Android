@@ -68,9 +68,13 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        shell?.seen(true)
+    }
+
+    override fun onResume() {
+        super.onResume()
         // Back from the store, with a web view that is new enough.
         if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
-        shell?.seen(true)
     }
 
     override fun onConfigurationChanged(configuration: Configuration) {

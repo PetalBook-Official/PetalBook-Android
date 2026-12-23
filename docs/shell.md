@@ -93,6 +93,11 @@ a touch, and `WebView.goBack` jumps over them, so neither is used.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
 - With the keyboard up, the first back only puts the keyboard away. That is the system's.
 
+**The coming form.** Core is going to send `nav.back.state` as `{does: 'none' | 'web' | 'shell', asks}` in place of
+`{canGoBack}`, and only to an app that lists `nav.layers` as well. `does` says whether back closes something in the page,
+leads to another page, or has nothing to do here. This app takes `{canGoBack}` and does not list `nav.layers`, so with such
+a Core it goes on asking the page as it does now, until it takes the new form.
+
 Back that follows the finger comes later. It belongs where the callback is made (`MainActivity.backChanged`), and
 `nav.back` stays what is sent at its end.
 

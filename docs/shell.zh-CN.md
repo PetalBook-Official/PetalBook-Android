@@ -82,6 +82,10 @@ App 自己的脚本还用这个通道传两件约定之外的事：`document.sta
 - 从 Android 13 起，这是一个回调，只在由 App 处理返回时才注册；更早的版本用返回键。
 - 键盘打开时，第一次返回只收起键盘，这是系统的行为。
 
+**将要改成的形式。** Core 以后发送的 `nav.back.state` 是 `{does: 'none' | 'web' | 'shell', asks}`，不再是 `{canGoBack}`，而且只发给
+同时列出 `nav.layers` 的 App。`does` 说明返回会关闭页面里的某样东西、去另一个页面，还是在这里没有可做的事。本 App 目前接受
+`{canGoBack}`，也没有列出 `nav.layers`，所以遇到这样的 Core 时，仍按现在的方式询问页面，直到改用新的形式。
+
 跟随手指的返回以后再做。它的位置在注册回调的地方（`MainActivity.backChanged`），结束时发送的仍是 `nav.back`。
 
 ## 还没有的部分

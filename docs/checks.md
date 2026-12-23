@@ -11,19 +11,38 @@ real phone, and no time was measured.
 |---|---|
 | Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 80 with the bar |
 | Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
-| Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time |
+| Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
 | Split screen, the settings below | The same page, 411 × 452 dp |
 | Back from a document, from "Me", from search and from the sheet for a new page | One step each. While the keyboard is up, the first back only puts the keyboard away; the next closes the sheet |
-| Back on home | The app goes to the background |
-| `nav.back.state`, said by the check in the page's place | After yes, the event `nav.back` comes once. After no, the system leaves the app |
+| Back on home | The app goes to the background, and is on the same page when it is opened again |
+| `nav.back.state`, said by the check in the page's place | After yes, the event `nav.back` comes once. After no, and after a reload until the page has said something, the system leaves the app |
 | Started without a network | The interface opens and says that it cannot connect |
 | The page's process ended | The page is there again at the same address |
 | The system's theme changed while the app was away | The new color from the first picture of the start on, both ways |
 | `/api` as a frame, an object, a form | Not shown. A posted form leads to a refused page, and the app opens its own again |
-| Another site in the page's place | Opens in the browser, the page stays |
+| Another site in the page's place, or in a new window | Opens in the browser, the page stays |
+| A link of ours to a new window | Opens in the page |
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
-| The icon as a circle, themed, themed and dark | As drawn |
+| The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
+
+**Tablet:** 1280 × 800 dp, Android 17, WebView 149. Home and a document have the web's sidebar and no bar at the bottom.
+With the keyboard up the editing bar stays at the top, and the visual viewport is 424 px high.
+
+**Android 11,** 411 × 914 dp:
+
+| What | Result |
+|---|---|
+| WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
+| WebView 139: home, dark, a document, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard |
+| No WebView | The page that asks for an update, light and dark |
+
+The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
+
+**Not tried:** a WebView that is there but older than 139 (the comparison has unit tests), 140 to 143, Android 12 to 16, a
+real fold with its hinge, a release build, how long anything takes, a screen reader.
+
+**Seen in Core:** with WebView 139 the bullets of a list are missing.
 
 **Known:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
 being repaired there.

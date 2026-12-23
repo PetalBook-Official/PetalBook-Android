@@ -40,11 +40,12 @@ export async function page(limit = 90_000) {
     waiting.set(id, (m) => { clearTimeout(timer); m.error ? no(new Error(m.error.message)) : ok(m.result) })
     socket.send(JSON.stringify({ id, method, params }))
   })
-  const run = async (f, ...args) => {
-    const r = await send('Runtime.evaluate', { expression: `(${f})(${args.map((a) => JSON.stringify(a)).join(',')})`, awaitPromise: true, returnByValue: true })
+  const evaluate = (userGesture) => async (f, ...args) => {
+    const r = await send('Runtime.evaluate', { userGesture, expression: `(${f})(${args.map((a) => JSON.stringify(a)).join(',')})`, awaitPromise: true, returnByValue: true })
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
     return r.result.value
   }
+  const run = evaluate(false)
   const until = async (what, f, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await run(f); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(300) } }
   /** Presses a point of the page. The page begins where the app has put it, which before WebView 144 is not the corner. */
   const tap = async (x, y) => {
@@ -52,7 +53,7 @@ export async function page(limit = 90_000) {
     const top = Number(process.env.PAGE_TOP ?? 0)
     sh(`input tap ${Math.round(x * at.dpr)} ${Math.round((y - at.top) * at.dpr + top)}`)
   }
-  return { send, run, until, tap, close: () => socket.close() }
+  return { send, run, touched: evaluate(true), until, tap, close: () => socket.close() }
 }
 
 /** An entry of the app's bar, as the system's own reader finds it. */

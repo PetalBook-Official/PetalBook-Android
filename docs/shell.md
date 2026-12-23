@@ -15,8 +15,10 @@ anew for each; the manifest names them all, and `Shell.configured` does what is 
 The page takes over the system's text size when it changes, without loading.
 
 The page is opened again only when its process has ended, at the same address; in the background, only once the app comes
-to the front. If that happens twice within ten seconds, the app stops and says so, with "Try again". The same holds for a
-page that was refused, as after a form posted to the server. When Android ends the app in the background, the history of the page comes
+to the front. Lost twice within ten seconds or three times within ten minutes, it is not opened again by itself: the app
+says so, and "Try again" opens the start page, as it may be that one page that cannot be kept open. The address that is
+kept is always one that the interface draws, never a file or an answer of the server. A page that was refused, as after a
+form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. When Android ends the app in the background, the history of the page comes
 back with it.
 
 ## The bridge
@@ -38,8 +40,9 @@ frame again, and `Call` checks every payload before anything is done with it.
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
 bars. `keyboard.frame` is not needed from WebView 139 on.
 
-The app's own script uses the same channel for two things that are not in the contract: `document.starts`, so that a new
-document begins without a bar and hears what covers it, and `document.painted`, the color of the page's ground.
+The app's own script uses the same channel for three things that are not in the contract: `document.starts`, so that a new
+document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`,
+that the page got the event `nav.back` in time.
 
 ## The bar at the bottom
 
@@ -67,7 +70,8 @@ The system's insets go on to the web view unconsumed, the keyboard's too: the pa
 itself. `insets` tells the page in CSS pixels what covers it; `bottom` counts the app's bar, and is 0 while the keyboard
 is up. Less than 120 dp of keyboard is the strip of one on the desk, and the bar stands above it.
 
-All of this is worked out in one place, `Edges.of`.
+All of this is worked out in one place, `Edges.of`. The smallest width of a window is 320 dp. In a split screen
+that gives it less, Android cuts it off.
 
 ## Light and dark
 
@@ -87,10 +91,11 @@ a touch, and `WebView.goBack` jumps over them, so neither is used.
   the app answers back and sends the event `nav.back`. While it was no, the app has no part in back: the system shows where
   it leads, and leaves the app. A new document, or the end of the page's process, counts as no until it says otherwise.
 - **Core does not send it yet.** Until it does, each back asks the page: is there a page before, or a layer open? Then
-  `history.back()` in the page, else the app goes to the background. A page that does not answer within a second counts as no,
-  and does not go back later. In that time the system cannot show beforehand that
+  `history.back()` in the page, else the app goes to the background. In that time the system cannot show beforehand that
   back leaves the app.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
+- **A page that is busy** has a second to go back, in both cases; after that the press is no longer its own, and half a
+  second later the app goes to the background. A second press while the first waits is not passed on.
 - With the keyboard up, the first back only puts the keyboard away. That is the system's.
 
 **The coming form.** Core is going to send `nav.back.state` as `{does: 'none' | 'web' | 'shell', asks}` in place of
@@ -100,6 +105,16 @@ a Core it goes on asking the page as it does now, until it takes the new form.
 
 Back that follows the finger comes later. It belongs where the callback is made (`MainActivity.backChanged`), and
 `nav.back` stays what is sent at its end.
+
+## Other apps
+
+A link to another site opens in the browser, and only after a press. The page itself can ask for it with
+`link.openExternal`. A link to a file of the interface, or to what a phone does not have, leads nowhere.
+
+## Before a release
+
+- `data_extraction_rules.xml` needs a `<cross-platform-transfer>` (Android 16 QPR2, moving to an iPhone). While nothing is
+  written there, everything may be taken along, the sign-in too. It asks for the identifiers of the iOS app.
 
 ## Not here yet
 

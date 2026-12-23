@@ -17,11 +17,16 @@ real phone, and no time was measured.
 | Back from a document, from "Me", from search and from the sheet for a new page | One step each. While the keyboard is up, the first back only puts the keyboard away; the next closes the sheet |
 | Back on home | The app goes to the background, and is on the same page when it is opened again |
 | `nav.back.state`, said by the check in the page's place | After yes, the event `nav.back` comes once. After no, and after a reload until the page has said something, the system leaves the app |
-| Started without a network | The interface opens and says that it cannot connect |
+| Started without a network | The interface opens and says that it cannot connect. The page knows it (`navigator.onLine`), and hears when the network goes and comes. Without the permission `ACCESS_NETWORK_STATE` it always reads as connected |
 | The page's process ended | The page is there again at the same address |
+| It ended three times, 12 s apart and more | The app says that the page could not be loaded; "Try again" opens the start page |
+| A page that posts a form each time it opens | The app says that the page could not be loaded |
+| Back while the page is busy for 0.9 s, once and twice | One step, both when it is asked and with `nav.back` |
+| Back while the page is busy for 6 s | The app goes to the background, and the page has not gone back afterwards |
 | The system's theme changed while the app was away | The new color from the first picture of the start on, both ways |
-| `/api` as a frame, an object, a form | Not shown. A posted form leads to a refused page, and the app opens its own again |
-| Another site in the page's place, or in a new window | Opens in the browser, the page stays |
+| `/api` as a frame, an object, a form | Not shown. A posted form leads to a refused page, and the app opens the page before again |
+| Another site in the page's place, or in a new window | After a press it opens in the browser, the page stays. Without one, nothing opens |
+| A link to a file of the interface | Nothing opens, the page stays |
 | A link of ours to a new window | Opens in the page |
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
@@ -33,19 +38,23 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 
 | What | Result |
 |---|---|
-| WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
+| WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, starts, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
 | WebView 139: home, dark, a document, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard |
 | No WebView | The page that asks for an update, light and dark. With one installed meanwhile, the interface opens when the app comes to the front again |
 | The page's process ended while the app was in the background (WebView 147) | None is started until the app comes to the front; then the page is there at the same address |
 
 The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
 
-**Not tried:** a WebView that is there but older than 139 (the comparison has unit tests), 140 to 143, Android 12 to 16, a
+**Not tried:** a WebView that is there but older than 139 (the comparison has unit tests), 140 beyond one document, 141 to 143, Android 12 to 16, a
 real fold with its hinge, a release build, how long anything takes, a screen reader.
 
-**Seen in Core:** with WebView 139 the bullets of a list are missing.
+**Known, to be looked at on a real phone:** the WebView 139 tried here (139.0.7258.0) draws no list markers: no bullets, no
+numbers, no text given as `list-style-type`, inside or outside, nor the triangle of `<details>`. It is so on a bare page
+too, and in Android's own app for testing WebViews, so it is neither this app nor Core. It stays so after scrolling and
+loading again. 140.0.7339.0 and 147 draw them all, and so does Chromium 139 on a desktop. What a page writes itself
+(`::before`, `::marker` with `content`) is drawn. Nothing is changed for it.
 
-**Known:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
+**Known in Core:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
 being repaired there.
 
 ## Again
@@ -59,7 +68,7 @@ adb reverse tcp:21500 tcp:21500
 OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
-`first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `starts.mjs`, `safe.mjs`,
-and `split.sh`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
+`first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `starts.mjs`, `lost.mjs`,
+`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs` and `split.sh`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
 what they found to `results.jsonl`, beside the pictures. `scripts/dev-server.sh off` ends the debug builds' talk to this
 computer.

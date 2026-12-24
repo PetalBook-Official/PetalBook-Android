@@ -91,6 +91,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
      */
     private var ownWay = 0
     private var drawsUntil = 0L
+    /** When something was last tapped. It may have opened a page that has not said so yet. */
+    private var tapped = -TAP
     private var isAway = false
     /** The system is in the middle of a gesture of back. */
     val isRunning get() = gesture != null || isDead
@@ -101,9 +103,13 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         finger = Finger(clock.now(), state(), isWaiting, sent)
     }
 
-    fun up() {
+    fun up(isTap: Boolean) {
         finger = null
+        if (isTap) tapped = clock.now()
     }
+
+    /** What is on the screen may be another page than the one that is known. */
+    fun isJustTapped(at: Long = clock.now()) = at - tapped < TAP
 
     fun taken() {
         finger?.taken = clock.now()
@@ -140,7 +146,7 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
             BackState.Does.SHELL -> {
                 // A picture still lies over the page: the back counts, and is not drawn before that is gone.
                 if (!now.isDrawn && (progress <= 0f || now.isStill || isWaiting)) return
-                if (!now.isDrawn && clock.now() < drawsUntil) {
+                if (!now.isDrawn && (clock.now() < drawsUntil || isJustTapped(now.finger?.at ?: clock.now()))) {
                     now.isStill = true
                     return
                 }
@@ -331,6 +337,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         const val LONGEST = 4000L
         /** How long a page may still slide in once it is there. The page's own limit is 640 ms. */
         const val SLIDES = 650L
+        /** How long after a tap the page on the screen may be another one than the page said. */
+        const val TAP = 1000L
         /** How long after the system took the touch the page holds to what back would have done. The same as the web's. */
         const val HELD = 3000L
     }

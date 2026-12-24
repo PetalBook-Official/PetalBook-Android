@@ -38,6 +38,8 @@ class Pictures<B : Any> {
     private var here: Int? = null
     private var epoch = 0
     val current: PageEntry? get() = here?.let { at -> entries[at]?.run { PageEntry(key, scroll, scope.orEmpty(), isPrivate, at) } }
+    /** Nothing is before the page on the screen. */
+    val isFirst get() = here == 0
     val count get() = entries.values.count { it.shot != null }
 
     /** The page says where it is. True: it is another entry than before. */

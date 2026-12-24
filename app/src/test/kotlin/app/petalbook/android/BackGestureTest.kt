@@ -180,7 +180,7 @@ class BackGestureTest {
     @Test fun aTouchThatIsOverHasNoPartInAKey() {
         does(BackState.Does.WEB)
         gesture.down()
-        gesture.up()
+        gesture.up(false)
         does(BackState.Does.SHELL)
         gesture.invoked()
         gesture.down()
@@ -548,6 +548,30 @@ class BackGestureTest {
         assertEquals(emptyList<String>(), drain())
         swipe()
         assertEquals(listOf("begin LEFT", "move 0.5"), drain())
+    }
+
+    @Test fun nothingIsTakenHoldOfRightAfterATap() {
+        // It may have opened a page: what the finger would take hold of is still the one before it.
+        fun taps(isTap: Boolean) { gesture.down(); gesture.up(isTap) }
+        taps(true)
+        pass(BackGesture.TAP - 1)
+        swipe(Edge.LEFT, 0.2f)
+        pass(500)
+        gesture.progressed(0.4f)
+        gesture.invoked()
+        assertEquals(listOf("back null"), drain())
+        gesture.answered(last, true)
+        pass(BackGesture.SLIDES)
+        // A page that was scrolled is the same page.
+        taps(false)
+        swipe()
+        gesture.cancelled()
+        assertEquals(listOf("begin LEFT", "move 0.5", "give up"), drain())
+        taps(true)
+        pass(BackGesture.TAP)
+        swipe()
+        gesture.cancelled()
+        assertEquals(listOf("begin LEFT", "move 0.5", "give up"), drain())
     }
 
     @Test fun nothingIsTakenHoldOfWhileThePageDrawsItsOwnWay() {

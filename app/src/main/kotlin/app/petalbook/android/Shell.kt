@@ -14,12 +14,14 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.webkit.WebView
 import android.widget.FrameLayout
 import java.io.IOException
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** The page over the whole window, the bar over the page, and what the two tell each other. */
@@ -363,15 +365,23 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         pictures.standsAt(view?.run { (scrollY / resources.displayMetrics.density).roundToInt() })
     }
 
+    /** The touch has stayed where it came down. */
+    private var isTap = false
+    private var downAt = 0f to 0f
+    private val slop = ViewConfiguration.get(activity).scaledTouchSlop
+
     /** A touch anywhere in the window, before anything has it. */
     fun touched(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gesture.down()
+                isTap = true
+                downAt = event.x to event.y
                 // What a press opens comes after it: this is the page as it is left.
-                camera.shoot()
+                if (!gesture.isJustTapped()) camera.shoot()
             }
-            MotionEvent.ACTION_UP -> gesture.up()
+            MotionEvent.ACTION_MOVE -> if (hypot(event.x - downAt.first, event.y - downAt.second) > slop) isTap = false
+            MotionEvent.ACTION_UP -> gesture.up(isTap)
             MotionEvent.ACTION_CANCEL -> gesture.taken()
         }
     }

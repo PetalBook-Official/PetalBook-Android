@@ -82,7 +82,8 @@ class BackStage(
         val before = pictures.before(size())
         val isWide = root.width >= Edges.WIDE * activity.resources.displayMetrics.density
         val next = BackMotion.of(isWide, ValueAnimator.areAnimatorsEnabled(), asks, before != Pictures.Before.Unknown)
-        val image = pictures.ofCurrent(size(), scroll())?.image
+        // Back leads to a page, and nothing is before the one that is known: that one has been left, and the new one is not told yet.
+        val image = if (pictures.isFirst) null else pictures.ofCurrent(size(), scroll())?.image
         val hold = next.holds(image != null, isTaken())
         if (hold == BackGesture.Hold.SOON) return hold
         clear()

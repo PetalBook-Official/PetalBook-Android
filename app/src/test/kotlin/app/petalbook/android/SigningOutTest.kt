@@ -1,75 +1,102 @@
 package app.petalbook.android
 
+import app.petalbook.android.SigningOut.State
 import app.petalbook.android.SigningOut.Step
+import app.petalbook.android.SigningOut.Todo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SigningOutTest {
-    private class Disk(override var step: Step = Step.NONE) : SigningOut.Kept
+    private class Disk(override var state: State = State()) : SigningOut.Kept
     private val disk = Disk()
     private val out = SigningOut(disk)
+    private val late = SigningOut.LONGEST
 
     @Test fun clearsOnceTheSessionIsGone() {
         out.asked("a", 0)
-        assertEquals(Step.ASKED, disk.step)
-        assertFalse(out.sees("a", 100))
-        assertTrue(out.sees(null, 200))
-        assertEquals(Step.CLEARING, disk.step)
-        assertFalse("once only", out.sees(null, 300))
+        assertEquals(Step.ASKED, disk.state.step)
+        assertEquals(Todo.NOTHING, out.sees("a", 100))
+        assertEquals(Todo.CLEAR, out.sees(null, 200))
+        assertEquals(Step.CLEARING, disk.state.step)
+        assertEquals("once only", Todo.NOTHING, out.sees(null, 300))
         out.cleared()
-        assertEquals(Step.WRITING, disk.step)
+        assertEquals(Step.WRITING, disk.state.step)
         out.written()
-        assertEquals(Step.NONE, disk.step)
-    }
-
-    @Test fun anotherSessionMeansThatTheFirstHasEnded() {
-        out.asked("a", 0)
-        assertTrue(out.sees("b", 100))
+        assertEquals(Step.NONE, disk.state.step)
     }
 
     @Test fun nothingIsClearedWhereThePageHasNotAskedTheServer() {
         // The person has cancelled, or the session ended on the server.
-        assertFalse(out.sees("a", 0))
-        assertFalse(out.sees(null, 100_000))
-        assertEquals(Step.NONE, disk.step)
-        assertNull(out.script)
-    }
-
-    @Test fun aSignOutThatFailedIsForgotten() {
-        out.asked("a", 0)
-        assertFalse(out.sees("a", SigningOut.LONGEST))
-        assertFalse(out.sees("a", SigningOut.LONGEST + 1))
-        assertEquals(Step.NONE, disk.step)
-        assertFalse("ended by the server later on", out.sees(null, 60_000))
-    }
-
-    @Test fun anAppEndedMeanwhileAsksTheServer() {
-        val again = SigningOut(Disk(Step.ASKED))
-        assertTrue(again.isInDoubt)
-        assertEquals("ask", again.script)
-        assertFalse("however long ago", again.sees("a", 1_000_000))
-        assertTrue(again.heard(out = true))
-        assertEquals("clear", again.script)
-        val signedIn = SigningOut(Disk(Step.ASKED))
-        assertFalse(signedIn.heard(out = false))
-        assertEquals(Step.NONE, signedIn.step)
-        assertTrue("the session is not on the disk any more", SigningOut(Disk(Step.ASKED)).sees(null, 0))
-    }
-
-    @Test fun theServersWordCountsOnlyWhereItWasAskedFor() {
+        assertEquals(Todo.NOTHING, out.sees("a", 0))
+        assertEquals(Todo.NOTHING, out.sees(null, 100_000))
         assertFalse(out.heard(out = true))
-        out.asked("a", 0)
-        assertFalse(out.heard(out = true))
-        assertEquals(Step.ASKED, disk.step)
+        assertEquals(State(), disk.state)
+        assertFalse(out.clearsPage)
     }
 
-    @Test fun clearingGoesOnAfterAStart() {
-        for (step in listOf(Step.CLEARING, Step.WRITING)) assertEquals("clear", SigningOut(Disk(step)).script)
-        val cut = Disk(Step.CLEARING)
-        SigningOut(cut).asked("b", 0)
-        assertEquals("is not begun anew", Step.CLEARING, cut.step)
+    @Test fun somebodyWhoSignsInMeanwhileIsNotSignedOut() {
+        out.asked("a", 0)
+        assertEquals("what the first left is cleared", Todo.CLEAR, out.sees("b", 100))
+        assertTrue(out.isAnother("b"))
+        assertFalse(out.isAnother("a"))
+    }
+
+    @Test fun withoutAnAnswerTheServerIsAskedUntilItSaysSomething() {
+        out.asked("a", 0)
+        assertEquals(Todo.NOTHING, out.sees("a", late - 1))
+        assertFalse("not asked for", out.heard(out = true))
+        assertEquals(Todo.ASK_SERVER, out.sees("a", late))
+        assertEquals("not all the time", Todo.NOTHING, out.sees("a", late + 200))
+        assertEquals(Todo.ASK_SERVER, out.sees("a", late + SigningOut.AGAIN))
+        assertEquals("however long it takes", Todo.ASK_SERVER, out.sees("a", 10_000_000))
+        assertTrue(out.heard(out = true))
+        assertEquals(Step.CLEARING, disk.state.step)
+    }
+
+    @Test fun aSignOutThatTheServerDidNotDoIsForgotten() {
+        out.asked("a", 0)
+        out.sees("a", late)
+        assertFalse(out.heard(out = false))
+        assertEquals(State(), disk.state)
+        assertEquals("ended by the server later on", Todo.NOTHING, out.sees(null, 60_000))
+    }
+
+    @Test fun anAppStartedAnewGoesOn() {
+        out.asked("a", 0)
+        fun again() = SigningOut(Disk(disk.state))
+        assertEquals(Todo.CLEAR, again().sees(null, 5))
+        assertEquals("somebody else, while nobody could ask", Todo.CLEAR, again().sees("b", 5))
+        val same = again()
+        assertEquals(Todo.NOTHING, same.sees("a", 5))
+        assertEquals(Todo.ASK_SERVER, same.sees("a", 5 + SigningOut.SOON))
+        for (step in listOf(Step.CLEARING, Step.WRITING)) assertTrue(SigningOut(Disk(State(step))).clearsPage)
+    }
+
+    @Test fun clearingIsNotBegunAnew() {
+        out.asked("a", 0)
+        out.sees(null, 1)
+        val before = disk.state
+        out.asked("b", 2)
+        assertEquals(before, disk.state)
+    }
+
+    @Test fun whatWasSavedBeforeIsKnownByItsNumber() {
+        val before = out.count
+        out.asked("a", 0)
+        assertEquals("may still fail", before, out.count)
+        out.sees(null, 1)
+        assertNotEquals(before, out.count)
+        val after = out.count
+        out.cleared()
+        out.written()
+        assertEquals(after, SigningOut(Disk(disk.state)).count)
+    }
+
+    @Test fun theSessionItselfIsNotWrittenDown() {
+        out.asked("secret", 0)
+        assertFalse(disk.state.toString().contains("secret"))
     }
 }

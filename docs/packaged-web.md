@@ -15,8 +15,7 @@ that `core.json` names in the same commit of this repository.
 
 ## How it is served
 
-The page's address is the server's own, [compiled into the app](#the-servers-address). `Carrier` answers for it with
-`WebViewAssetLoader`, so the page is same-origin with the server and its cookies are ordinary ones.
+The page's address is the server's own, [compiled into the app](#the-servers-address). `Carrier` answers for it, so the page is same-origin with the server and its cookies are ordinary ones.
 
 | Address | Answer |
 |---|---|
@@ -47,6 +46,8 @@ Scheme, host and port are compared exactly, everywhere.
 - **An answer of `/api` as a page or in a frame,** however it was asked for: a link, a form, a frame, an object. 403.
 - **Any other site in the page's place.** Links to them open in the browser; what gets past that is answered with 403.
 - **Our host at another port, or without encryption,** also for a picture: a cookie knows no port, so it would be sent along. 403.
+  **Not when another site redirects a picture there:** the app does not hear of redirects, and the page's policy lets pictures come from any https
+  address. As in a browser, whoever runs another port of the server's host has to be trusted.
 - **What leaves the folder** of the interface, and any method but GET and HEAD for its files.
 - **Redirects of what the page fetches cannot be refused by the app:** the web view follows them without asking. The
   page's policy does it (`connect-src 'self'`), and the app gives the page the same policy as Core's server.

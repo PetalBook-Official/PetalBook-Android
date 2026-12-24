@@ -47,7 +47,7 @@ sealed interface Call {
     /** Of the app's own script: a sign-out has taken away what the page had stored. */
     data object StorageCleared : Call
 
-    /** Of the app's own script, after a sign-out that was cut off: whether the server says that the person signed [out]. */
+    /** Of the app's own script, after a sign-out without an answer: whether the server says that the person signed [out]. */
     data class SessionSaid(val out: Boolean) : Call
 
     companion object {

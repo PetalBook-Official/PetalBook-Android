@@ -19,26 +19,26 @@ class Bridge(private val context: Context, private val origin: Origin, private v
 
     private var signOut: ScriptHandler? = null
 
-    /** [step]: of a sign-out that is not at its end, for `signout.js`. */
-    fun attach(view: WebView, step: String?) {
+    /** [clears]: the next document first takes away what the page has stored. */
+    fun attach(view: WebView, clears: Boolean) {
         page = null
         insets = null
         val origins = setOf(origin.text)
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
-        signOut = step?.let { WebViewCompat.addDocumentStartJavaScript(view, script("signout.js").replace("__STEP__", it), origins) }
+        signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, script("signout.js"), origins) else null
         val calls = if (entries.isEmpty()) Call.names - "nav.bar" else Call.names
         val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
 
-    /** The next document has nothing to do for a sign-out. */
-    fun signOutIsOver() {
+    /** The next document leaves what is stored as it is. */
+    fun isCleared() {
         signOut?.remove()
         signOut = null
     }
 
-    private fun script(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
+    fun script(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
 
     private fun quoted(names: List<String>) = names.joinToString(",", "[", "]") { "'$it'" }
 

@@ -226,14 +226,18 @@ the web page says so itself.
 
 ### Signing out
 
-The web asks its own questions first, and nothing is cleared before it has sent `POST /api/logout`: a person who cancels loses nothing. Then
-`SigningOut` goes on in steps, each on the disk before the next begins:
+The web asks its own questions first, and nothing is cleared before it has sent `POST /api/logout`: a person who cancels loses nothing. Deleting
+one's own account signs out in the same way. Then `SigningOut` goes on in steps, each on the disk before the next begins:
 
 | Step | Means | After the app was ended in it |
 |---|---|---|
-| `ASKED` | The page has asked the server. Ends when the cookie is gone; if it is still there after 20 s, the sign-out failed and is forgotten | Cookie gone: clear. Still there: the server is asked (`GET /api/session`), and only a person signed out by themselves is cleared away |
-| `CLEARING` | The server has ended the session | Clears before anything is opened |
-| `WRITING` | All is cleared, but the web view writes that to the disk seconds later | Clears the page's store once more |
+| `ASKED` | The page has asked the server. Ends when the cookie is gone or is that of another sign-in | Goes on |
+| `CLEARING` | The session has ended | Clears before anything is opened |
+| `WRITING` | All is cleared, but the web view writes that to the disk seconds later. Ends after 30 s | Clears the page's store once more |
+
+If the same cookie is still there after 20 s, or after a start, the answer was lost. Then the page asks the server (`GET /api/session`), again and
+again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. Somebody
+who has signed in meanwhile stays signed in, and what the one before left is cleared. What Android saved of the window before a sign-out is not opened after it.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.

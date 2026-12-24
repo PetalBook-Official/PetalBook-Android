@@ -34,8 +34,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         emptyList()
     }
     private val bridge = Bridge(activity, origin, entries, ::answer)
-    private val signIn = SignIn(activity, origin, Ticker(root), ::signedOut)
-    private val page = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported)
+    private val signIn = SignIn(activity, origin, Ticker(root), ::signedOut) { page.askServer() }
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -279,9 +279,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             Call.Ready -> {}
             Call.StorageCleared -> {
                 signIn.cleared()
-                page.signOutIsOver()
+                page.isCleared()
             }
-            is Call.SessionSaid -> if (signIn.signingOut.heard(call.out)) signedOut() else page.signOutIsOver()
+            is Call.SessionSaid -> signIn.heard(call.out)
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
             is Call.Painted -> {

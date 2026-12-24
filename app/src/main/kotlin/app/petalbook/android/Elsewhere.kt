@@ -25,7 +25,7 @@ class Elsewhere {
 
     companion object {
         /** As long as the web waits for the answer. */
-        const val LONGEST = 30_000L
+        const val LONGEST = 65_000L
 
         /** [path] is decoded. */
         fun isWay(path: String): Boolean {

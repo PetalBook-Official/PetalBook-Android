@@ -7,7 +7,7 @@ import org.junit.Test
 class SignInTest {
     @Test fun whatMayChangeTheSessionIsKnown() {
         for (path in listOf("/api/login", "/api/auth/email/finish", "/api/setup", "/api/account/password", "//api//login")) assertEquals(path, SignIn.Step.IN, SignIn.Step.of("POST", path))
-        for (path in listOf("/api/logout", "/api/logout/", "//api/logout")) assertEquals(SignIn.Step.OUT, SignIn.Step.of("POST", path))
+        for (path in listOf("/api/logout", "/api/logout/", "//api/logout", "/api/account/deletion")) assertEquals(SignIn.Step.OUT, SignIn.Step.of("POST", path))
         for (path in listOf("/api/spaces/x/pages/logout", "/api/logout/x", "/logout", "/api", "/apis/logout")) assertNull(path, SignIn.Step.of("POST", path))
         for (method in listOf("GET", "HEAD")) for (path in listOf("/api/logout", "/api/session")) assertNull(SignIn.Step.of(method, path))
     }

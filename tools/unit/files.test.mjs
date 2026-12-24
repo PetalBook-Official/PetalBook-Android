@@ -17,7 +17,7 @@ function page({ refuses } = {}) {
   }
   port.postMessage = (m) => { const { id, name, payload } = JSON.parse(m); calls.push([name, payload]); queueMicrotask(() => reply(id, name)) }
   class HTMLAnchorElement {
-    constructor(href, download) { this.href = href; this.download = download; const u = new URL(href); this.origin = u.origin; this.pathname = u.pathname }
+    constructor(href, download, target = '') { this.href = href; this.download = download; this.target = target; const u = new URL(href); this.origin = u.origin; this.pathname = u.pathname; this.protocol = u.protocol }
     hasAttribute() { return this.download !== undefined }
   }
   class FileReader {
@@ -32,7 +32,7 @@ function page({ refuses } = {}) {
   vm.runInNewContext(script, { window, URL: URLs, Blob, Uint8Array, TextEncoder, atob, HTMLAnchorElement, FileReader, location: new URL('https://a.test/s/x'), addEventListener: (name, f) => (on[name] = f), history: {}, console })
   const press = (href, download, more = {}) => {
     let stopped = false
-    on.click({ defaultPrevented: false, button: 0, composedPath: () => [{}, new HTMLAnchorElement(href, download)], preventDefault: () => (stopped = true), ...more })
+    on.click({ defaultPrevented: false, button: 0, composedPath: () => [{}, new HTMLAnchorElement(href, download, more.target)], preventDefault: () => (stopped = true), ...more })
     return stopped
   }
   const settled = () => new Promise((r) => setTimeout(r, 60))
@@ -47,9 +47,16 @@ test("a file of the server's is fetched by the app", async () => {
 })
 test('any other link is left alone, and one that the page took', async () => {
   const p = page()
-  for (const [href, name, more] of [['https://a.test/api/x', undefined], ['https://b.test/api/x', 'x'], ['https://a.test/assets/x.js', 'x'], ['https://a.test/api/x', 'x', { defaultPrevented: true }], ['https://a.test/api/x', 'x', { button: 1 }]])
+  for (const [href, name, more] of [['https://a.test/api/x', undefined], ['https://b.test/api/x', 'x'], ['https://b.test/x', undefined, { target: '_blank' }], ['https://b.test/x', undefined, { defaultPrevented: true }], ['mailto:a@b.test', undefined], ['https://a.test/assets/x.js', 'x'], ['https://a.test/api/x', 'x', { defaultPrevented: true }], ['https://a.test/api/x', 'x', { button: 1 }]])
     assert.equal(p.press(href, name, more), false)
   assert.deepEqual(p.files(), [])
+})
+test('a link to another site goes to the browser, and not through the web view', async () => {
+  const p = page()
+  assert.equal(p.press('https://b.test/x?y=1', undefined), true)
+  assert.equal(p.press('https://a.test:8443/x', undefined, { target: '_self' }), true)
+  await p.settled()
+  assert.deepEqual(p.calls.filter(([name]) => name === 'link.openExternal').map(([, { url }]) => url), ['https://b.test/x?y=1', 'https://a.test:8443/x'])
 })
 test('what the page made comes whole, in parts', async () => {
   const p = page(), bytes = Buffer.alloc(100_001, 'päge')

@@ -5,7 +5,9 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -23,11 +25,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /** The page's file inputs: the system's own chooser, and the camera for a picture. Neither needs a permission. */
 class Choosing(private val activity: Activity) {
     private val folder = File(activity.cacheDir, FOLDER)
-    private val copying = Executors.newSingleThreadExecutor()
+    /** A thread for each, as one may wait for another app for ever. */
+    private val copying = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
     /** The one input that waits. It takes no other press until it has an answer. */
     private var asked: Asked? = null
@@ -36,6 +40,9 @@ class Choosing(private val activity: Activity) {
 
     private class Asked(val number: Int, val answer: ValueCallback<Array<Uri>>, val photo: File?) {
         @Volatile var isOver = false
+        /** For the other app, which may be waiting for its own server. */
+        val signal = CancellationSignal()
+        val open = AtomicReference<AssetFileDescriptor>()
     }
 
     fun choose(answer: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -89,7 +96,7 @@ class Choosing(private val activity: Activity) {
                     asked.photo != null && asked.photo.length() > 0 && chosen.all { it == shared(asked.photo) } -> listOf(shared(asked.photo))
                     else -> throw IOException("nothing")
                 }
-            } catch (e: IOException) { e } catch (e: RuntimeException) { e }
+            } catch (e: IOException) { e } catch (e: RuntimeException) { e } finally { asked.open.set(null) }
             main.post {
                 if (this.asked !== asked) return@post
                 if (ready is List<*>) @Suppress("UNCHECKED_CAST") finish((ready as List<Uri>).toTypedArray())
@@ -103,13 +110,15 @@ class Choosing(private val activity: Activity) {
 
     private fun whole(uri: Uri, asked: Asked): Uri {
         val resolver = activity.contentResolver
-        val (name, size) = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+        val (name, size) = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null, asked.signal)?.use {
             if (!it.moveToFirst()) return@use null
             val at = it.getColumnIndex(OpenableColumns.DISPLAY_NAME) to it.getColumnIndex(OpenableColumns.SIZE)
             (if (at.first < 0) null else it.getString(at.first)) to (if (at.second < 0 || it.isNull(at.second)) null else it.getLong(at.second))
         } ?: (null to null)
-        val file = resolver.openAssetFileDescriptor(uri, "r") ?: throw IOException("not opened")
+        val file = resolver.openAssetFileDescriptor(uri, "r", asked.signal) ?: throw IOException("not opened")
+        asked.open.set(file)
         file.use {
+            if (asked.isOver) throw IOException("cancelled")
             if (Picking.isWhole(size, it.parcelFileDescriptor.statSize) && it.startOffset == 0L && name != null) return uri
             val copy = newFile(FileName.of(null, name, uri.lastPathSegment))
             try {
@@ -123,10 +132,10 @@ class Choosing(private val activity: Activity) {
                             try { to.write(piece, 0, count) } catch (e: IOException) { throw if (NoSpace.isIn(e)) NoSpace() else e }
                         }
                     }
+                    // Another app's stream that breaks off tells it here, if at all.
+                    it.parcelFileDescriptor.takeIf { pipe -> pipe.canDetectErrors() }?.checkError()
                 }
-                // Another app's stream that breaks off tells it here, if at all.
-                it.parcelFileDescriptor.takeIf { pipe -> pipe.canDetectErrors() }?.checkError()
-                if (size != null && size > 0 && size > copy.length()) throw IOException("cut off")
+                if (maxOf(size ?: 0, it.declaredLength) > copy.length()) throw IOException("cut off")
             } catch (e: Exception) {
                 copy.parentFile?.deleteRecursively()
                 throw e
@@ -149,6 +158,10 @@ class Choosing(private val activity: Activity) {
         val asked = asked ?: return
         this.asked = null
         asked.isOver = true
+        copying.execute {
+            asked.signal.cancel()
+            try { asked.open.getAndSet(null)?.close() } catch (_: IOException) {}
+        }
         if (files == null) asked.photo?.parentFile?.deleteRecursively()
         asked.answer.onReceiveValue(files)
     }

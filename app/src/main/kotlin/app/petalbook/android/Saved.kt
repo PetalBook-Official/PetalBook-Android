@@ -20,12 +20,15 @@ class NoSpace : IOException() {
     }
 }
 
+/** The phone does not take it, for another reason. */
+class NotSaved(cause: Exception? = null) : IOException(cause)
+
 /**
  * A new file in the phone's Downloads. Until it is [publish]ed the system keeps it from every other app, and shows it nowhere:
  * half of a file is never seen as a whole one. Needs no permission.
  */
-class Saved private constructor(private val resolver: ContentResolver, val uri: Uri) {
-    private val file: ParcelFileDescriptor = resolver.openFileDescriptor(uri, "w") ?: throw IOException("not opened")
+class Saved private constructor(private val resolver: ContentResolver, val uri: Uri, private val wished: String) {
+    private val file: ParcelFileDescriptor = resolver.openFileDescriptor(uri, "w") ?: throw NotSaved()
     private val out = FileOutputStream(file.fileDescriptor)
 
     fun write(bytes: ByteArray, count: Int = bytes.size) = room { out.write(bytes, 0, count) }
@@ -36,9 +39,17 @@ class Saved private constructor(private val resolver: ContentResolver, val uri: 
     /** Shows it. The name it has now, which is another one where there was such a file already. */
     fun publish(): String? {
         file.close()
-        if (resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) != 1) throw IOException("not published")
+        // The system numbers files of the same name, but gives up after some thirty of them.
+        if (!shows(null) && !shows(FileName.numbered(wished, System.currentTimeMillis()))) throw NotSaved()
         return name(resolver, uri)
     }
+
+    private fun shows(name: String?) = try {
+        resolver.update(uri, ContentValues().apply {
+            put(MediaStore.Downloads.IS_PENDING, 0)
+            if (name != null) put(MediaStore.Downloads.DISPLAY_NAME, name)
+        }, null, null) == 1
+    } catch (_: RuntimeException) { false }
 
     /** Takes it away again. */
     fun drop() {
@@ -47,7 +58,7 @@ class Saved private constructor(private val resolver: ContentResolver, val uri: 
     }
 
     private fun room(act: () -> Unit) = try { act() } catch (e: Exception) {
-        throw if (NoSpace.isIn(e)) NoSpace() else IOException("not written", e)
+        throw if (NoSpace.isIn(e)) NoSpace() else NotSaved(e)
     }
 
     companion object {
@@ -60,10 +71,10 @@ class Saved private constructor(private val resolver: ContentResolver, val uri: 
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             // The system refuses with one of several exceptions, by its version.
-            val uri = try { resolver.insert(all, values) } catch (e: RuntimeException) { throw IOException("not made", e) } ?: throw IOException("not made")
-            return try { Saved(resolver, uri) } catch (e: Exception) {
+            val uri = try { resolver.insert(all, values) } catch (e: RuntimeException) { throw NotSaved(e) } ?: throw NotSaved()
+            return try { Saved(resolver, uri, name) } catch (e: Exception) {
                 delete(resolver, uri)
-                throw e as? IOException ?: IOException("not opened", e)
+                throw NotSaved(e)
             }
         }
 

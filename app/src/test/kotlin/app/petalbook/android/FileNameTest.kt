@@ -37,6 +37,12 @@ class FileNameTest {
         assertEquals("a_b_c.txt", FileName.clean("a:b?c.txt "))
     }
 
+    @Test fun aNumberStandsBeforeTheEnding() {
+        assertEquals("报告 7.pdf", FileName.numbered("报告.pdf", 7))
+        assertEquals("x 7", FileName.numbered("x", 7))
+        assertTrue(FileName.numbered("长".repeat(65) + ".docx", 1798758853123).let { it.endsWith("长 1798758853123.docx") && it.encodeToByteArray().size <= 200 })
+    }
+
     @Test fun aLongNameKeepsItsEnding() {
         val long = FileName.clean("长".repeat(300) + ".docx")!!
         assertTrue(long.endsWith("长.docx") && long.encodeToByteArray().size in 196..200)

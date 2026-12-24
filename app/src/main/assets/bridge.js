@@ -105,9 +105,9 @@
     const link = event.composedPath().find((e) => e instanceof HTMLAnchorElement && e.href)
     if (!link) return
     if (!link.hasAttribute('download')) {
-      // Another site goes to the browser at once. Left to the web view, it looks like a sign-in elsewhere that went on from
+      // Another site goes to the browser at once, after a press only. Left to the web view, it looks like a sign-in elsewhere that went on from
       // our server, where the page started one a moment before that came to nothing.
-      if (/^https?:$/.test(link.protocol) && link.origin !== location.origin && /^(_self|_top|_parent)?$/i.test(link.target)) {
+      if ((event.isTrusted || navigator.userActivation?.isActive) && /^https?:$/.test(link.protocol) && link.origin !== location.origin && /^(_self|_top|_parent)?$/i.test(link.target)) {
         event.preventDefault()
         ask('link.openExternal', { url: link.href }).catch(() => {})
       }

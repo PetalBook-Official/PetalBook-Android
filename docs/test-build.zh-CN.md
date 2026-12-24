@@ -15,6 +15,7 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Googl
 安装包在 `app/build/outputs/apk/internal/app-internal.apk` 和 `app/build/outputs/bundle/internal/app-internal.aab`。
 
 - **没有给出地址时，构建会停止**并说明原因，不会改用 `server.json` 里的地址。
+- **发布版正好相反**：如果电脑上还设着与 `server.json` 不同的地址，构建会停止。
 - 也可以不用环境变量，把 `petalbook.origin=…` 写进仓库之外的 `~/.gradle/gradle.properties`。**地址不能写进本仓库的任何文件**，也不能写进
   合并请求。拿到安装包的人可以从中读出地址。
 - 服务器的证书必须是 Android 本身信任的，域名也要让测试者能访问。App 不信任手动添加的证书机构。

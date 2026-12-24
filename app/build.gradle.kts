@@ -102,6 +102,14 @@ val checkAddress = tasks.register("checkAddress") {
         if (!isGiven) throw GradleException("The build for testers needs the address of its server: -Ppetalbook.origin=https://… or PETALBOOK_ORIGIN (docs/test-build.md)")
     }
 }
+// And a release goes to the official one alone, whatever is still set on the computer that makes it.
+val checkRelease = tasks.register("checkRelease") {
+    val isOther = given != null && given != official
+    doLast {
+        if (isOther) throw GradleException("A release goes to the address in server.json: take petalbook.origin or PETALBOOK_ORIGIN away, or make the build for testers (docs/test-build.md)")
+    }
+}
 tasks.configureEach {
     if (name == "preInternalBuild") dependsOn(checkAddress)
+    if (name == "preReleaseBuild") dependsOn(checkRelease)
 }

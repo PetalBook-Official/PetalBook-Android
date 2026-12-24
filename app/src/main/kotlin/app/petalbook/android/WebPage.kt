@@ -73,6 +73,9 @@ class WebPage(
     /** The person tries again: the start page, as it may be the page before that cannot be kept open. */
     fun openAgain() = make().loadUrl(reopening.retry())
 
+    /** Somebody has signed out, and the page is still theirs. */
+    val isClearing get() = signIn.signingOut.step == SigningOut.Step.CLEARING
+
     private fun pathOf(url: String) = Uri.parse(url).path ?: "/"
 
     /** The person has signed out: what the web view has of them goes, and with a new one the history of the page too. */

@@ -22,6 +22,7 @@ class Downloads private constructor(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val fetching = Executors.newFixedThreadPool(AT_ONCE)
     private val closing = Executors.newSingleThreadExecutor()
+    private val finishing = Executors.newSingleThreadExecutor()
     private val kept = context.getSharedPreferences("downloads", Context.MODE_PRIVATE)
     private val jobs = mutableMapOf<Int, Job>()
     private var last = 0
@@ -29,6 +30,8 @@ class Downloads private constructor(private val context: Context) {
     var list = emptyList<Download>()
         private set
 
+    /** The window that hears of it. */
+    var hearer: Any? = null
     /** The list changed. */
     var changed: () -> Unit = {}
     /** One is under way. */
@@ -54,6 +57,8 @@ class Downloads private constructor(private val context: Context) {
     private inner class Job(val id: Int) {
         private var saved: Saved? = null
         private var isOver = false
+        /** The page has given all of it. */
+        var isGiven = false
         val connection = AtomicReference<HttpURLConnection>()
 
         val isStopped @Synchronized get() = isOver
@@ -102,8 +107,7 @@ class Downloads private constructor(private val context: Context) {
     private fun start(id: Int, url: String, wished: String?) {
         val job = Job(id).also { jobs[id] = it }
         fetching.execute {
-            try { receive(job, url, wished) } catch (e: NoSpace) { fail(job, Download.Why.SPACE) } catch (_: IOException) { fail(job, Download.Why.NETWORK) }
-            catch (_: RuntimeException) { fail(job, Download.Why.REFUSED) }
+            try { receive(job, url, wished) } catch (e: IOException) { fail(job, why(e) ?: Download.Why.NETWORK) } catch (_: RuntimeException) { fail(job, Download.Why.REFUSED) }
         }
     }
 
@@ -125,7 +129,7 @@ class Downloads private constructor(private val context: Context) {
             val size = connection.contentLengthLong
             val name = FileName.of(disposition, wished, Uri.parse(url).path)
             val type = Answer.type(name, connection.contentType, ::typeOf)
-            val file = try { Saved.make(context.contentResolver, name, type) } catch (e: NoSpace) { throw e } catch (_: IOException) { return fail(job, Download.Why.REFUSED) }
+            val file = Saved.make(context.contentResolver, name, type)
             if (!job.into(file)) return
             say(job) { it.copy(name = name, type = type, size = size, file = file.uri.toString()) }
             var got = 0L
@@ -162,6 +166,8 @@ class Downloads private constructor(private val context: Context) {
         main.post { over(job) { it.copy(state = Download.State.FAILED, why = why, file = null) } }
     }
 
+    private fun why(e: IOException) = when (e) { is NoSpace -> Download.Why.SPACE; is NotSaved -> Download.Why.REFUSED; else -> null }
+
     private fun over(job: Job, change: (Download) -> Download) {
         if (jobs[job.id] !== job) return
         jobs -= job.id
@@ -187,7 +193,7 @@ class Downloads private constructor(private val context: Context) {
             job.into(file)
             change(id) { it.copy(file = file.uri.toString()) }
         } catch (e: IOException) {
-            fail(job, if (e is NoSpace) Download.Why.SPACE else Download.Why.REFUSED)
+            fail(job, why(e) ?: Download.Why.REFUSED)
             throw Refusal.failed()
         }
         return id
@@ -196,7 +202,7 @@ class Downloads private constructor(private val context: Context) {
     fun part(id: Int, bytes: ByteArray) {
         val job = ofPage(id)
         try { job.write(bytes, bytes.size) } catch (e: IOException) {
-            fail(job, if (e is NoSpace) Download.Why.SPACE else Download.Why.REFUSED)
+            fail(job, why(e) ?: Download.Why.REFUSED)
             throw Refusal.failed()
         }
         change(id, isWritten = false) { it.copy(got = it.got + bytes.size) }
@@ -206,13 +212,15 @@ class Downloads private constructor(private val context: Context) {
         val job = ofPage(id)
         val one = list.first { it.id == id }
         if (!isWhole || one.got != one.size) return fail(job, Download.Why.REFUSED)
-        try { finish(job, one.got) } catch (e: IOException) { fail(job, if (e is NoSpace) Download.Why.SPACE else Download.Why.REFUSED) }
+        job.isGiven = true
+        // The disk may be slow, and this is the main thread.
+        finishing.execute { try { finish(job, one.got) } catch (e: IOException) { fail(job, why(e) ?: Download.Why.REFUSED) } }
     }
 
-    private fun ofPage(id: Int) = jobs[id]?.takeIf { list.any { one -> one.id == id && one.url == null } } ?: throw Refusal.denied()
+    private fun ofPage(id: Int) = jobs[id]?.takeIf { !it.isGiven && list.any { one -> one.id == id && one.url == null } } ?: throw Refusal.denied()
 
     /** The page is gone, and with it what it was still giving. */
-    fun pageGone() = list.filter { it.url == null }.forEach { one -> jobs[one.id]?.let { fail(it, Download.Why.STOPPED) } }
+    fun pageGone() = list.filter { it.url == null }.forEach { one -> jobs[one.id]?.takeIf { !it.isGiven }?.let { fail(it, Download.Why.STOPPED) } }
 
     // ---- The list
 

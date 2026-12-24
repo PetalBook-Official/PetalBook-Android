@@ -96,7 +96,7 @@ The same server and accounts, Android 17 with WebView 149 and Android 11 with We
 | A file of 200 kB and one of 100 MB, the size said, not said, and said wrongly (200 kB only) | Whole at the server. What had no right size was copied first; 100 MB took 5 s, with the upload |
 | No name, no size; a file that takes 6 s to come | Whole; "Reading the file…" with "Cancel" |
 | Three at once: `会议 记录 #1.pdf`, `b%20c.txt`, `😀.png` | Whole, with these names |
-| Cancelled; an answer without a file; a file that breaks off, with its size said and not | The input gets nothing, and opens again |
+| Cancelled; an answer without a file; a file that breaks off, with its size said and not; one that ends early without a word, where only the opened file says its length; an app that never answers, or never gives a byte, then "Cancel" | The input gets nothing, and opens again |
 | A name with `../` in it | Its last part alone |
 | Another app names a file of ours, as `content:`, for another user, as `file:`; or a provider that does not exist | Not taken |
 | Endings only (`.md`); one file; pictures | Every kind of file; one alone; the camera beside the files |
@@ -106,6 +106,8 @@ The same server and accounts, Android 17 with WebView 149 and Android 11 with We
 | Saving | Result |
 |---|---|
 | From the server: Chinese name, the same again, `../../up.txt`, `.hidden`, a mark that turns the text, 120 characters, no size, empty, 100 MB in 6 to 7 s | Whole each time; the second one is `… (1).pdf`; `up.txt`, `hidden`, without the mark, shortened with its ending |
+| 36 files of one name | All there. The system numbers up to 32; from then on the app adds a number of its own |
+| Ended while another app is in front | Said once the app is in front again |
 | Made by the page: a table of 200 kB, one whose link is in no document, `data:` | Saved; the one in no document is called `download.csv` |
 | The connection breaks, with and without a size; nothing more comes for 30 s; no network; 401; 404; a page instead of the file | Nothing is left, and the list says why |
 | A redirect to another site, to another port, and within the server | Refused; nothing reached the other addresses |

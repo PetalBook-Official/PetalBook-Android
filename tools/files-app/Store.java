@@ -20,10 +20,15 @@ public class Store extends ContentProvider {
     @Override public String getType(Uri u) { return "application/octet-stream"; }
     @Override public Cursor query(Uri u, String[] columns, String w, String[] a, String o) {
         String way = way(u);
+        if (way.equals("hangs")) SystemClock.sleep(3_600_000);
         MatrixCursor c = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
         Object size = way.equals("good") || way.equals("breaks") ? (Object) size(u) : way.equals("wrong") ? (Object) (size(u) / 2) : null;
         c.addRow(new Object[] {way.equals("path") ? "../../shared_prefs/sign-in.xml" : way.equals("unnamed") ? null : u.getLastPathSegment(), size});
         return c;
+    }
+    @Override public android.content.res.AssetFileDescriptor openAssetFile(Uri u, String mode) throws FileNotFoundException {
+        // Says how long the file is here alone, and gives half of it without a word.
+        return new android.content.res.AssetFileDescriptor(openFile(u, mode), 0, way(u).equals("short") ? size(u) : -1);
     }
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
         String way = way(u);
@@ -38,8 +43,9 @@ public class Store extends ContentProvider {
             new Thread(() -> {
                 try {
                     if (way.equals("slow")) Thread.sleep(6000);
+                    if (way.equals("hangs-reading")) Thread.sleep(3_600_000);
                     OutputStream out = new FileOutputStream(pipe[1].getFileDescriptor());
-                    String sum = Bytes.write(out, way.startsWith("breaks") ? size / 2 : size);
+                    String sum = Bytes.write(out, way.startsWith("breaks") || way.equals("short") ? size / 2 : size);
                     if (way.startsWith("breaks")) pipe[1].closeWithError("lost"); else pipe[1].close();
                     Bytes.say("gave size=" + size + " sum=" + sum);
                 } catch (Exception e) { Bytes.say("stopped " + e); try { pipe[1].close(); } catch (IOException x) {} }

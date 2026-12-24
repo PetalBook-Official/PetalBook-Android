@@ -90,8 +90,8 @@ const checks = {
     alone(true); await go('/drop')
     const own = sh(`run-as ${APP} pwd`)
     try {
-      for (const way of ['cancel', 'nothing', 'breaks', 'breaks-unsized', 'path', `theirs content://${APP}.files/chosen/x`, `theirs content://0@${APP}.files/chosen/x`, `theirs file://${own}/shared_prefs/sign-in.xml`, 'theirs content://app.petalbook.nobody/x']) {
-        quiet(); await gives(way, 300_000); await input('', false); const got = await given()
+      for (const way of ['cancel', 'nothing', 'breaks', 'breaks-unsized', 'short', 'hangs', 'hangs-reading', 'path', `theirs content://${APP}.files/chosen/x`, `theirs content://0@${APP}.files/chosen/x`, `theirs file://${own}/shared_prefs/sign-in.xml`, 'theirs content://app.petalbook.nobody/x']) {
+        quiet(); await gives(way, 300_000); await input('', false); if (way.startsWith('hangs')) await tap(/^(Cancel|取消|CANCEL)$/); const got = await given()
         const toast = nodes().map((n) => n.text).find((t) => /could not be read|无法读取/.test(t))
         await gives('good', 777); await input('', false); const again = await given()
         note('not given', { way: way.replace(own, '…'), got: got.map?.(({ name, size }) => ({ name, size })) ?? got, toast, again: again[0]?.size === 777 })
@@ -146,6 +146,17 @@ const checks = {
       note(what, { state: s.state, as: now, bytes: now.map((f) => Number(sh(`stat -c %s ${quote(`/sdcard/Download/${f}`)}`))), last: list()[0]?.why ?? undefined })
     }
     shot('saved')
+  },
+  /** More of one name than the system numbers. */
+  async many() {
+    empty(); await go('/drop'); await forget()
+    for (let i = 0; i < 36; i++) { await p.touched("() => { const a = document.createElement('a'); a.href = 'data:text/plain,x'; a.download = 'x.csv'; document.body.append(a); a.click(); a.remove() }"); await sleep(250); await settled() }
+    const all = saved(); note('many', { count: all.length, last: all.filter((n) => !/^x( \(\d+\))?\.csv$/.test(n)), state: (await state()).state })
+  },
+  /** Ended while another app is in front. */
+  async away() {
+    empty(); await go('/drop'); await forget(); await link(file({ name: 'later.bin', size: 5_000_000, seconds: 5 })); await sleep(1000); sh('input keyevent 3'); await sleep(9000)
+    sh(`am start -n ${APP}/.MainActivity >/dev/null`); await sleep(2000); shot('away'); note('back again', { said: nodes().map((n) => n.text).filter((t) => t.includes('later.bin')), there: saved() })
   },
   /** What fails leaves nothing, and says why. */
   async fail() {

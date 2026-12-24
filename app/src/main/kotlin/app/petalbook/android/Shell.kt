@@ -105,6 +105,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         choosing.clear()
+        downloads.hearer = this
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
@@ -167,10 +168,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close()
-        downloads.begins = {}
-        downloads.changed = {}
-        downloads.ended = {}
-        choosing.pageGone()
+        // Not if another window has taken its place already.
+        if (downloads.hearer === this) {
+            downloads.begins = {}
+            downloads.changed = {}
+            downloads.ended = {}
+            choosing.pageGone()
+        }
         page.close()
     }
 
@@ -178,6 +182,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun seen(seen: Boolean) {
         isSeen = seen
         page.isSeen = seen
+        if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
+        if (seen) unsaid = null
         if (seen) {
             gesture.cameBack()
             return camera.shootLater()
@@ -293,7 +299,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     fun answered(request: Int, result: Int, data: Intent?) = choosing.answered(request, result, data)
 
-    private fun save(url: String, name: String?) = try { downloads.fetch(url, name) } catch (_: Refusal) {}
+    private fun save(url: String, name: String?) = try { files().fetch(url, name) } catch (_: Refusal) {}
+
+    /** Of somebody who has just signed out nothing new is taken. */
+    private fun files() = if (page.isClearing) throw Refusal.denied() else downloads
 
     private fun downloadsChanged() {
         sheet?.fill()
@@ -303,9 +312,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         bridge.send("downloads.changed", state.toMap())
     }
 
+    /** Ended while the app was not in front. */
+    private var unsaid: Download? = null
+
     /** Said in any case, with a way to the list: not every page has the icon. */
     private fun downloadEnded(one: Download) {
-        if (sheet != null) downloads.seen() else sayDownload(if (one.state == Download.State.DONE) R.string.download_done else R.string.download_failed, one)
+        if (!isSeen) unsaid = one
+        else if (sheet != null) downloads.seen() else sayDownload(if (one.state == Download.State.DONE) R.string.download_done else R.string.download_failed, one)
     }
 
     private fun sayDownload(words: Int, one: Download) {
@@ -347,10 +360,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 val words = listOfNotNull(call.text, call.url).joinToString("\n")
                 if (!start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null))) throw Refusal.failed()
             }
-            is Call.Fetch -> downloads.fetch(call.url, call.name)
-            is Call.FileBegins -> return downloads.begin(call.name, call.type, call.size)
-            is Call.FilePart -> downloads.part(call.file, call.bytes)
-            is Call.FileEnds -> downloads.end(call.file, call.isWhole)
+            is Call.Fetch -> files().fetch(call.url, call.name)
+            is Call.FileBegins -> return files().begin(call.name, call.type, call.size)
+            is Call.FilePart -> files().part(call.file, call.bytes)
+            is Call.FileEnds -> files().end(call.file, call.isWhole)
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
             Call.StorageCleared -> {

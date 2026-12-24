@@ -16,6 +16,7 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # the f
 The packages are `app/build/outputs/apk/internal/app-internal.apk` and `app/build/outputs/bundle/internal/app-internal.aab`.
 
 - **Without an address the build stops** and says so. It never falls back to the one in `server.json`.
+- **A release stops the other way round:** with another address than that of `server.json`, which may still be set on the computer.
 - Instead of the environment, `petalbook.origin=…` can stand in `~/.gradle/gradle.properties`, outside the repository. **The address belongs in no
   file of this repository,** nor in a pull request. Whoever has the package can read it there.
 - The server needs a certificate that Android itself trusts, for a name that is reachable for the testers. The app trusts no authority added by hand.

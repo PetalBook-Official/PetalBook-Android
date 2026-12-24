@@ -19,11 +19,23 @@ object FileName {
         return shorten(kept).ifEmpty { null }
     }
 
+    /** With a number of its own before the ending. */
+    fun numbered(name: String, number: Long): String {
+        val ending = endingOf(name)
+        return shorten(name.removeSuffix(ending), " $number$ending")
+    }
+
     /** A file system counts bytes, and a letter in Chinese has three. The ending stays, as it says what the file is. */
     private fun shorten(name: String): String {
         if (name.encodeToByteArray().size <= MOST) return name
-        val ending = name.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 10) "" else ".$it" }
-        var stem = name.removeSuffix(ending)
+        val ending = endingOf(name)
+        return shorten(name.removeSuffix(ending), ending)
+    }
+
+    private fun endingOf(name: String) = name.substringAfterLast('.', "").let { if (it.isEmpty() || it.length > 10) "" else ".$it" }
+
+    private fun shorten(start: String, ending: String): String {
+        var stem = start
         while ((stem + ending).encodeToByteArray().size > MOST) stem = stem.dropLast(if (stem.last().isLowSurrogate()) 2 else 1)
         return stem.trimEnd() + ending
     }

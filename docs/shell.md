@@ -282,7 +282,7 @@ The web view saves nothing itself. What the person saves goes into the phone's D
 - **A download lives as long as the app does.** In the background Android may end the app; the list then says that it was stopped, and "Try again" begins anew.
   Going on by itself would need a permission for notifications and a service, and is left for later.
 - The name comes from the server, else from the link; without a path, control characters or marks that turn the direction of the text, and no longer than
-  200 bytes (`FileName`). The system adds a number to a name that is there already.
+  200 bytes (`FileName`). The system adds a number to a name that is there already, and the app does after some thirty of them.
 - After 30 s without a byte the app gives up. The list then says why: no connection, no room, signed out, not there any more, or refused.
 
 A message over the page says that a download begins, is done or has failed, and leads to the list. The list is the app's own, at the lower edge
@@ -290,7 +290,7 @@ A message over the page says that a download begins, is done or has failed, and 
 in the files. Another app gets the right to read a file only as the person opens or shares it.
 
 **Known in Core:** in a narrow window the icon in the top bar does not appear with the first download, only after the page is loaded anew. The message is
-there in any case.
+there in any case; for one that ended in the background, once the app is in front again.
 
 ## Sharing
 

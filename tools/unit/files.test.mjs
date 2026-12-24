@@ -29,14 +29,16 @@ function page({ refuses } = {}) {
   URLs.revokeObjectURL = () => {}
   const window = { petalbookNative: port }
   window.top = window
-  vm.runInNewContext(script, { window, URL: URLs, Blob, Uint8Array, TextEncoder, atob, HTMLAnchorElement, FileReader, location: new URL('https://a.test/s/x'), addEventListener: (name, f) => (on[name] = f), history: {}, console })
+  const globals = { window, URL: URLs, Blob, Uint8Array, TextEncoder, atob, HTMLAnchorElement, FileReader, location: new URL('https://a.test/s/x'), addEventListener: (name, f) => (on[name] = f), history: {}, navigator: { userActivation: { isActive: true } }, console }
+  vm.runInNewContext(script, globals)
   const press = (href, download, more = {}) => {
     let stopped = false
     on.click({ defaultPrevented: false, button: 0, composedPath: () => [{}, new HTMLAnchorElement(href, download, more.target)], preventDefault: () => (stopped = true), ...more })
     return stopped
   }
+  const pressed = (is) => (globals.navigator.userActivation.isActive = is)
   const settled = () => new Promise((r) => setTimeout(r, 60))
-  return { calls, press, settled, port, URLs, files: () => calls.filter(([name]) => name.startsWith('file.')), bytes: () => Buffer.concat(calls.filter(([name]) => name === 'file.part').map(([, p]) => Buffer.from(p.data, 'base64'))) }
+  return { calls, press, pressed, settled, port, URLs, files: () => calls.filter(([name]) => name.startsWith('file.')), bytes: () => Buffer.concat(calls.filter(([name]) => name === 'file.part').map(([, p]) => Buffer.from(p.data, 'base64'))) }
 }
 
 test("a file of the server's is fetched by the app", async () => {
@@ -56,6 +58,8 @@ test('a link to another site goes to the browser, and not through the web view',
   assert.equal(p.press('https://b.test/x?y=1', undefined), true)
   assert.equal(p.press('https://a.test:8443/x', undefined, { target: '_self' }), true)
   await p.settled()
+  p.pressed(false)
+  assert.equal(p.press('https://b.test/unasked', undefined), false)
   assert.deepEqual(p.calls.filter(([name]) => name === 'link.openExternal').map(([, { url }]) => url), ['https://b.test/x?y=1', 'https://a.test:8443/x'])
 })
 test('what the page made comes whole, in parts', async () => {

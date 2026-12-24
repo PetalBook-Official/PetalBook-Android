@@ -26,8 +26,8 @@ class WebViewVersionTest {
     @Test fun theFirstNumberDecides() {
         assertFalse(WebViewVersion.isEnough(null))
         assertFalse(WebViewVersion.isEnough("83.0.4103.106"))
-        assertFalse(WebViewVersion.isEnough("138.9"))
-        assertTrue(WebViewVersion.isEnough("139.0.7258.0"))
+        assertFalse(WebViewVersion.isEnough("139.0.7258.158"))
+        assertTrue(WebViewVersion.isEnough("140.0.7339.0"))
         assertFalse(WebViewVersion.tellsBars("143.0.1"))
         assertTrue(WebViewVersion.tellsBars("144.0"))
         assertFalse(WebViewVersion.isEnough("unknown"))

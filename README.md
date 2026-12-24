@@ -30,7 +30,7 @@ contract between an app and the web content. What was measured before this app w
 
 ## Needs
 
-Android 11 or later, and Android System WebView 139 or later. With an older WebView the app asks to update it.
+Android 11 or later, and Android System WebView 140 or later. With an older WebView the app asks to update it.
 
 ## Build
 
@@ -38,8 +38,11 @@ JDK 21, the Android SDK (platform 36), and for the interface git, Go and Node.js
 
 ```sh
 scripts/web.sh                 # Core's interface, at the commit in core.json
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
+
+Install the SDK's platform 36 and build tools 36.0.0 beforehand: the build fetches no part of the SDK. `./gradlew bundleRelease`
+makes the package for the store, unsigned.
 
 ## Licence
 

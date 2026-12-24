@@ -33,9 +33,9 @@ android {
 
     sourceSets {
         // Core's interface, made by scripts/web.sh.
-        getByName("main").assets.srcDir("../vendor/assets")
+        getByName("main").assets.directories.add("../vendor/assets")
         // The test server of this machine, where scripts/dev-server.sh named one. Never in a release.
-        getByName("debug").res.srcDir("../dev/res")
+        getByName("debug").res.directories.add("../dev/res")
     }
 
     androidResources {
@@ -45,7 +45,9 @@ android {
 
     lint {
         abortOnError = true
-        // English and Chinese are written; which SDK is the newest is not this build's question.
+        warningsAsErrors = true
+        lintConfig = file("lint.xml")
+        // That something newer exists is not this build's question.
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "OldTargetApi")
     }
 }
@@ -56,7 +58,7 @@ dependencies {
 }
 
 // The interface in the package is the one that core.json names, or there is no package.
-val checkInterface by tasks.registering {
+val checkInterface = tasks.register("checkInterface") {
     val wanted = setting("core.json", "commit")
     val stamp = rootProject.layout.projectDirectory.file("vendor/assets/web/commit.txt").asFile
     doLast {

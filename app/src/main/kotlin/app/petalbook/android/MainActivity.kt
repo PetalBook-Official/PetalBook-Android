@@ -28,10 +28,11 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         setContentView(root)
         // The page reaches every edge of the window, and nothing of the system's lies between it and the bars' icons.
-        window.setDecorFitsSystemWindows(false)
         window.isNavigationBarContrastEnforced = false
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         if (Build.VERSION.SDK_INT < 35) @Suppress("DEPRECATION") {
+            // From Android 15 on the system does these three by itself.
+            window.setDecorFitsSystemWindows(false)
             window.statusBarColor = 0
             window.navigationBarColor = 0
         }

@@ -22,6 +22,29 @@
 - 负责人同意之前，**不向 Google Play 提交任何东西**，也不生成签名密钥或上传密钥。
 - **文档**有英文（`X.md`）和中文（`X.zh-CN.md`），两份一起改。
 
+## Gradle 和依赖库
+
+只来自 gradle.org、Google 的 Maven 和 Maven Central：`settings.gradle.kts` 里没有别的来源，插件也一样。版本都是固定的，
+`gradle/verification-metadata.xml` 记着构建所用文件的 SHA-256。校验和不同，或者文件不在清单里，构建就会停止。
+
+换用其他版本的库或 Android 插件时，先改写明版本的地方，再运行：
+
+```sh
+./gradlew --write-verification-metadata sha256 testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease
+```
+
+然后看清单里改了什么。`aapt2` 在 macOS 和 Windows 上是另外的文件，这两个校验和要手动加上。版本没变而校验和变了，就应停下来查明原因。
+
+换用其他版本的 Gradle 时，从 [gradle.org](https://gradle.org/release-checksums/) 取校验和：
+
+```sh
+./gradlew wrapper --gradle-version <版本> --gradle-distribution-sha256-sum <校验和>
+```
+
+要运行两次，因为第一次写出的仍是旧版本的文件。然后把 `gradle/wrapper/gradle-wrapper.jar` 与同一页上 wrapper 的校验和比较。CI 也会比较。
+
+lint 报告的问题要修好，有警告构建就会停止。如果它判断有误，就只在那一处注明并写出理由。整项关闭的只有三项，它们只提示某样东西有更新的版本。
+
 ## 换用更新的 Core
 
 把提交写进 `core.json`，运行 `scripts/web.sh`，再按 [`docs/checks.zh-CN.md`](docs/checks.zh-CN.md) 检查一遍。

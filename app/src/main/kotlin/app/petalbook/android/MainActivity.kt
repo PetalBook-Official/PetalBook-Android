@@ -97,8 +97,6 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         shell?.seen(false)
-        // The sign-in must not be lost when the system ends the app a moment later.
-        if (shell != null) android.webkit.CookieManager.getInstance().flush()
     }
 
     override fun onSaveInstanceState(state: Bundle) {

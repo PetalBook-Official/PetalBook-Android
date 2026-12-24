@@ -5,10 +5,10 @@ class Origin(val text: String) {
     enum class Place { INSIDE, OUTSIDE, NOWHERE }
 
     private val own = requireNotNull(parts(text)) { "not an origin" }
-    val host: String get() = own.host
 
     init {
-        require(own.scheme == "https" && own.port == 443 && text == "https://${own.host}") { "not a plain https origin" }
+        val port = if (own.port == 443) "" else ":${own.port}"
+        require(own.scheme == "https" && own.port in 1..65535 && text == "https://${own.host}$port") { "not a plain https origin" }
     }
 
     /** Ours stays in the app; http, https and mailto go to the system; anything else goes nowhere. */
@@ -19,10 +19,16 @@ class Origin(val text: String) {
         return if (other == own) Place.INSIDE else Place.OUTSIDE
     }
 
+    /** Another port of our host, or it without encryption. A cookie knows no port: ours would be sent there. */
+    fun isBeside(url: String): Boolean = parts(url).let { it != null && it.host == own.host && it != own }
+
     private data class Parts(val scheme: String, val host: String, val port: Int)
 
     companion object {
         const val MOST = 4096
+
+        /** What `shell.info` calls the build. One with an address given to it is never the released one. */
+        fun channel(isDebug: Boolean, isOfficial: Boolean) = if (isDebug) "development" else if (isOfficial) "release" else "test"
 
         // A name or password in an address makes it look like another site's, and a browser reads "\" as "/".
         private val form = Regex("""^(https?)://([^/\\?#@:\[\]]+|\[[0-9a-fA-F:.]+])(?::(\d{1,5}))?(?:[/\\?#].*)?$""", RegexOption.IGNORE_CASE)

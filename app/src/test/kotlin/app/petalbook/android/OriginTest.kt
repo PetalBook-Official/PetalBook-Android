@@ -1,6 +1,7 @@
 package app.petalbook.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,8 +28,25 @@ class OriginTest {
     }
 
     @Test fun onlyAPlainHttpsAddressIsAnOrigin() {
-        for (text in listOf("http://app.example", "https://app.example/", "https://app.example:8443", "https://App.example", "app.example", "")) {
+        for (text in listOf("http://app.example", "https://app.example/", "https://app.example:443", "https://app.example:08443", "https://app.example:0", "https://app.example:65536", "https://app.example:", "https://a@app.example", "https://App.example", "app.example", "")) {
             assertTrue(text, runCatching { Origin(text) }.isFailure)
         }
+    }
+
+    @Test fun aPortBelongsToTheAddress() {
+        val origin = Origin("https://app.example:8443")
+        for (url in listOf("https://app.example:8443", "https://APP.example:8443/api/x")) assertEquals(url, Origin.Place.INSIDE, origin.place(url))
+        for (url in listOf("https://app.example/", "https://app.example:443/", "https://app.example:84430/", "http://app.example:8443/")) assertEquals(url, Origin.Place.OUTSIDE, origin.place(url))
+    }
+
+    @Test fun ourHostAtAnotherPortIsBesideUs() {
+        for (url in listOf("https://app.example:8443/x.png", "http://app.example/", "https://App.Example:1")) assertTrue(url, origin.isBeside(url))
+        for (url in listOf("https://app.example/x", "https://app.example:443", "https://www.app.example:8443/", "https://evil.test:8443/", "data:image/png,x")) assertFalse(url, origin.isBeside(url))
+    }
+
+    @Test fun onlyTheBuiltInAddressMakesARelease() {
+        assertEquals("release", Origin.channel(isDebug = false, isOfficial = true))
+        assertEquals("test", Origin.channel(isDebug = false, isOfficial = false))
+        assertEquals("development", Origin.channel(isDebug = true, isOfficial = true))
     }
 }

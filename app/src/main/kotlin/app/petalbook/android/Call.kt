@@ -44,6 +44,12 @@ sealed interface Call {
     /** Of the app's own script: it came too late, and the page did not get it. */
     data class MissedBack(val press: Int) : Call
 
+    /** Of the app's own script: a sign-out has taken away what the page had stored. */
+    data object StorageCleared : Call
+
+    /** Of the app's own script, after a sign-out that was cut off: whether the server says that the person signed [out]. */
+    data class SessionSaid(val out: Boolean) : Call
+
     companion object {
         /** What the page is told it may call. */
         val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done")
@@ -67,6 +73,8 @@ sealed interface Call {
             "nav.bar" -> Bar(bar(payload, entries))
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
+            "storage.cleared" -> StorageCleared
+            "session.said" -> SessionSaid(payload["out"] as? Boolean ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -16,16 +17,28 @@ class Bridge(private val context: Context, private val origin: Origin, private v
     private var page: JavaScriptReplyProxy? = null
     private var insets: Insets? = null
 
-    fun attach(view: WebView) {
+    private var signOut: ScriptHandler? = null
+
+    /** [step]: of a sign-out that is not at its end, for `signout.js`. */
+    fun attach(view: WebView, step: String?) {
         page = null
         insets = null
         val origins = setOf(origin.text)
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
+        // Before the other, and so before anything of the page.
+        signOut = step?.let { WebViewCompat.addDocumentStartJavaScript(view, script("signout.js").replace("__STEP__", it), origins) }
         val calls = if (entries.isEmpty()) Call.names - "nav.bar" else Call.names
-        val script = context.assets.open("bridge.js").bufferedReader().use { it.readText() }
-            .replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events))
+        val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
+
+    /** The next document has nothing to do for a sign-out. */
+    fun signOutIsOver() {
+        signOut?.remove()
+        signOut = null
+    }
+
+    private fun script(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
 
     private fun quoted(names: List<String>) = names.joinToString(",", "[", "]") { "'$it'" }
 

@@ -40,7 +40,7 @@ class BackGestureTest {
             return { timers.remove(timer) }
         }
     }
-    private val gesture = BackGesture(stage, page, clock) { state }
+    private val gesture: BackGesture = BackGesture(stage, page, clock) { state }
 
     private fun pass(milliseconds: Long) {
         val end = time + milliseconds

@@ -1,0 +1,273 @@
+package app.petalbook.android
+
+/**
+ * One system back from the finger to the page's answer: what is sent when, and when the picture comes and goes. Knows nothing
+ * of how it looks ([Stage]) nor of Android. Core's docs/design/apps.md §7.6 has the rules.
+ */
+class BackGesture(private val stage: Stage, private val page: Page, private val clock: Clock, private val state: () -> BackState) {
+    enum class Edge { LEFT, RIGHT }
+
+    /** What is seen. */
+    interface Stage {
+        /** The page is taken hold of. False: nothing is to move (less motion), and then nothing of the rest is called. */
+        fun begin(edge: Edge, asks: Boolean): Boolean
+        /** [progress]: how far across the window the finger is, 0 to 1. */
+        fun move(progress: Float)
+        /** Given up: the page goes back to its place. */
+        fun giveUp()
+        /** Let go: the page goes, and the one before lies over it as a picture until [lift] or [putBack]. */
+        fun leave()
+        /** The page before is there. */
+        fun lift()
+        /** It was not left. */
+        fun putBack()
+        /** At once and without motion: whatever lies over the page or has moved it is no more. */
+        fun clear()
+    }
+
+    /** What the page hears. */
+    interface Page {
+        fun backing(phase: String, progress: Float, edge: Edge)
+        /** [began]: when the finger came down, in milliseconds since 1970. */
+        fun back(began: Long?)
+        /** There is nothing to go back to. */
+        fun leaveApp()
+        /** `nav.back.gone`: no picture lies over the page any more, nor the plain ground in place of one. */
+        fun gone()
+        /** No picture waits any more: whether back is the app's may change again. */
+        fun isFree()
+    }
+
+    interface Clock {
+        fun now(): Long
+        /** What it returns calls it off. */
+        fun after(milliseconds: Long, act: () -> Unit): () -> Unit
+    }
+
+    private class Finger(val at: Long, val state: BackState, /** The page has not seen it: the picture took it. */ val isUnseen: Boolean, /** How many backs were sent before it. */ val sent: Int) {
+        /** Since when the system has it for itself. */
+        var taken: Long? = null
+    }
+    private class Gesture(val finger: Finger?, var state: BackState, val edge: Edge) {
+        var progress = 0f
+        /** The page was told that its layer moves. */
+        var isTold = false
+        /** The app has moved the page. */
+        var isDrawn = false
+        /** Nothing is drawn (any more): what it was about has changed. */
+        var isStill = false
+    }
+
+    private var finger: Finger? = null
+    private var gesture: Gesture? = null
+    private var isDead = false
+    private var sent = 0
+    private var stopRepeating: (() -> Unit)? = null
+
+    /** Not null: the picture lies over the page and waits for its answer. */
+    private var stopWaiting: (() -> Unit)? = null
+    val isWaiting get() = stopWaiting != null
+    /** The page takes a picture to lie over it, and is to hear when that is gone. */
+    private var owesGone = false
+    private var isAway = false
+    /** The system is in the middle of a gesture of back. */
+    val isRunning get() = gesture != null || isDead
+
+    // ---- The finger, as the window sees it
+
+    fun down() {
+        finger = Finger(clock.now(), state(), isWaiting, sent)
+    }
+
+    fun up() {
+        finger = null
+    }
+
+    fun taken() {
+        finger?.taken = clock.now()
+    }
+
+    /** The last touch, if a back that comes now can be its: it was not lifted, and the page still holds to what it said. */
+    private fun fingerNow() = finger?.takeIf { f -> f.taken.let { it == null || clock.now() - it < HELD } }
+
+    /** The page has gone, or goes, elsewhere since [finger] came down: what counts is where it came to. */
+    private fun isPast(finger: Finger?) = finger != null && (finger.isUnseen || finger.sent != sent && finger.state.does == BackState.Does.SHELL)
+
+    // ---- The system's back
+
+    /** It may be a finger at the edge, or a button that reports the same and never goes further. */
+    fun started(edge: Edge) {
+        // The one before should have been ended by the system. What it left is not to stay.
+        if (gesture != null) cancelled()
+        isDead = false
+        val finger = fingerNow()
+        gesture = Gesture(finger, finger?.state ?: state(), edge)
+    }
+
+    fun progressed(progress: Float) {
+        val now = gesture ?: return
+        val before = now.progress
+        now.progress = progress.coerceIn(0f, 1f)
+        if (isPast(now.finger) && !now.isTold && !now.isDrawn) now.state = state()
+        when (now.state.does) {
+            BackState.Does.NONE -> {}
+            BackState.Does.WEB -> {
+                if (if (now.isTold) now.progress == before else progress <= 0f) return
+                tell(now)
+            }
+            BackState.Does.SHELL -> {
+                // A picture still lies over the page: the back counts, and is not drawn before that is gone.
+                if (!now.isDrawn && (progress <= 0f || now.isStill || isWaiting)) return
+                if (!now.isDrawn) {
+                    if (!stage.begin(now.edge, now.state.asks)) {
+                        now.isStill = true
+                        return
+                    }
+                    now.isDrawn = true
+                }
+                stage.move(now.progress)
+            }
+        }
+    }
+
+    private fun tell(now: Gesture) {
+        page.backing(if (now.isTold) "move" else "begin", now.progress, now.edge)
+        now.isTold = true
+        // A finger that rests says nothing, and the page takes silence for the end.
+        stopRepeating?.invoke()
+        stopRepeating = clock.after(REPEAT) { if (gesture === now) tell(now) }
+    }
+
+    fun cancelled() {
+        val now = gesture
+        end()
+        isDead = false
+        now ?: return
+        forget(now.finger)
+        if (now.isTold) page.backing("cancel", now.progress, now.edge)
+        if (now.isDrawn) stage.giveUp()
+    }
+
+    /** Back is made: by a gesture, or by a button or a version of Android that reports nothing before. */
+    fun invoked() {
+        if (isDead) {
+            // It was for a document that is no more.
+            isDead = false
+            return
+        }
+        val finger = fingerNow()
+        val now = gesture ?: Gesture(finger, finger?.state ?: state(), Edge.LEFT)
+        end()
+        forget(now.finger)
+        when (now.state.does) {
+            // Two backs that come at once never lead out of the app.
+            BackState.Does.NONE -> if (!isPast(now.finger) && !isWaiting) page.leaveApp()
+            // The touch itself may have closed what this back was for: the page can only tell by when it began.
+            BackState.Does.WEB -> send(now.finger?.at)
+            BackState.Does.SHELL -> {
+                if (now.isDrawn) {
+                    owesGone = true
+                    stage.leave()
+                    waitForPage()
+                }
+                send(if (now.isDrawn) now.finger?.at ?: clock.now() else null)
+            }
+        }
+    }
+
+    private fun send(began: Long?) {
+        sent++
+        // Whatever this one is for, the page counts its time from here.
+        if (isWaiting) waitForPage()
+        page.back(began)
+    }
+
+    /** The system tells the end of a gesture late: the next finger may be down by then, and is another. */
+    private fun forget(finger: Finger?) {
+        if (this.finger === finger) this.finger = null
+    }
+
+    private fun waitForPage() {
+        stopWaiting?.invoke()
+        stopWaiting = clock.after(LONGEST) {
+            stopWaiting = null
+            stage.lift()
+            page.isFree()
+        }
+    }
+
+    private fun end() {
+        stopRepeating?.invoke()
+        stopRepeating = null
+        gesture = null
+    }
+
+    // ---- The page
+
+    /** `nav.back.done`. One for each time of waiting; to a back that nothing was drawn for it changes nothing. */
+    fun answered(arrived: Boolean) {
+        val stop = stopWaiting ?: return
+        stop()
+        stopWaiting = null
+        // A page that was not left does not ask when the picture goes.
+        if (!arrived) owesGone = false
+        if (arrived) stage.lift() else stage.putBack()
+        page.isFree()
+    }
+
+    /** The window has another size: no picture fits any more. A back that is under way still counts. */
+    fun resized() {
+        stopWaiting?.invoke()
+        stopWaiting = null
+        gesture?.let {
+            it.isStill = true
+            it.isDrawn = false
+        }
+        stage.clear()
+        page.isFree()
+    }
+
+    /** Nothing lies over the page any more. One word for the last picture: another one is only there after this was said. */
+    fun uncovered() {
+        if (!owesGone || isAway) return
+        owesGone = false
+        page.gone()
+    }
+
+    /** Nobody sees the app. The page may not hear anything now: it is told when the app comes back. */
+    fun left() {
+        isAway = true
+        reset()
+    }
+
+    fun cameBack() {
+        isAway = false
+        // Its end may never have been said to an app that nobody saw.
+        isDead = false
+        uncovered()
+    }
+
+    /** There is another document, or none: it knows of no picture. */
+    fun documentStarts() {
+        owesGone = false
+        reset()
+    }
+
+    /** Whatever is under way is of no interest any more. */
+    fun reset() {
+        isDead = isRunning
+        end()
+        finger = null
+        stopWaiting?.invoke()
+        stopWaiting = null
+        stage.clear()
+    }
+
+    companion object {
+        const val REPEAT = 300L
+        /** The longest that a picture lies over the page. */
+        const val LONGEST = 4000L
+        /** How long after the system took the touch the page holds to what back would have done. The same as the web's. */
+        const val HELD = 3000L
+    }
+}

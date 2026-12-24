@@ -34,7 +34,9 @@
   const shell = {
     bridge: 1, platform: 'android', os: 'android', place: 'account',
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
-    call: ask,
+    // The app has to know which page is before this one. An older web does not say the entry's place: it is the number that
+    // its router keeps.
+    call: (name, payload) => ask(name, name === 'nav.page' ? { ...payload, index: payload?.index ?? history.state?.idx } : payload),
     on: (name, handler) => {
       if (!handlers.has(name)) handlers.set(name, new Set())
       handlers.get(name).add(handler)

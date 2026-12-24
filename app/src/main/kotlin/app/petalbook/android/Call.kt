@@ -26,7 +26,10 @@ sealed interface Call {
     data class SetTheme(val theme: Theme) : Call
     data object Ready : Call
     data class Bar(val bar: NavBar) : Call
-    data class BackState(val canGoBack: Boolean) : Call
+    data class SetBack(val state: BackState) : Call
+    data class Layers(val open: Boolean) : Call
+    data class Page(val page: PageEntry) : Call
+    data class BackDone(val arrived: Boolean) : Call
 
     /** Of the app's own script, not of the contract: a new document is there. */
     data object Starts : Call
@@ -39,8 +42,8 @@ sealed interface Call {
 
     companion object {
         /** What the page is told it may call. */
-        val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.back.state")
-        val events = listOf("nav.select", "insets", "nav.back")
+        val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done")
+        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone")
 
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
@@ -49,12 +52,38 @@ sealed interface Call {
             "document.starts" -> Starts
             "link.openExternal" -> OpenOutside(payload["url"] as? String ?: throw Refusal.denied())
             "theme.set" -> SetTheme(Theme.of(payload["mode"]) ?: throw Refusal.denied())
-            "nav.back.state" -> BackState(payload["canGoBack"] as? Boolean ?: throw Refusal.denied())
+            "nav.layers" -> Layers(payload["open"] as? Boolean ?: throw Refusal.denied())
+            "nav.back.state" -> SetBack(BackState(does(payload["does"]), payload["asks"] as? Boolean ?: throw Refusal.denied()))
+            "nav.page" -> Page(page(payload))
+            // Whether it stayed or asks first, the page is to be seen again.
+            "nav.back.done" -> BackDone((payload["result"] as? String)?.takeIf { it in listOf("arrived", "stayed", "asking") }?.equals("arrived") ?: throw Refusal.denied())
             "nav.bar" -> Bar(bar(payload, entries))
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }
+
+        private fun does(does: Any?) = when (does) {
+            "none" -> BackState.Does.NONE
+            "web" -> BackState.Does.WEB
+            "shell" -> BackState.Does.SHELL
+            else -> throw Refusal.denied()
+        }
+
+        private fun page(payload: Map<String, Any?>): PageEntry {
+            fun name(of: String) = (payload[of] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied()
+            val isPrivate = payload["private"]
+            if (isPrivate != null && isPrivate !is Boolean) throw Refusal.denied()
+            return PageEntry(
+                key = name("key"),
+                scroll = (payload["scroll"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied(),
+                scope = name("scope"),
+                isPrivate = isPrivate == true,
+                index = (payload["index"] as? Int)?.takeIf { it >= 0 },
+            )
+        }
+
+        private const val MOST = 200
 
         private fun bar(payload: Map<String, Any?>, entries: Set<String>): NavBar {
             val room = payload["room"]

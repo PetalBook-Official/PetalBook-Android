@@ -74,7 +74,10 @@ of the wallpaper (`Look.Bar`):
 The pill grows sideways out of the icon's middle, from 40 % of its width, in 500 ms with Material's emphasized easing. It is
 fully seen after the first fifth of that, and the one before is gone by then (`Pill`). With the system's animations off it
 is there at once. The bar itself slides in and out over the window's lower edge as the page asks. Under the keyboard it
-stands still: that moves over it and off it (`BarMove`). The names have at least 4.5:1 against the ground and the icons 3:1; `BottomBarTest` counts it.
+stands still: that moves over it and off it (`BarMove`). The page takes the bar away while one types, and asks for it again
+only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
+back as the keyboard begins to go, if the page wanted it before and has not opened another page or a dialog since. If the
+page has not asked for it 2 seconds after the keyboard has gone, the bar goes again (`BarWish`). The names have at least 4.5:1 against the ground and the icons 3:1; `BottomBarTest` counts it.
 
 ## The edges of the window
 

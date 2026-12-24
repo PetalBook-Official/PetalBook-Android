@@ -42,6 +42,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private var bar = NavBar()
     private var barWasShown = false
+    private val barWish = BarWish(Ticker(root)::after) { lay(if (stage.isBusy) BarMove.AT_ONCE else BarMove.SLIDES) }
     private var system = Sides.NONE
     private var keyboard = 0
     /** What of it lies over the page. */
@@ -106,6 +107,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
             if (wasTyping && !isTyping) camera.shootLater()
             backChanged()
+            if (isTyping && !wasTyping) barWish.keyboardComes()
+            if (wasTyping && !isTyping) barWish.keyboardGoes(motion.isMoving)
             lay(BarMove.of(wasTyping, isTyping, motion.isMoving))
             motion.covers(overPage)
             insets
@@ -123,7 +126,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             override fun onEnd(animation: WindowInsetsAnimation) {
                 if (!isKeyboard(animation)) return
                 motion.ends(animation)
-                if (!motion.isMoving) bottomBar.covered()
+                if (motion.isMoving) return
+                bottomBar.covered()
+                if (!isTyping) barWish.keyboardIsGone()
             }
         })
         root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -190,6 +195,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun documentStarts() {
         bar = NavBar()
         barWasShown = false
+        barWish.forget()
         bottomBar.set(bar)
         hasLayer = false
         back.documentStarts()
@@ -250,9 +256,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             is Call.Layers -> {
                 hasLayer = call.open
+                barWish.layer(call.open)
                 if (!hasLayer) camera.layerGoes()
             }
             is Call.Page -> {
+                barWish.isOn(call.page.key)
                 camera.isElsewhere(pictures.page(call.page))
                 hides(call.page.isPrivate)
             }
@@ -261,6 +269,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Bar -> {
                 val first = !barWasShown
                 bar = call.bar
+                barWish.says(bar.visible)
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
                 lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving))
@@ -281,7 +290,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun lay(move: BarMove, tell: Boolean = true): Insets {
         val window = Window(root.width, activity.resources.displayMetrics.density, system, keyboard, pageClears)
-        val edges = Edges.of(window, bar, bottomBar.entriesHeight, barWasShown)
+        val edges = Edges.of(window, bar.copy(visible = barWish.isWanted), bottomBar.entriesHeight, barWasShown)
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
         bottomBar.keepClear(system, edges.underBar)

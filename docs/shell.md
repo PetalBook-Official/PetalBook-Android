@@ -59,6 +59,22 @@ names and icons come from Core's `navEntries.json` in the package; an app withou
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
 - The names are in the system's language. The web's are in the account's; the two can differ.
 
+It looks and moves as Material 3's navigation bar in the low form, drawn with plain views, in our colors and not the ones
+of the wallpaper (`Look.Bar`):
+
+| Part | Measure |
+|---|---|
+| Bar | 64 dp and what is under it, no line. Its ground reaches the window's lower edge and sides, also under the three buttons |
+| Pill behind the chosen icon | 56 × 32 dp, 6 dp from the top |
+| Icon | 24 dp, filled where chosen |
+| Name | 12 sp, 14 dp at most however large the system's text is; semibold where chosen |
+| Count | 16 dp high, over the icon's upper right |
+| A press | A ripple in the pill's shape |
+
+The pill grows sideways out of the icon's middle, from 40 % of its width, in 500 ms with Material's emphasized easing. It is
+fully seen after the first fifth of that, and the one before is gone by then (`Pill`). With the system's animations off it
+is there at once. The names have at least 4.5:1 against the ground and the icons 3:1; `BottomBarTest` counts it.
+
 ## The edges of the window
 
 The page fills the window to all four sides, behind the clock, the camera and the system's bar.

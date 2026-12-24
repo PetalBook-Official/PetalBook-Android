@@ -25,13 +25,20 @@ class WebPage(
     private val activity: Activity,
     private val origin: Origin,
     private val bridge: Bridge,
+    private val signIn: SignIn,
     private val outside: (String) -> Unit,
     /** There is a new web view, to be shown in place of the one before. */
     private val replaced: (WebView) -> Unit,
     /** The page cannot be kept open. */
     private val failed: () -> Unit,
+    /** The page wanted to sign in over another site. */
+    private val unsupported: () -> Unit,
 ) {
-    private val carrier = Carrier(origin, activity.assets)
+    private val elsewhere = Elsewhere()
+    private val carrier = Carrier(origin, activity.assets) { method, path ->
+        elsewhere.sends(method, path, SystemClock.elapsedRealtime())
+        signIn.sends(method, path)
+    }
     private val reopening = Reopening(origin.text)
     private var waits = false
     private var asked: WebView? = null
@@ -47,7 +54,12 @@ class WebPage(
 
     /** Opens the page the activity had before the system ended it, or [path]. */
     fun open(state: Bundle?, path: String?) {
+        // A sign-out the app was ended in the middle of: nothing of before is opened again.
+        val isLeaving = signIn.isLeaving()
+        // Saved by somebody who has signed out since.
+        val state = state?.takeIf { it.getInt(COUNT, -1) == signIn.signingOut.count }
         (path?.let { origin.text + it } ?: state?.getString(ADDRESS))?.let(::visited)
+        if (isLeaving) return clear()
         val view = make()
         if (state == null || path != null || view.restoreState(state) == null) view.loadUrl(reopening.address)
     }
@@ -56,11 +68,40 @@ class WebPage(
     fun openAgain() = make().loadUrl(reopening.retry())
 
     private fun pathOf(url: String) = Uri.parse(url).path ?: "/"
+
+    /** The person has signed out: what the web view has of them goes, and with a new one the history of the page too. */
+    fun clear() {
+        signIn.end { isSignedIn ->
+            if (activity.isDestroyed) return@end
+            if (!isSignedIn && pathOf(reopening.address) != LOGIN) visited(origin.text + LOGIN)
+            val new = make()
+            new.clearCache(true)
+            new.loadUrl(reopening.address)
+        }
+    }
+
+    /** The page has cleared its own store. */
+    fun isCleared() = bridge.isCleared()
+
+    /** The answer comes as [Call.SessionSaid], or not at all. */
+    fun askServer() {
+        view?.evaluateJavascript(bridge.script("session.js"), null)
+    }
+
+    /** The page did not leave after all: as if the person had come back to it, which it knows how to show. */
+    fun stayed() {
+        view?.evaluateJavascript("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))", null)
+    }
+
     private fun visited(url: String) {
+        elsewhere.visited()
         if (origin.place(url) == Origin.Place.INSIDE) reopening.visited(url, pathOf(url))
     }
 
     fun save(state: Bundle) {
+        // Until it is cleared, the page is still the one of the person who has signed out.
+        if (signIn.signingOut.step == SigningOut.Step.CLEARING) return
+        state.putInt(COUNT, signIn.signingOut.count)
         state.putString(ADDRESS, reopening.address)
         val view = view ?: return
         // Android ends an app whose state is too large.
@@ -89,7 +130,7 @@ class WebPage(
         CookieManager.getInstance().setAcceptThirdPartyCookies(new, false)
         new.webViewClient = Client()
         new.webChromeClient = Chrome()
-        bridge.attach(new)
+        bridge.attach(new, signIn.signingOut.clearsPage)
         val old = view
         view = new
         waits = false
@@ -105,10 +146,13 @@ class WebPage(
     }
 
     /** Where an address leads that the page wants to go to. True: it does not go there. Another app opens only for a [press]. */
-    private fun leads(url: String, mainFrame: Boolean, press: Boolean): Boolean = when (origin.place(url)) {
-        Origin.Place.INSIDE -> !Route.isInterface(pathOf(url))
+    private fun leads(url: String, mainFrame: Boolean, press: Boolean, isNewWindow: Boolean = false): Boolean = when (origin.place(url)) {
+        Origin.Place.INSIDE -> {
+            if (mainFrame && elsewhere.isNext(pathOf(url), SystemClock.elapsedRealtime())) unsupported()
+            !Route.isInterface(pathOf(url))
+        }
         Origin.Place.OUTSIDE -> {
-            if (mainFrame && press) outside(url)
+            if (mainFrame && !isNewWindow && elsewhere.isNext(null, SystemClock.elapsedRealtime())) unsupported() else if (mainFrame && press) outside(url)
             true
         }
         Origin.Place.NOWHERE -> true
@@ -127,7 +171,11 @@ class WebPage(
         // Not asked for a form that is posted, nor for what the page's script does with its history: the carrier is.
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = leads(request.url.toString(), request.isForMainFrame, request.hasGesture())
 
-        override fun doUpdateVisitedHistory(view: WebView, url: String, reload: Boolean) = visited(url)
+        override fun doUpdateVisitedHistory(view: WebView, url: String, reload: Boolean) {
+            if (view !== this@WebPage.view) return
+            visited(url)
+            signIn.looked()
+        }
 
         // Every page of the app is in the package. What fails in the page's place was refused, a posted form for one.
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) = lost(view, request)
@@ -174,7 +222,7 @@ class WebPage(
             asked.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
-                    if (!leads(url, true, isUserGesture)) this@WebPage.view?.loadUrl(url)
+                    if (!leads(url, true, isUserGesture, isNewWindow = true)) this@WebPage.view?.loadUrl(url)
                     // Not at once: the web view is in the middle of asking. And not by the view itself, which is in no window.
                     activity.mainExecutor.execute { done(view) }
                     return true
@@ -197,5 +245,7 @@ class WebPage(
 
     private companion object {
         const val ADDRESS = "address"
+        const val COUNT = "sign-outs"
+        const val LOGIN = "/login"
     }
 }

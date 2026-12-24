@@ -1,6 +1,7 @@
 package app.petalbook.android
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -33,7 +34,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         emptyList()
     }
     private val bridge = Bridge(activity, origin, entries, ::answer)
-    private val page = WebPage(activity, origin, bridge, ::openOutside, ::show, ::pageFailed)
+    private val signIn = SignIn(activity, origin, Ticker(root), ::signedOut) { page.askServer() }
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -150,7 +152,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     fun open(state: Bundle?, path: String?) = page.open(state?.getBundle(STATE), path)
     fun save(state: Bundle) = state.putBundle(STATE, Bundle().also(page::save))
-    fun close() = page.close()
+    fun close() {
+        unsupported?.setOnDismissListener(null)
+        unsupported?.dismiss()
+        page.close()
+    }
 
     /** The app is in front, or no longer. */
     fun seen(seen: Boolean) {
@@ -160,6 +166,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.cameBack()
             return camera.shootLater()
         }
+        // It must not be lost when the system ends the app a moment later.
+        signIn.keep()
         back.forget()
         gesture.left()
         backChanged()
@@ -233,6 +241,20 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         root.requestApplyInsets()
     }
 
+    /** The server has ended the session because the person asked for it: nothing of theirs stays on the device. */
+    private fun signedOut() {
+        pictures.drop()
+        page.clear()
+    }
+
+    private var unsupported: AlertDialog? = null
+
+    private fun sayUnsupported() {
+        if (unsupported?.isShowing == true) return
+        unsupported = AlertDialog.Builder(activity).setMessage(R.string.sign_in_unsupported)
+            .setPositiveButton(android.R.string.ok, null).setOnDismissListener { page.stayed() }.show()
+    }
+
     private fun openOutside(url: String) {
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -247,7 +269,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun answer(call: Call): Any? {
         when (call) {
-            Call.Info -> return mapOf("app" to BuildConfig.VERSION_NAME, "bridge" to 1, "os" to "android", "channel" to if (BuildConfig.DEBUG) "development" else "release")
+            Call.Info -> return mapOf("app" to BuildConfig.VERSION_NAME, "bridge" to 1, "os" to "android", "channel" to Origin.channel(BuildConfig.DEBUG, BuildConfig.OFFICIAL))
             Call.Starts -> {
                 documentStarts()
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
@@ -255,6 +277,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
+            Call.StorageCleared -> {
+                signIn.cleared()
+                page.isCleared()
+            }
+            is Call.SessionSaid -> signIn.heard(call.isOver, call.why)
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
             is Call.Painted -> {

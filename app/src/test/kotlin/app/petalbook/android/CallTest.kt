@@ -67,4 +67,10 @@ class CallTest {
         for (n in listOf("3", 0, -1, 1.5, true)) assertEquals("denied", refused("nav.back.done", "result" to "arrived", "n" to n))
         assertEquals("denied", refused("nav.back.done", "n" to 3))
     }
+
+    @Test fun whatIsSaidOfASignOutIsChecked() {
+        assertEquals(Call.StorageCleared, read("storage.cleared"))
+        assertEquals(Call.SessionSaid(isOver = true, why = false), read("session.said", "over" to true, "why" to false))
+        for (wrong in listOf(null, "true", 1)) assertEquals("denied", refused("session.said", "over" to wrong, "why" to false))
+    }
 }

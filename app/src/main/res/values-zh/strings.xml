@@ -6,6 +6,7 @@
     <string name="failed_title">页面无法加载</string>
     <string name="failed_text">已保存的内容不受影响。</string>
     <string name="try_again">重试</string>
+    <string name="sign_in_unsupported">此应用暂不支持这种登录方式</string>
     <string name="not_here">此处不可用</string>
     <plurals name="unread">
         <item quantity="other">%1$s，%2$d 条未读</item>

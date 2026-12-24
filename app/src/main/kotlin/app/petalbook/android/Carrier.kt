@@ -3,27 +3,27 @@ package app.petalbook.android
 import android.content.res.AssetManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import androidx.webkit.WebViewAssetLoader
 import java.io.IOException
 import java.io.InputStream
 
 /** Answers for the server's address with the interface in the package. Called on threads of the web view. */
-class Carrier(private val origin: Origin, private val assets: AssetManager) {
-    private val loader = WebViewAssetLoader.Builder().setDomain(origin.host).addPathHandler("/", ::file).build()
-
+class Carrier(private val origin: Origin, private val assets: AssetManager, private val sends: (method: String, path: String) -> Unit) {
     /** Null: the web view asks the network itself. */
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         if (origin.place(url.toString()) != Origin.Place.INSIDE) {
             // Pictures of other sites are the page's business (its policy says what it may load), another page or frame is not.
-            return if (Route.isShown(request.isForMainFrame, request.requestHeaders)) refusal(403, "Forbidden") else null
+            return if (origin.isBeside(url.toString()) || Route.isShown(request.isForMainFrame, request.requestHeaders)) refusal(403, "Forbidden") else null
         }
-        if (Route.of(url.path ?: "/") == Route.Server) {
+        val path = url.path ?: "/"
+        if (Route.of(path) == Route.Server) {
             // What the server answers is data, never a page or a frame, however it was asked for.
-            return if (Route.isShown(request.isForMainFrame, request.requestHeaders)) refusal(403, "Forbidden") else null
+            if (Route.isShown(request.isForMainFrame, request.requestHeaders)) return refusal(403, "Forbidden")
+            sends(request.method, path)
+            return null
         }
         if (request.method != "GET" && request.method != "HEAD") return refusal(405, "Method Not Allowed")
-        return loader.shouldInterceptRequest(url) ?: refusal(404, "Not Found")
+        return file(path)
     }
 
     private fun file(path: String): WebResourceResponse {

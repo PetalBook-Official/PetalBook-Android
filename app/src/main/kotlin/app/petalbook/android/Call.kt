@@ -38,6 +38,9 @@ sealed interface Call {
     /** Of the app's own script: the color of the page's ground. */
     data class Painted(val ground: Ground) : Call
 
+    /** Of the app's own script: whether the page of the last `nav.page` slides, and since when, by the clock on the wall, if that is known. */
+    data class Slides(val does: Boolean, val began: Long?) : Call
+
     /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
     data class WentBack(val press: Int) : Call
 
@@ -67,6 +70,10 @@ sealed interface Call {
             "nav.bar" -> Bar(bar(payload, entries))
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
+            "document.slides" -> Slides(
+                does = payload["does"] as? Boolean ?: throw Refusal.denied(),
+                began = payload["began"]?.let { (it as? Long)?.takeIf { t -> t > 0 } ?: throw Refusal.denied() },
+            )
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }

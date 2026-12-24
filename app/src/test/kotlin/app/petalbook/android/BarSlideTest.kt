@@ -46,13 +46,13 @@ class BarSlideTest {
         // Still the page before.
         step.pictured(1010)
         assertNull(step.began(1020))
-        step.heard(true, null, 1030)
+        step.heard(true, 1028, null, 1030)
         assertNull(step.began(1040))
         step.pictured(1050)
-        step.pictured(1066)
-        assertEquals(1050L, step.began(1070))
+        step.pictured(1200)
+        assertEquals(1028L, step.began(1070))
         // The page says it better, once it has time.
-        step.heard(true, 1044, 1200)
+        step.heard(true, null, 1044, 1200)
         step.pictured(1210)
         assertEquals(1044L, step.began(1210))
         assertFalse(step.isStill)
@@ -60,14 +60,21 @@ class BarSlideTest {
         assertTrue(step.isOver(1001 + PageStep.LONGEST))
     }
 
+    @Test fun aLatePictureIsNotSkippedOver() {
+        val step = PageStep.of(0, 1, 1000)!!
+        step.heard(true, 1028, null, 1030)
+        step.pictured(1300)
+        assertEquals(1300 - PageStep.MOMENT, step.began(1300))
+    }
+
     @Test fun aClockThatWasSetIsNotFollowed() {
-        assertEquals(1230L, PageStep.of(0, 1, 1000)!!.apply { heard(true, 90_000, 1230) }.began(1300))
-        assertEquals(1000L, PageStep.of(0, 1, 1000)!!.apply { heard(true, -90_000, 1230) }.began(1300))
+        assertEquals(1230L, PageStep.of(0, 1, 1000)!!.apply { heard(true, null, 90_000, 1230) }.began(1300))
+        assertEquals(1000L, PageStep.of(0, 1, 1000)!!.apply { heard(true, null, -90_000, 1230) }.began(1300))
     }
 
     @Test fun aPageThatDoesNotSlideTakesNothingAlong() {
         val step = PageStep.of(0, 1, 1000)!!
-        step.heard(false, null, 1020)
+        step.heard(false, null, null, 1020)
         step.pictured(1030)
         assertTrue(step.isStill)
         assertNull(step.began(1040))

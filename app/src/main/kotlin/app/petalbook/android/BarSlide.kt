@@ -36,22 +36,25 @@ object BarSlide {
  */
 class PageStep(val opens: Boolean, private val said: Long) {
     private var start: Long? = null
-    private var isDrawn = false
+    private var drawn: Long? = null
 
     /** The web changes the page without a slide: after typing, for one, or between two places. */
     var isStill = false
         private set
 
-    /** [at]: when the slide began. Null: its first picture comes next, or [does] is false and there is none. */
-    fun heard(does: Boolean, at: Long?, now: Long) {
+    /** [drawn]: when the page had drawn it, so that its first picture comes next. [began]: when it began, once that is known. */
+    fun heard(does: Boolean, drawn: Long?, began: Long?, now: Long) {
+        fun Long.checked() = coerceIn(said, maxOf(said, now))
         isStill = !does
-        isDrawn = does
-        if (does && at != null) start = at.coerceIn(said, maxOf(said, now))
+        if (!does) return
+        this.drawn = drawn?.checked() ?: this.drawn
+        if (began != null) start = began.checked()
     }
 
-    /** The web view has a new picture. The first one after the slide was drawn begins it. */
+    /** The web view has a new picture. The first one after the slide was drawn shows it, begun a moment before. */
     fun pictured(now: Long) {
-        if (isDrawn && start == null) start = now
+        val drawn = drawn ?: return
+        if (start == null) start = maxOf(drawn, now - MOMENT)
     }
 
     /** By now the web has ended it, whatever became of it. */
@@ -65,6 +68,7 @@ class PageStep(val opens: Boolean, private val said: Long) {
 
     companion object {
         const val LONGEST = 640L
+        const val MOMENT = 48L
 
         /** Null: which way it goes is not said. A page that takes another's place in the history may do either. */
         fun of(before: Int?, now: Int?, said: Long) = if (before == null || now == null || before == now) null else PageStep(now > before, said)

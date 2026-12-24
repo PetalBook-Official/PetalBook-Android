@@ -38,8 +38,8 @@ sealed interface Call {
     /** Of the app's own script: the color of the page's ground. */
     data class Painted(val ground: Ground) : Call
 
-    /** Of the app's own script: whether the page of the last `nav.page` slides, and since when, by the clock on the wall, if that is known. */
-    data class Slides(val does: Boolean, val began: Long?) : Call
+    /** Of the app's own script: whether the page of the last `nav.page` slides, when that was drawn, and when it began; by the clock on the wall. */
+    data class Slides(val does: Boolean, val drawn: Long? = null, val began: Long? = null) : Call
 
     /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
     data class WentBack(val press: Int) : Call
@@ -72,11 +72,14 @@ sealed interface Call {
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
             "document.slides" -> Slides(
                 does = payload["does"] as? Boolean ?: throw Refusal.denied(),
-                began = payload["began"]?.let { (it as? Long)?.takeIf { t -> t > 0 } ?: throw Refusal.denied() },
+                drawn = time(payload["drawn"]),
+                began = time(payload["began"]),
             )
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }
+
+        private fun time(time: Any?) = time?.let { (it as? Long)?.takeIf { t -> t > 0 } ?: throw Refusal.denied() }
 
         private fun does(does: Any?) = when (does) {
             "none" -> BackState.Does.NONE

@@ -112,20 +112,26 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         animate().translationY(if (shown) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
     }
 
-    /** Turned round halfway it goes on from where it is, as the page does. */
+    /**
+     * It moves only in a frame in which the web view draws a new picture, and so never without the page, however slow that is.
+     * Turned round halfway it goes on from where it is, as the page does.
+     */
     private fun goWith(step: PageStep, isPageNew: () -> Boolean) {
         val away = BarSlide.away(step.opens, shown)
         val before = if (slide != null) path else { _ -> if (shown) away else BarSlide.HERE }
-        var from: BarSlide.Look? = null
         val to = if (shown) BarSlide.HERE else away
+        var from: BarSlide.Look? = null
+        var isOver = false
         leave()
         stands = false
         translationY = 0f
         visibility = VISIBLE
-        val next = object : Runnable {
-            override fun run() {
-                val now = AnimationUtils.currentAnimationTimeMillis()
-                if (step.isStill) return stay()
+        path = before
+        stand(before(AnimationUtils.currentAnimationTimeMillis()))
+        val pictured = ViewTreeObserver.OnPreDrawListener {
+            val now = AnimationUtils.currentAnimationTimeMillis()
+            if (!step.isStill && isPageNew()) {
+                step.pictured(now)
                 val began = step.began(now)
                 if (began != null && from == null) {
                     val start = before(began)
@@ -133,19 +139,22 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
                     path = { BarSlide.at(start, to, it - (step.began(it) ?: began)) }
                 }
                 stand(path(now))
-                if (began != null && now - began >= BarSlide.TIME) settle() else postOnAnimation(this)
+                isOver = began != null && now - began >= BarSlide.TIME
             }
-        }
-        path = before
-        slide = next
-        // Drawn in the same frame as the page's first picture.
-        val first = ViewTreeObserver.OnPreDrawListener {
-            if (step.began(AnimationUtils.currentAnimationTimeMillis()) == null && isPageNew()) step.pictured(AnimationUtils.currentAnimationTimeMillis())
             true
         }
-        watch = first
-        viewTreeObserver.addOnPreDrawListener(first)
-        next.run()
+        val next = object : Runnable {
+            override fun run() {
+                val now = AnimationUtils.currentAnimationTimeMillis()
+                if (step.isStill) return stay()
+                // (A page that draws nothing more does not keep it.)
+                if (isOver || step.began(now)?.let { now - it > PageStep.LONGEST } == true) settle() else postOnAnimation(this)
+            }
+        }
+        slide = next
+        watch = pictured
+        viewTreeObserver.addOnPreDrawListener(pictured)
+        postOnAnimation(next)
     }
 
     private fun leave() {

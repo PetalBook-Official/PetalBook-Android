@@ -82,7 +82,8 @@ of a page that comes in over a document moves the whole width with it. Turned ro
 two pages that both have it, it stays. Which way a page goes the app knows from its place in the history (`index` in `nav.page`).
 When it goes the contract does not say: up to 0.3 s after `nav.page` where the page is slow. So `bridge.js` looks whether `main`
 has a sideways animation, says so once that is drawn, and says the exact start when the page has time again. The bar begins with
-the web view's next new picture, and the exact start corrects it (`PageStep`). By the finger, the bar is part of the page's
+the web view's next new picture, counted from when the page had drawn it, and the exact start corrects it (`PageStep`).
+It moves only in frames in which the web view has a new picture, so that it is never ahead of a slow page. By the finger, the bar is part of the page's
 [picture](#back) and follows it.
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or

@@ -41,12 +41,13 @@
   const slides = () => requestAnimationFrame(() => {
     const page = key
     const tell = (payload) => page === key && ask('document.slides', payload).catch(() => {})
+    const wall = (time) => Math.round(Date.now() - performance.now() + time)
     const wide = (a) => a.playState === 'running' && a.effect?.getKeyframes().some((k) => k.transform?.includes('translateX'))
     const slide = document.querySelector('main')?.getAnimations().find(wide)
     if (!slide) return tell({ does: false })
-    scheduler.postTask(() => tell({ does: true }), { priority: 'user-blocking' })
+    scheduler.postTask(() => tell({ does: true, drawn: wall(performance.now()) }), { priority: 'user-blocking' })
     slide.ready.then(() => {
-      if (typeof slide.startTime === 'number') tell({ does: true, began: Math.round(Date.now() - performance.now() + slide.startTime) })
+      if (typeof slide.startTime === 'number') tell({ does: true, began: wall(slide.startTime) })
     }, () => {})
   })
   const paged = (page) => {

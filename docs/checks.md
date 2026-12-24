@@ -2,9 +2,10 @@
 
 [简体中文](checks.zh-CN.md)
 
-On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Back, a page that is busy, and
-the rows that name `nav.back.gone` were tried with the Core commit in `core.json` and packages made with Gradle; the measures under
-[With the finger](#with-the-finger) and the rest with the commits before it.
+On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Tried with the Core commit in `core.json`
+(`8b79bdf2`) and packages made with Gradle: back, one, two and three at once, a page that is busy, back right after a page was opened, and a tap while a
+page slides in. The answers that are late, missing or `stayed`, and the lists with the keyboard, were tried with `845ceeb3`, which is the same in
+these; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
 
 ## The build
 
@@ -12,10 +13,10 @@ the rows that name `nav.back.gone` were tried with the Core commit in `core.json
 
 | What | Result |
 |---|---|
-| Unit tests | 134, all passed |
+| Unit tests | 158, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 9.0 MB (9,003,587 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.6 MB (5,592,086 bytes), unsigned; nothing of the test server is in it |
+| Debug package | 9.1 MB (9,055,630 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.6 MB (5,632,662 bytes), unsigned; nothing of the test server is in it |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -53,11 +54,13 @@ changes lint asked for.
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
 | The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
 | A changed setting not saved yet, then back | The page's own dialog asks. Back closes it, back once more asks again, and only the answer leaves the page |
+| A tap in the text while the page slides in | A page read before shows its text by then: the keyboard comes and stays, five times of six; the sixth tap came as the slide began. One that shows its placeholder takes no tap, which is Core's way. At rest it comes each time |
+| The lists of tags and sources, with the keyboard | Five whole rows clear of it, two with the phone on its side |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
 
 ### The keyboard's motion
 
-The pinned Core (`5eed8d23`), on Android 17 with WebView 149 and Android 11 with WebView 147 and 140. In all of them
+Core `5eed8d23`, on Android 17 with WebView 149 and Android 11 with WebView 147 and 140. In all of them
 the top bar stood at the same place in every frame, and neither the web view nor the window scrolled or panned, with WebView
 147 also with the cursor in a line that the keyboard covers. The one exception, on Android 11 after turning, is [repaired](#after-turning-on-android-11).
 
@@ -138,9 +141,11 @@ Android 17, WebView 149, with injected touches.
 | From `nav.back` to `arrived`, six times | 192 to 459 ms. The page can be used from then on |
 | A picture | 7 to 130 ms to take, 2.5 MB. The memory of three is given back once the app is in the background |
 | A menu | It goes with the finger, `move` comes every 300 ms at rest, and only the menu closes |
-| Two swipes at once, a swipe and a key at once | One step for each; the second does not leave the app while the picture lies there |
-| `nav.back.gone` | Once, after the picture has faded: 0.2 to 0.9 s after `arrived` here. Of two backs only after the last; with a small move for a page that may ask, too. Not after a gesture that was given up, and not for a menu. Home pressed under the picture: when the app is in front again |
-| A page that never answers | The picture goes after 4 s. A second back after 3 s: 4 s after that one |
+| Two and three backs at once, by swipes, keys and both | One step for each; none leaves the app while the picture lies there. In some runs the system itself made no back of the second swipe; its log says so |
+| Back within a second of a tap that opened a page | Nothing goes with the finger, the page slides out by itself, and nothing blank is seen. Later it goes with the finger. A finger that is down before the page has opened anything on home leaves the app |
+| `nav.back.gone` | Once, after the picture has faded: 0.15 to 0.25 s after the last answer here. It has the number of the back whose picture that was, also where later backs were answered with it. Not after a gesture that was given up. For a menu it comes with `nav.back`, as the app never laid a picture over it. Home pressed under the picture: when the app is in front again |
+| A page that never answers | The picture goes after 4 s, also with a second back after 3 s: that gives it no more time |
+| Two backs, the first `arrived`, the second `stayed` or `asking` | The picture goes and shows the page that was come to |
 | A page that answers `asking`, or `stayed` | The page is back in its place, also when it goes back after all |
 | A finger put down on the picture, that moves on once it is gone | The page scrolls on from where it is. Resting, it presses nothing |
 | Turned, unfolded, a low window, light to dark, loaded again, the page's process ended, while held; the first four also while the picture waits | Nothing stays over the page. After the end of the process the picture goes when the system reports it: 5 s here |
@@ -168,7 +173,7 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
 
 **Not tried:** WebView 141 to 143, Android 12 to 16, a real fold with its hinge, a release build on a device, how smooth
-or fast anything is on a phone, a screen reader. Two backs with a web that reads `nav.back.gone`: Core's `main` does not yet.
+or fast anything is on a phone, a screen reader.
 
 **Why not WebView 139:** the one tried here (139.0.7258.0) draws no list markers: no bullets, no numbers, no text given as
 `list-style-type`, nor the triangle of `<details>`. It is so on a bare page too, and in Android's own app for testing

@@ -13,6 +13,17 @@ data class KeyboardMove(
     val began: Long? = null,
 )
 
+/**
+ * Whether the keyboard can be as high as the system says, [height] in a window of [windowWidth] by [windowHeight]. Android 11
+ * takes the first one after a turn for much too high, if the one before was closed while the phone lay on its side: it
+ * measures from where that one's upper edge was. The page would have next to no height for half a second, and stay shifted.
+ *
+ * All is in the system's pixels. Only of an upright window as tall as a phone's can this be told: in a low one a keyboard may
+ * well take that much.
+ */
+fun isKeyboard(height: Int, windowWidth: Int, windowHeight: Int, density: Float) =
+    windowHeight <= windowWidth || windowHeight < 600 * density || height * 3 <= windowHeight * 2
+
 /** The four numbers of a cubic Bézier. The system does not name its curve, it only says where it is at a time. */
 data class Curve(val x1: Double, val y1: Double, val x2: Double, val y2: Double) {
     fun at(time: Double): Double {

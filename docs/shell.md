@@ -89,7 +89,7 @@ The page fills the window to all four sides, behind the clock, the camera and th
 | 140 to 143 | The app: it keeps the bars free around the page, in the page's color, and takes them out of what the web view is told. The page has the same size with the keyboard as without |
 | Before 140 | Nobody: the app asks for an update of the WebView in place of the interface |
 
-The system's insets go on to the web view unconsumed, the keyboard's too: the page then makes room for the keyboard by
+The system's insets go on to the web view unconsumed, the keyboard's too, with [one exception](#the-keyboard): the page then makes room for the keyboard by
 itself. `insets` tells the page in CSS pixels what covers it; `bottom` counts the app's bar, and is 0 while the keyboard
 is up. Less than 120 dp of keyboard is the strip of one on the desk, and the bar stands above it.
 
@@ -112,6 +112,12 @@ for it on the way down.
 | Lets a finger lead it | Nothing on the way, as nobody knows where it ends. Then where it came to |
 | Says it is gone, without a movement | Nothing for 100 ms, as it may be back at once while a phone turns. Then 0 |
 | Shows it floating | Nothing: it covers no edge |
+| Says a height that cannot be | Nothing until the right one is there, with the duration 0 |
+
+The last is a fault of Android 11. If the keyboard was closed while the phone lay on its side, the next one upright is said to
+be some 800 of 914 dp high until it stands. The page would have next to no height for that time, and WebView 147 left it
+shifted by the keyboard's height at times. So in an upright window of 600 dp and more, a keyboard of more than two thirds of
+it counts as none (`isKeyboard`), for the app, the page and the web view.
 
 The system gives its curve as a function without a name. `Curve.of` compares it with those that Android uses, and says
 `system` where none fits. `KeyboardMotion` has all of this without a view, and its tests.

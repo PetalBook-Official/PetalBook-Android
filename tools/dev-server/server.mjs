@@ -3,7 +3,8 @@
 // computer says under /api: Core's sample data, or PetalBook's own server (REAL=1), which has real sessions.
 //   tools/dev-server/certs.sh
 //   node tools/dev-server/server.mjs [port] [port of the server with the data]
-// For the checks: /api/check/redirect?to=… sends on to another address, and the site `elsewhere.<host>`, or another port of the
+// For the checks: /api/check/logout?hold=before|after|no has the next sign-outs wait for ever, before the server hears of them or
+// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/redirect?to=… sends on to another address, and the site `elsewhere.<host>`, or another port of the
 // host, prints what reaches it.
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
@@ -16,12 +17,25 @@ const { hostname, host, port: own } = new URL(process.env.PETALBOOK_ORIGIN || JS
 const file = (name) => readFileSync(path.join(here, 'certs', name))
 const keys = { key: file('server.key'), cert: file('server.crt') }
 
+let hold = 'no', drafts = 'no'
 const site = createSecure(keys, (req, res) => {
   // The interface is in the app: whatever else is asked for here is a fault of the app.
   if (!req.url.startsWith('/api/')) return res.writeHead(404).end()
   const to = req.url.startsWith('/api/check/redirect?') && new URL(req.url, 'https://x').searchParams.get('to')
   if (to) return res.writeHead(307, { location: to }).end()
+  if (req.url.startsWith('/api/check/logout?hold=')) {
+    hold = req.url.split('=')[1]
+    return res.writeHead(204).end()
+  }
+  if (req.url.startsWith('/api/check/drafts?hold=')) {
+    drafts = req.url.split('=')[1]
+    return res.writeHead(204).end()
+  }
+  if (drafts === 'yes' && req.method === 'PUT' && /\/pages\/[^/]+(\/draft)?$/.test(req.url.split('?')[0])) return res.writeHead(503).end()
+  const held = req.url === '/api/logout' ? hold : 'no'
+  if (held === 'before') return
   const on = request({ host: '127.0.0.1', port: data, path: req.url, method: req.method, headers: { ...req.headers, host: process.env.REAL ? host : `127.0.0.1:${data}` } }, (from) => {
+    if (held === 'after') return from.resume()
     res.writeHead(from.statusCode, from.headers)
     from.pipe(res)
   })

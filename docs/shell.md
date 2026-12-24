@@ -210,6 +210,39 @@ screenshot of their recovery codes:
 `Back` knows the state and the presses, `BackGesture` the order of things, `BackMotion` what it looks like, and `Pictures`
 which picture is whose; none of them needs Android. `BackStage` draws, `Camera` takes the pictures.
 
+## Signing in
+
+The web's own page signs in, with a password or a code by email, and the server's ordinary session is what the app holds: a cookie in the web
+view's store, inside the app's private folder. `HttpOnly` keeps it from every script, `__Host-` ties it to the one host, and the app is in no
+backup. `SignIn` is the one place that knows how the app holds its signed-in state. An app's own credential, once the server has one, changes that
+place alone.
+
+The web view writes its cookies to the disk up to half a minute late. So `SignIn` looks after the cookie for a while whenever the page sends a
+request that may change the session, and has a change written at once: a sign-in survives an app that is ended right after it.
+
+**Ways that lead over another site do not work yet:** providers, single sign-on, linking an account, and the ticket for an organization's own
+host. The page stays where it is, and the app says "This app does not support this way of signing in yet" (`Elsewhere`). Passkeys are not offered:
+the web page says so itself.
+
+### Signing out
+
+The web asks its own questions first, and nothing is cleared before it has sent `POST /api/logout`: a person who cancels loses nothing. Then
+`SigningOut` goes on in steps, each on the disk before the next begins:
+
+| Step | Means | After the app was ended in it |
+|---|---|---|
+| `ASKED` | The page has asked the server. Ends when the cookie is gone; if it is still there after 20 s, the sign-out failed and is forgotten | Cookie gone: clear. Still there: the server is asked (`GET /api/session`), and only a person signed out by themselves is cleared away |
+| `CLEARING` | The server has ended the session | Clears before anything is opened |
+| `WRITING` | All is cleared, but the web view writes that to the disk seconds later | Clears the page's store once more |
+
+Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
+view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.
+
+**Text that no server has stays:** drafts of pages that the server has not confirmed, their source, quick notes and drafts of templates. The web
+keeps these on the device without asking at a sign-out and shows them to their owner alone, so clearing them would lose them without a word.
+
+**A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.
+
 ## Other apps
 
 A link to another site opens in the browser, and only after a press. The page itself can ask for it with
@@ -222,5 +255,5 @@ A link to another site opens in the browser, and only after a press. The page it
 
 ## Not here yet
 
-The official server, sign-in, passkeys, the share sheet, choosing files, downloads, notifications, updates of the
+The official server, signing in over another site or with a passkey, the share sheet, choosing files, downloads, notifications, updates of the
 interface. A link to a file of the server does nothing for now.

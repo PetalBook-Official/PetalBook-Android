@@ -105,7 +105,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
             if (wasTyping && !isTyping) camera.shootLater()
             backChanged()
-            lay(animated = true)
+            lay(BarMove.of(wasTyping, isTyping, motion.isMoving))
             motion.covers(overPage)
             insets
         }
@@ -120,12 +120,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>) = insets
             override fun onEnd(animation: WindowInsetsAnimation) {
-                if (isKeyboard(animation)) motion.ends(animation)
+                if (!isKeyboard(animation)) return
+                motion.ends(animation)
+                if (!motion.isMoving) bottomBar.covered()
             }
         })
         root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) resized()
-            if (right - left != oldRight - oldLeft) root.post { lay(animated = false) }
+            if (right - left != oldRight - oldLeft) root.post { lay(BarMove.AT_ONCE) }
         }
     }
 
@@ -169,7 +171,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         page.sizeText()
         paint(Ground.before(ground, theme, night()))
         if (notice != null) sayFailed()
-        lay(animated = false)
+        lay(BarMove.AT_ONCE)
     }
 
     // ---- The page
@@ -180,7 +182,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         holder.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.requestApplyInsets()
         documentStarts()
-        lay(animated = false)
+        lay(BarMove.AT_ONCE)
     }
 
     /** What the document before asked for no longer holds; the new one says anew what the bar shows. */
@@ -199,7 +201,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun pageFailed() {
         holder.removeAllViews()
         documentStarts()
-        lay(animated = false)
+        lay(BarMove.AT_ONCE)
         sayFailed()
     }
 
@@ -231,7 +233,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             Call.Starts -> {
                 documentStarts()
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
-                return lay(animated = false, tell = false)
+                return lay(BarMove.AT_ONCE, tell = false)
             }
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
@@ -260,7 +262,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 bar = call.bar
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
-                lay(animated = !first && !stage.isBusy)
+                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving))
             }
         }
         return null
@@ -276,13 +278,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         bottomBar.paint(ground)
     }
 
-    private fun lay(animated: Boolean, tell: Boolean = true): Insets {
+    private fun lay(move: BarMove, tell: Boolean = true): Insets {
         val window = Window(root.width, activity.resources.displayMetrics.density, system, keyboard, pageClears)
         val edges = Edges.of(window, bar, bottomBar.entriesHeight, barWasShown)
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
         bottomBar.keepClear(system, edges.underBar)
-        bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, animated)
+        bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move)
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
     }

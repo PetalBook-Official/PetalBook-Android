@@ -43,6 +43,7 @@ class KeyboardMotion(private val after: (Long, () -> Unit) -> () -> Unit, privat
     private var told = 0
     /** The movements that are coming or under way: one that turns back overlaps with the one before. */
     private val moving = mutableSetOf<Any>()
+    val isMoving get() = moving.isNotEmpty()
     private var stopWaiting: (() -> Unit)? = null
 
     fun comes(movement: Any) {

@@ -3,9 +3,9 @@
 [简体中文](checks.zh-CN.md)
 
 On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Tried with the Core commit in `core.json`
-(`8b79bdf2`) and packages made with Gradle: back, one, two and three at once, a page that is busy, back right after a page was opened, and a tap while a
-page slides in. The answers that are late, missing or `stayed`, and the lists with the keyboard, were tried with `845ceeb3`, which is the same in
-these; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
+(`8b79bdf2`) and packages made with Gradle: back, one, two and three at once, a page that is busy, back right after a page was opened, a tap while a
+page slides in, and the lists with the keyboard. The answers that are late, missing or `stayed` were tried with `845ceeb3`, which is the same in
+this; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
 
 ## The build
 
@@ -55,7 +55,7 @@ changes lint asked for.
 | The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
 | A changed setting not saved yet, then back | The page's own dialog asks. Back closes it, back once more asks again, and only the answer leaves the page |
 | A tap in the text while the page slides in | A page read before shows its text by then: the keyboard comes and stays, five times of six; the sixth tap came as the slide began. One that shows its placeholder takes no tap, which is Core's way. At rest it comes each time |
-| The lists of tags and sources, with the keyboard | Five whole rows clear of it, two with the phone on its side |
+| The lists of tags and sources, with the keyboard | Five whole rows clear of it. With the phone on its side two: of 411 px the keyboard leaves 150, and the list has 74 of them |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
 
 ### The keyboard's motion

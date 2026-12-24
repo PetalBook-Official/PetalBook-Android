@@ -124,5 +124,22 @@ class BackTest {
         }
     }
 
+    @Test fun everyPressHasTheNextNumberWhateverHappens() {
+        val back = Back()
+        assertEquals(1, back.press(0).number)
+        back.took(1)
+        back.documentStarts()
+        assertEquals(2, back.press(10).number)
+        back.forget()
+        assertEquals(3, back.press(20).number)
+        // A window that is made anew goes on.
+        val next = Back(3)
+        val press = next.press(0)
+        assertEquals(4, press.number)
+        assertEquals(Back.PAGE, press.until)
+        next.took(3)
+        assertTrue(next.isStuck(press))
+    }
+
     @Test fun thePageStopsBeforeTheAppLeaves() = assertTrue(Back.PAGE < Back.APP)
 }

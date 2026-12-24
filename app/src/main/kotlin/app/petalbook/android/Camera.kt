@@ -50,7 +50,7 @@ class Camera(
 
     /** What lay over the page was closed, and still fades. */
     fun layerGoes() {
-        clearFrom = SystemClock.uptimeMillis() + COMES
+        clearFrom = SystemClock.uptimeMillis() + FADES
         shootLater()
     }
 
@@ -73,8 +73,10 @@ class Camera(
     companion object {
         /** Of the window's width and height: a picture is seen for a moment, and takes a quarter of the memory. */
         private const val PART = 2
-        /** The page's own motion is over. */
-        private const val COMES = 350L
+        /** A page that slides in stands by then: Core's `web/src/components/ui/slide.ts` ends it after 640 ms at the latest. */
+        private const val COMES = 650L
+        /** What fades out over the page is gone. */
+        private const val FADES = 350L
         private const val RESTS = 50L
         // One for the app: a thread for each window would stay when that is made anew.
         private val worker by lazy { Handler(HandlerThread("pictures").apply { start() }.looper) }

@@ -28,12 +28,12 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
     /** What the page hears. */
     interface Page {
         fun backing(phase: String, progress: Float, edge: Edge)
-        /** [began]: when the finger came down, in milliseconds since 1970. */
-        fun back(began: Long?)
+        /** [began]: when the finger came down, in milliseconds since 1970. The number it was sent with. */
+        fun back(began: Long?): Int
         /** There is nothing to go back to. */
         fun leaveApp()
-        /** `nav.back.gone`: no picture lies over the page any more, nor the plain ground in place of one. */
-        fun gone()
+        /** `nav.back.gone`: the picture of the back of this [number], or the plain ground in place of one, is off the page. */
+        fun gone(number: Int)
         /** No picture waits any more: whether back is the app's may change again. */
         fun isFree()
     }
@@ -58,17 +58,24 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         var isStill = false
     }
 
+    /** The picture that lies over the page and waits for answers. */
+    private class Cover(first: Int, /** Calls off its time. */ val stop: () -> Unit) {
+        /** The numbers of its own back and of those after it that have no answer yet. */
+        val open = mutableListOf(first)
+        /** One of them led to another page: what was left is not to come back. */
+        var hasArrived = false
+    }
+
     private var finger: Finger? = null
     private var gesture: Gesture? = null
     private var isDead = false
     private var sent = 0
     private var stopRepeating: (() -> Unit)? = null
 
-    /** Not null: the picture lies over the page and waits for its answer. */
-    private var stopWaiting: (() -> Unit)? = null
-    val isWaiting get() = stopWaiting != null
-    /** The page takes a picture to lie over it, and is to hear when that is gone. */
-    private var owesGone = false
+    private var cover: Cover? = null
+    val isWaiting get() = cover != null
+    /** The page takes the picture of this back to lie over it, and is to hear when that is gone. */
+    private var owesGone: Int? = null
     private var isAway = false
     /** The system is in the middle of a gesture of back. */
     val isRunning get() = gesture != null || isDead
@@ -165,21 +172,22 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
             // The touch itself may have closed what this back was for: the page can only tell by when it began.
             BackState.Does.WEB -> send(now.finger?.at)
             BackState.Does.SHELL -> {
-                if (now.isDrawn) {
-                    owesGone = true
-                    stage.leave()
-                    waitForPage()
-                }
-                send(if (now.isDrawn) now.finger?.at ?: clock.now() else null)
+                if (!now.isDrawn) return send(null)
+                val number = page.back(now.finger?.at ?: clock.now())
+                sent++
+                owesGone = number
+                dropCover()
+                cover = Cover(number, clock.after(LONGEST) { timeIsUp() })
+                stage.leave()
             }
         }
     }
 
     private fun send(began: Long?) {
         sent++
-        // Whatever this one is for, the page counts its time from here.
-        if (isWaiting) waitForPage()
-        page.back(began)
+        val number = page.back(began)
+        // The picture stays until this one has its answer too, but no longer than its own time.
+        cover?.open?.add(number)
     }
 
     /** The system tells the end of a gesture late: the next finger may be down by then, and is another. */
@@ -187,13 +195,15 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         if (this.finger === finger) this.finger = null
     }
 
-    private fun waitForPage() {
-        stopWaiting?.invoke()
-        stopWaiting = clock.after(LONGEST) {
-            stopWaiting = null
-            stage.lift()
-            page.isFree()
-        }
+    private fun timeIsUp() {
+        cover = null
+        stage.lift()
+        page.isFree()
+    }
+
+    private fun dropCover() {
+        cover?.stop?.invoke()
+        cover = null
     }
 
     private fun end() {
@@ -204,21 +214,39 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
 
     // ---- The page
 
-    /** `nav.back.done`. One for each time of waiting; to a back that nothing was drawn for it changes nothing. */
-    fun answered(arrived: Boolean) {
-        val stop = stopWaiting ?: return
-        stop()
-        stopWaiting = null
-        // A page that was not left does not ask when the picture goes.
-        if (!arrived) owesGone = false
-        if (arrived) stage.lift() else stage.putBack()
+    /**
+     * `nav.back.done`. Only what the picture waits for changes anything, and that once the last of it is there. [number]:
+     * null from a web that knows of none. It has one answer for all that wait.
+     */
+    fun answered(number: Int?, arrived: Boolean) {
+        val open = cover?.open ?: return
+        if (number != null && number !in open) return
+        if (arrived) cover?.hasArrived = true
+        // They come in order: one that is before this and was not answered never will be.
+        if (number == null) open.clear() else open.removeAll { it <= number }
+        settle()
+    }
+
+    /** The page was too busy to get the back of this [number] in time, and never answers it. */
+    fun lost(number: Int) {
+        if (cover?.open?.remove(number) == true) settle()
+    }
+
+    private fun settle() {
+        val now = cover?.takeIf { it.open.isEmpty() } ?: return
+        dropCover()
+        // Also where only one before the last led to another page: that is the one on the screen, and nothing comes in again.
+        if (now.hasArrived) stage.lift() else {
+            // The page does not ask when the picture of one that was not left goes.
+            owesGone = null
+            stage.putBack()
+        }
         page.isFree()
     }
 
     /** The window has another size: no picture fits any more. A back that is under way still counts. */
     fun resized() {
-        stopWaiting?.invoke()
-        stopWaiting = null
+        dropCover()
         gesture?.let {
             it.isStill = true
             it.isDrawn = false
@@ -229,9 +257,10 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
 
     /** Nothing lies over the page any more. One word for the last picture: another one is only there after this was said. */
     fun uncovered() {
-        if (!owesGone || isAway) return
-        owesGone = false
-        page.gone()
+        val number = owesGone
+        if (number == null || isAway) return
+        owesGone = null
+        page.gone(number)
     }
 
     /** Nobody sees the app. The page may not hear anything now: it is told when the app comes back. */
@@ -249,7 +278,7 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
 
     /** There is another document, or none: it knows of no picture. */
     fun documentStarts() {
-        owesGone = false
+        owesGone = null
         reset()
     }
 
@@ -258,14 +287,13 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         isDead = isRunning
         end()
         finger = null
-        stopWaiting?.invoke()
-        stopWaiting = null
+        dropCover()
         stage.clear()
     }
 
     companion object {
         const val REPEAT = 300L
-        /** The longest that a picture lies over the page. */
+        /** The longest that a picture lies over the page, from its own back on. The page counts the same. */
         const val LONGEST = 4000L
         /** How long after the system took the touch the page holds to what back would have done. The same as the web's. */
         const val HELD = 3000L

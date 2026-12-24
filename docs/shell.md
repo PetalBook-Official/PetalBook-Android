@@ -41,9 +41,9 @@ frame again, and `Call` checks every payload before anything is done with it.
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
 bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the keyboard by itself.
 
-The app's own script uses the same channel for three things that are not in the contract: `document.starts`, so that a new
-document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`,
-that the page got the event `nav.back` in time. Where the web does not say `index` in `nav.page`, the place of the entry
+The app's own script uses the same channel for a few things that are not in the contract: `document.starts`, so that a new
+document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`
+or `back.missed`, whether the page got the event `nav.back` in time. Where the web does not say `index` in `nav.page`, the place of the entry
 in the history, the script adds it from `history.state.idx`. Without it the app could not tell a step on from a step back, or
 know which picture is the one before.
 
@@ -134,6 +134,9 @@ Only the page knows what back would do. `WebView.canGoBack` leaves out steps tha
   in the page. `shell`: it leads to another page. `none`: there is nothing, the app has no part in back, and the system shows
   where it leads and leaves the app. `asks`: the page would ask first. A new document, or the end of the page's process,
   counts as `none` until it says otherwise.
+- **Every back has a number.** The app sends `nav.back` `{n, began?}`, with `n` one more each time for as long as it runs, also
+  over a new document. The page answers each with `nav.back.done` `{result, n}`, in order. An answer to any other number than
+  those that are waited for changes nothing. A web that knows no numbers gives one answer for all that wait.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
 - **A page that is busy** has a second to go back; after that the press is no longer its own, and half a second later the
   app goes to the background. While it takes none, further presses are
@@ -160,12 +163,13 @@ From 768 dp on nothing goes sideways: the page fades. With the system's animatio
 
 Once the finger lets go, `nav.back` is sent at once, with `began` if a finger moved something. The page goes on out of the
 window as a picture, while the web view stands in its place under the picture of the page before, and that is lifted when
-the page says `arrived`, or after 4 s. `stayed` and `asking` bring the page in again. A second back in that time is sent and
-not drawn, shares the answer, and gives the page 4 s anew. It never leaves the app: where nothing is before any more, it does
-nothing.
+the page says `arrived`, or 4 s after its `nav.back`. `stayed` and `asking` bring the page in again. A second back in that time
+is sent and not drawn. The picture then waits for the answer to the last one, but no longer than its own 4 s. If only the
+first led to another page, the picture is lifted all the same: what was left does not come in again. A back that a busy page
+did not get in time is not waited for. A second back never leaves the app: where nothing is before any more, it does nothing.
 
-Once the picture, or the plain ground, has faded, the app sends `nav.back.gone`, so that the page may scroll and move again.
-It is sent once, for the last picture, and not after `stayed` or `asking`. If the app went to the background meanwhile, it is
+Once the picture, or the plain ground, has faded, the app sends `nav.back.gone` `{n}` with the number of the back that
+the picture was for, so that the page may scroll and move again. It is sent once, and not after `stayed` or `asking`. If the app went to the background meanwhile, it is
 sent when it comes back. A web that does not know the event ignores it.
 
 Where nothing is drawn there is no such time: of two quick presses on the second page, the second leaves the app.
@@ -179,7 +183,7 @@ everything away that lies over the page.
 ### Pictures of pages
 
 `Pictures` keeps at most five, at half the width and height, in memory only: 2.5 MB each on a phone. One is taken when a page has
-come to rest and when a finger comes down, but not with the keyboard up or a layer open. All are dropped when `scope`
+come to rest and when a finger comes down, but not in the first 0.65 s of a page, which may still slide in, nor with the keyboard up or a layer open. All are dropped when `scope`
 or the size of the window changes, and when the app goes to the background. Light and dark, the language and the person are
 all in `scope`.
 

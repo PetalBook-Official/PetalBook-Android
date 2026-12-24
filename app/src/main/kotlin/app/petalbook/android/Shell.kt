@@ -47,7 +47,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var keyboard = 0
     /** What of it lies over the page. */
     private var overPage = 0
-    val back = Back()
+    val back = Back(lastBack)
     private var hasLayer = false
 
     private val motion = KeyboardMotion(Ticker(root)::after) { bridge.send("keyboard", said(it)) }
@@ -74,7 +74,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun backing(phase: String, progress: Float, edge: BackGesture.Edge) =
             bridge.send("nav.backing", mapOf("phase" to phase, "progress" to progress.toDouble(), "edge" to edge.name.lowercase()))
         override fun back(began: Long?) = sendBack(began)
-        override fun gone() = bridge.send("nav.back.gone", emptyMap())
+        override fun gone(number: Int) = bridge.send("nav.back.gone", mapOf("n" to number))
         override fun leaveApp() = leave()
         override fun isFree() = backChanged()
     }
@@ -264,8 +264,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 camera.isElsewhere(pictures.page(call.page))
                 hides(call.page.isPrivate)
             }
-            is Call.BackDone -> gesture.answered(call.arrived)
+            is Call.BackDone -> gesture.answered(call.number, call.arrived)
             is Call.WentBack -> back.took(call.press)
+            is Call.MissedBack -> gesture.lost(call.press)
             is Call.Bar -> {
                 val first = !barWasShown
                 bar = call.bar
@@ -332,8 +333,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- Back
 
-    private fun sendBack(began: Long?) {
+    private fun sendBack(began: Long?): Int {
         val press = back.press(System.currentTimeMillis())
+        lastBack = press.number
         // A page that hangs must not hold the person.
         root.postDelayed({
             if (back.isStuck(press)) {
@@ -342,6 +344,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
         }, Back.APP)
         bridge.goBack(press.number, press.until, began)
+        return press.number
     }
 
     private fun scrollNow() = page.view?.takeIf { it.canScrollVertically(1) || it.canScrollVertically(-1) }.let { view ->
@@ -362,6 +365,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     companion object {
+        /** Also over a window that is made anew. */
+        private var lastBack = 0
         private const val STATE = "page"
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 

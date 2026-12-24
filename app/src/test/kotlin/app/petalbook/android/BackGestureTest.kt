@@ -12,6 +12,8 @@ class BackGestureTest {
     private var state = BackState(BackState.Does.SHELL, false)
     private var animates = true
     private var frees = 0
+    /** The number of the last back that was sent. */
+    private var last = 0
     private val log = mutableListOf<String>()
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private fun drain() = log.toList().also { log.clear() }
@@ -27,8 +29,8 @@ class BackGestureTest {
     }
     private val page = object : BackGesture.Page {
         override fun backing(phase: String, progress: Float, edge: Edge) { log += "backing $phase $progress $edge" }
-        override fun back(began: Long?) { log += "back ${began?.minus(1_000_000)}" }
-        override fun gone() { log += "gone" }
+        override fun back(began: Long?): Int { log += "back ${began?.minus(1_000_000)}"; return ++last }
+        override fun gone(number: Int) { log += "gone $number" }
         override fun leaveApp() { log += "leave app" }
         override fun isFree() { frees++ }
     }
@@ -64,9 +66,9 @@ class BackGestureTest {
         swipe(Edge.RIGHT, 0f, 0.2f, 0.6f)
         pass(700)
         gesture.invoked()
-        assertEquals(listOf("begin RIGHT", "move 0.2", "move 0.6", "leave", "back 0"), drain())
+        assertEquals(listOf("begin RIGHT", "move 0.2", "move 0.6", "back 0", "leave"), drain())
         assertTrue(gesture.isWaiting)
-        gesture.answered(true)
+        gesture.answered(last, true)
         assertEquals(listOf("lift"), drain())
         pass(10_000)
         assertEquals(emptyList<String>(), drain())
@@ -76,8 +78,8 @@ class BackGestureTest {
         swipe()
         gesture.invoked()
         drain()
-        gesture.answered(false)
-        gesture.answered(true)
+        gesture.answered(last, false)
+        gesture.answered(last, true)
         assertEquals(listOf("put back"), drain())
     }
 
@@ -89,7 +91,7 @@ class BackGestureTest {
         assertEquals(emptyList<String>(), drain())
         pass(1)
         assertEquals(listOf("lift"), drain())
-        gesture.answered(true)
+        gesture.answered(last, true)
         assertEquals(emptyList<String>(), drain())
     }
 
@@ -173,23 +175,141 @@ class BackGestureTest {
         assertEquals(listOf("back null", "back null"), drain())
     }
 
-    @Test fun twoBacksShareOneAnswer() {
+    @Test fun thePictureWaitsForTheLastOfTwo() {
         swipe()
         gesture.invoked()
         drain()
-        pass(3_000)
+        pass(1_000)
         swipe()
         gesture.invoked()
         // The second is not drawn over the first, and counts.
         assertEquals(listOf("back null"), drain())
-        pass(3_000)
+        gesture.answered(1, true)
+        assertEquals(emptyList<String>(), drain())
         assertTrue(gesture.isWaiting)
-        gesture.answered(true)
-        gesture.answered(true)
+        gesture.answered(2, true)
+        gesture.answered(2, true)
+        assertEquals(listOf("lift"), drain())
+        gesture.uncovered()
+        assertEquals(listOf("gone 1"), drain())
+    }
+
+    @Test fun quickPressesInARowHaveANumberEach() {
+        repeat(3) { gesture.invoked() }
+        assertEquals(List(3) { "back null" }, drain())
+        assertEquals(3, last)
+        for (n in 1..3) gesture.answered(n, true)
+        assertEquals(emptyList<String>(), drain())
+    }
+
+    @Test fun ofThreeOnlyTheLastAnswerCounts() {
+        swipe()
+        repeat(3) { gesture.invoked() }
+        drain()
+        gesture.answered(1, true)
+        gesture.answered(2, true)
+        assertEquals(emptyList<String>(), drain())
+        gesture.answered(3, true)
         assertEquals(listOf("lift"), drain())
     }
 
-    @Test fun everyBackStartsTheTimeAgain() {
+    @Test fun anAnswerThatIsMissingIsNotWaitedForOnceALaterOneIsThere() {
+        swipe()
+        repeat(2) { gesture.invoked() }
+        drain()
+        gesture.answered(2, true)
+        gesture.answered(1, false)
+        assertEquals(listOf("lift"), drain())
+    }
+
+    @Test fun anAnswerToAnotherBackChangesNothing() {
+        // One without a picture, one with.
+        gesture.invoked()
+        swipe()
+        gesture.invoked()
+        drain()
+        gesture.answered(1, false)
+        gesture.answered(7, true)
+        assertTrue(gesture.isWaiting)
+        assertEquals(emptyList<String>(), drain())
+        gesture.answered(2, true)
+        assertEquals(listOf("lift"), drain())
+    }
+
+    @Test fun aLateAnswerDoesNotTouchTheNextPicture() {
+        swipe()
+        gesture.invoked()
+        pass(BackGesture.LONGEST)
+        gesture.uncovered()
+        swipe()
+        gesture.invoked()
+        drain()
+        gesture.answered(1, false)
+        assertEquals(emptyList<String>(), drain())
+        gesture.answered(2, false)
+        assertEquals(listOf("put back"), drain())
+    }
+
+    @Test fun thePageThatWasLeftDoesNotComeInAgainForALaterBackThatLedNowhere() {
+        // The first led to the app's first page, and there was nothing before that; or a question came there.
+        swipe()
+        repeat(2) { gesture.invoked() }
+        drain()
+        gesture.answered(1, true)
+        gesture.answered(2, false)
+        gesture.uncovered()
+        assertEquals(listOf("lift", "gone 1"), drain())
+    }
+
+    @Test fun ofTwoThatLedNowhereThePageComesInAgain() {
+        swipe()
+        repeat(2) { gesture.invoked() }
+        drain()
+        gesture.answered(1, false)
+        gesture.answered(2, false)
+        gesture.uncovered()
+        assertEquals(listOf("put back"), drain())
+    }
+
+    @Test fun aBackThatThePageDidNotGetIsNotWaitedFor() {
+        swipe()
+        repeat(2) { gesture.invoked() }
+        drain()
+        gesture.answered(1, true)
+        gesture.lost(2)
+        assertEquals(listOf("lift"), drain())
+        // Or the other way round.
+        gesture.uncovered()
+        swipe()
+        repeat(2) { gesture.invoked() }
+        drain()
+        gesture.lost(4)
+        assertEquals(emptyList<String>(), drain())
+        gesture.answered(3, false)
+        assertEquals(listOf("put back"), drain())
+    }
+
+    @Test fun aPageThatGotNoneIsThereAgain() {
+        swipe()
+        gesture.invoked()
+        drain()
+        gesture.lost(1)
+        gesture.lost(1)
+        gesture.uncovered()
+        assertEquals(listOf("put back"), drain())
+        assertFalse(gesture.isWaiting)
+    }
+
+    @Test fun aWebThatKnowsNoNumbersHasOneAnswerForAll() {
+        swipe()
+        repeat(2) { gesture.invoked() }
+        drain()
+        gesture.answered(null, true)
+        gesture.answered(null, false)
+        assertEquals(listOf("lift"), drain())
+    }
+
+    @Test fun aLaterBackGivesThePictureNoMoreTime() {
         swipe()
         gesture.invoked()
         // A layer opened over the page meanwhile, and this one is for it.
@@ -197,10 +317,31 @@ class BackGestureTest {
         pass(3_000)
         gesture.invoked()
         drain()
-        pass(3_999)
+        pass(999)
         assertEquals(emptyList<String>(), drain())
         pass(1)
         assertEquals(listOf("lift"), drain())
+        pass(10_000)
+        assertEquals(emptyList<String>(), drain())
+    }
+
+    @Test fun anAnswerToTheDocumentBeforeIsNotOneToThePictureOfTheNext() {
+        for (end in listOf<() -> Unit>(gesture::documentStarts, gesture::left)) {
+            swipe()
+            gesture.invoked()
+            val before = last
+            end()
+            gesture.cameBack()
+            swipe()
+            gesture.invoked()
+            drain()
+            assertEquals(before + 1, last)
+            gesture.answered(before, true)
+            assertEquals(emptyList<String>(), drain())
+            gesture.answered(last, true)
+            gesture.uncovered()
+            assertEquals(listOf("lift", "gone $last"), drain())
+        }
     }
 
     @Test fun thePageHearsOnceThatThePictureIsGone() {
@@ -208,12 +349,12 @@ class BackGestureTest {
         gesture.invoked()
         // A second one without a picture of its own.
         gesture.invoked()
-        gesture.answered(true)
-        assertEquals(listOf("begin LEFT", "move 0.5", "leave", "back 0", "back null", "lift"), drain())
+        gesture.answered(last, true)
+        assertEquals(listOf("begin LEFT", "move 0.5", "back 0", "leave", "back null", "lift"), drain())
         // It has faded.
         gesture.uncovered()
         gesture.uncovered()
-        assertEquals(listOf("gone"), drain())
+        assertEquals(listOf("gone 1"), drain())
     }
 
     @Test fun aPictureWhoseTimeIsUpIsGoneToo() {
@@ -223,8 +364,8 @@ class BackGestureTest {
         drain()
         gesture.uncovered()
         // The answer may still come.
-        gesture.answered(true)
-        assertEquals(listOf("gone"), drain())
+        gesture.answered(last, true)
+        assertEquals(listOf("gone 1"), drain())
     }
 
     @Test fun ofAPageThatWasNotLeftNothingIsSaidToBeGone() {
@@ -233,7 +374,7 @@ class BackGestureTest {
         gesture.uncovered()
         swipe()
         gesture.invoked()
-        gesture.answered(false)
+        gesture.answered(last, false)
         drain()
         gesture.uncovered()
         assertEquals(emptyList<String>(), drain())
@@ -248,7 +389,7 @@ class BackGestureTest {
         assertEquals(listOf("clear"), drain())
         gesture.cameBack()
         gesture.cameBack()
-        assertEquals(listOf("gone"), drain())
+        assertEquals(listOf("gone 1"), drain())
     }
 
     @Test fun aNewDocumentKnowsOfNoPicture() {
@@ -267,7 +408,7 @@ class BackGestureTest {
         gesture.invoked()
         swipe()
         drain()
-        gesture.answered(true)
+        gesture.answered(last, true)
         gesture.progressed(0.6f)
         assertEquals(listOf("lift", "begin LEFT", "move 0.6"), drain())
     }
@@ -278,7 +419,7 @@ class BackGestureTest {
         swipe()
         drain()
         does(BackState.Does.NONE)
-        gesture.answered(true)
+        gesture.answered(last, true)
         gesture.progressed(0.6f)
         gesture.invoked()
         assertEquals(listOf("lift"), drain())
@@ -294,7 +435,7 @@ class BackGestureTest {
         swipe()
         gesture.invoked()
         assertEquals(emptyList<String>(), drain())
-        gesture.answered(true)
+        gesture.answered(last, true)
         assertEquals(1, frees)
         drain()
         swipe()
@@ -312,7 +453,7 @@ class BackGestureTest {
             gesture.taken()
             // The system says only now how the first one ended.
             end()
-            gesture.answered(true)
+            gesture.answered(last, true)
             does(BackState.Does.SHELL)
             val from = time - 1_000_000
             pass(50)
@@ -330,7 +471,7 @@ class BackGestureTest {
         gesture.taken()
         gesture.invoked()
         does(BackState.Does.NONE)
-        gesture.answered(true)
+        gesture.answered(last, true)
         drain()
         gesture.started(Edge.LEFT)
         gesture.progressed(0.5f)
@@ -366,8 +507,8 @@ class BackGestureTest {
         does(BackState.Does.SHELL, asks = true)
         swipe()
         gesture.invoked()
-        gesture.answered(false)
-        assertEquals(listOf("begin LEFT asks", "move 0.5", "leave", "back 0", "put back"), drain())
+        gesture.answered(last, false)
+        assertEquals(listOf("begin LEFT asks", "move 0.5", "back 0", "leave", "put back"), drain())
     }
 
     @Test fun withNothingBeforeTheAppIsLeft() {
@@ -391,9 +532,9 @@ class BackGestureTest {
         gesture.invoked()
         drain()
         gesture.resized()
-        gesture.answered(true)
+        gesture.answered(last, true)
         pass(10_000)
-        assertEquals(listOf("clear", "gone"), drain())
+        assertEquals(listOf("clear", "gone 1"), drain())
     }
 
     @Test fun aLayerStillGoesWithTheFingerAfterTheWindowTurned() {
@@ -427,7 +568,7 @@ class BackGestureTest {
         drain()
         gesture.documentStarts()
         assertFalse(gesture.isWaiting)
-        gesture.answered(true)
+        gesture.answered(last, true)
         pass(10_000)
         assertEquals(listOf("clear"), drain())
     }

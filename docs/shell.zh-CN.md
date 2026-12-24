@@ -136,6 +136,15 @@ Android。`BackStage` 负责画，`Camera` 负责取图。
 指向其他网站的链接在浏览器中打开，而且只在点按之后。页面也可以用 `link.openExternal` 请求打开。指向界面文件，或手机上没有的
 内容的链接，不会打开。
 
+## 页面的提问
+
+`alert`、`confirm`、`prompt` 由 App 自己的对话框（`Questions`）显示，因为网页视图自带的对话框会写出一个地址。Core 有自己的对话框，
+这里只用于仍然这样提问的地方。对话框的深浅色与页面一致，按钮使用页面的语言：App 的脚本从 `<html lang>` 读取语言，随
+`document.painted` 一起发送。
+
+页面在得到回答之前停住不动，所以一定会有一个回答，而且只有一个（`Reply`）。返回、点对话框外面、换成新页面、页面进程结束和窗口关闭，
+都表示“否”。旋转窗口或改变外观时，问题和已输入的文字都保留。`beforeunload` 仍用网页视图自带的对话框，它不写地址。
+
 ## 发布之前
 
 - `data_extraction_rules.xml` 需要加上 `<cross-platform-transfer>`（Android 16 QPR2，换到 iPhone 时使用）。没有写的时候，

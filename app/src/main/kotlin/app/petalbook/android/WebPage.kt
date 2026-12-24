@@ -8,6 +8,8 @@ import android.os.Message
 import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -25,6 +27,7 @@ class WebPage(
     private val activity: Activity,
     private val origin: Origin,
     private val bridge: Bridge,
+    private val questions: Questions,
     private val outside: (String) -> Unit,
     /** There is a new web view, to be shown in place of the one before. */
     private val replaced: (WebView) -> Unit,
@@ -68,6 +71,7 @@ class WebPage(
     }
 
     fun close() {
+        questions.close()
         view?.destroy()
         view = null
         asked?.destroy()
@@ -90,6 +94,8 @@ class WebPage(
         new.webViewClient = Client()
         new.webChromeClient = Chrome()
         bridge.attach(new)
+        // The page before is not there any more to be told.
+        questions.close()
         val old = view
         view = new
         waits = false
@@ -159,6 +165,20 @@ class WebPage(
     }
 
     private inner class Chrome : WebChromeClient() {
+        private fun ask(view: WebView, question: Question, reply: Reply): Boolean {
+            if (view === this@WebPage.view) questions.ask(question, reply) else reply.no()
+            return true
+        }
+
+        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult) =
+            ask(view, Question(Question.Kind.ALERT, message), Reply({ result.confirm() }, result::cancel))
+
+        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult) =
+            ask(view, Question(Question.Kind.CONFIRM, message), Reply({ result.confirm() }, result::cancel))
+
+        override fun onJsPrompt(view: WebView, url: String, message: String, preset: String?, result: JsPromptResult) =
+            ask(view, Question(Question.Kind.PROMPT, message, preset.orEmpty()), Reply(result::confirm, result::cancel))
+
         private fun done(view: WebView) {
             if (asked !== view) return
             asked = null

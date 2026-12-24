@@ -29,7 +29,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         emptyList()
     }
     private val bridge = Bridge(activity, origin, entries, ::answer)
-    private val page = WebPage(activity, origin, bridge, ::openOutside, ::show, ::pageFailed)
+    private var language: String? = null
+    private val questions = Questions(activity, { ground }, { language })
+    private val page = WebPage(activity, origin, bridge, questions, ::openOutside, ::show, ::pageFailed)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -138,6 +140,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         } else bottomBar.name()
         page.sizeText()
         paint(Ground.before(ground, theme, night()))
+        questions.configured()
         if (notice != null) sayFailed()
         lay(animated = false)
     }
@@ -207,6 +210,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
             is Call.Painted -> {
+                language = call.language
                 keep(call.ground)
                 paint(call.ground)
             }

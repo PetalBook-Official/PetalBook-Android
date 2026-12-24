@@ -49,8 +49,9 @@
   // A new document: the bar goes until it is asked for, back is the system's again, and the page hears what covers it.
   ask('document.starts').then((now) => emit('insets', now), () => {})
 
-  // The color of the page's ground, for the window behind it: once it is loaded, and when its look changes. It is only
-  // read, by drawing it, which turns every way to write a color into three numbers.
+  // The color of the page's ground, for the window behind it, and the page's language, for the app's words in a question of
+  // the page: once it is loaded, and when its look changes. The color is
+  // only read, by drawing it, which turns every way to write a color into three numbers.
   let told = ''
   const look = () => {
     if (!document.body) return
@@ -60,9 +61,10 @@
     canvas.fillStyle = getComputedStyle(document.body).backgroundColor
     canvas.fillRect(0, 0, 1, 1)
     const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
-    if (told === `${r},${g},${b}`) return
-    told = `${r},${g},${b}`
-    ask('document.painted', { r, g, b }).catch(() => {})
+    const now = { r, g, b, language: document.documentElement.lang }
+    if (told === JSON.stringify(now)) return
+    told = JSON.stringify(now)
+    ask('document.painted', now).catch(() => {})
   }
   addEventListener('load', () => {
     look()

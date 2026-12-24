@@ -49,7 +49,8 @@ changes lint asked for.
 | A link to a file of the interface | Nothing opens, the page stays |
 | A link of ours to a new window | Opens in the page |
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
-| The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
+| The page asks with `alert`, `confirm` or `prompt` (also on Android 11) | The app's own dialog, light and dark, in the page's language, without an address. The page gets the answer of each button, and no after back, a touch beside it, and the end of the page's process; it opens and asks again after the window was closed under a question. Turned, home and back: the question stays, with what was typed. A long text scrolls above the buttons. On a phone on its side the field and the buttons of `prompt` stand in one row above the keyboard |
+| It asks with `beforeunload` | The web view's own dialog, in the system's language, light and dark. Back means that the page stays |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
 
 ### With the finger

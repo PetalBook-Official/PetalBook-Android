@@ -162,6 +162,16 @@ which picture is whose; none of them needs Android. `BackStage` draws, `Camera` 
 A link to another site opens in the browser, and only after a press. The page itself can ask for it with
 `link.openExternal`. A link to a file of the interface, or to what a phone does not have, leads nowhere.
 
+## Questions of the page
+
+`alert`, `confirm` and `prompt` get a dialog of the app (`Questions`), as the web view's own names an address. Core has
+dialogs of its own; this one is there for what still asks this way. It is light or dark as the page is, and its buttons are in the
+page's language, which the app's script reads from `<html lang>` and sends along in `document.painted`.
+
+The page stands still until it is answered, so there is always one answer, and only one (`Reply`). Back, a touch beside the
+dialog, a new page, the end of the page's process and the end of the window all mean no. When the window is turned or its look
+changes, the question stays, with what was typed. `beforeunload` keeps the web view's dialog, which names no address.
+
 ## Before a release
 
 - `data_extraction_rules.xml` needs a `<cross-platform-transfer>` (Android 16 QPR2, moving to an iPhone). While nothing is

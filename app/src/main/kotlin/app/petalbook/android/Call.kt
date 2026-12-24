@@ -34,8 +34,8 @@ sealed interface Call {
     /** Of the app's own script, not of the contract: a new document is there. */
     data object Starts : Call
 
-    /** Of the app's own script: the color of the page's ground. */
-    data class Painted(val ground: Ground) : Call
+    /** Of the app's own script: the color of the page's ground, and its language where it says one. */
+    data class Painted(val ground: Ground, val language: String? = null) : Call
 
     /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
     data class WentBack(val press: Int) : Call
@@ -59,7 +59,7 @@ sealed interface Call {
             "nav.back.done" -> BackDone((payload["result"] as? String)?.takeIf { it in listOf("arrived", "stayed", "asking") }?.equals("arrived") ?: throw Refusal.denied())
             "nav.bar" -> Bar(bar(payload, entries))
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
-            "document.painted" -> Painted(ground(payload))
+            "document.painted" -> Painted(ground(payload), (payload["language"] as? String)?.takeIf { it.length in 2..35 })
             else -> throw Refusal.unsupported()
         }
 

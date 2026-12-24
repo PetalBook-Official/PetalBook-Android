@@ -38,6 +38,9 @@ android {
         getByName("debug").res.directories.add("../dev/res")
     }
 
+    // The app's words follow the page's language, which the system may not have.
+    bundle { language { enableSplit = false } }
+
     androidResources {
         // The interface holds no such files; what begins with "_" or "." is left out by default, and nothing may be.
         ignoreAssetsPattern = "!.DS_Store"

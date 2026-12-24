@@ -7,6 +7,8 @@
     <string name="failed_title">The page could not be loaded</string>
     <string name="failed_text">What you saved is not affected.</string>
     <string name="try_again">Try again</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
     <string name="not_here">Not available here</string>
     <plurals name="unread">
         <item quantity="one">%1$s, %2$d unread</item>

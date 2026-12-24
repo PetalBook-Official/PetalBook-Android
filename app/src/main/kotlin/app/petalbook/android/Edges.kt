@@ -29,6 +29,8 @@ data class Edges(
     /** What is under the entries of the bar, inside it. */
     val underBar: Int,
     val insets: Insets,
+    /** How much of the page the keyboard covers from its lower edge, in the system's pixels. */
+    val keyboard: Int,
 ) {
     companion object {
         /** From this width the page has its own sidebar, and there is no bar. The same limit as the web's. */
@@ -43,9 +45,8 @@ data class Edges(
          */
         fun of(window: Window, bar: NavBar, barHeight: Int, barWasShown: Boolean): Edges {
             val bars = window.bars
-            // The web view makes room for the keyboard from the window's lower edge, so the system's bar under it is not
-            // kept free once more.
-            val padding = if (window.pageClears) Sides.NONE else bars.copy(bottom = if (window.keyboard == 0) bars.bottom else 0)
+            // The same with the keyboard as without, so that the page keeps its size while that moves.
+            val padding = if (window.pageClears) Sides.NONE else bars
             val narrow = window.width - padding.left - padding.right < WIDE * window.density
             val typing = window.keyboard > KEYBOARD * window.density
             val under = if (typing) bars.bottom else maxOf(bars.bottom, window.keyboard)
@@ -60,6 +61,7 @@ data class Edges(
                 showsBar = bar.visible && narrow && !typing && bar.room != false,
                 underBar = under,
                 insets = Insets(css(bars.top - padding.top), css(bars.right - padding.right), css(covered - padding.bottom), css(bars.left - padding.left)),
+                keyboard = maxOf(0, window.keyboard - padding.bottom),
             )
         }
     }

@@ -43,7 +43,7 @@ sealed interface Call {
     companion object {
         /** What the page is told it may call. */
         val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done")
-        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone")
+        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard")
 
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {

@@ -35,6 +35,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
+| event `keyboard` | [The keyboard](#the-keyboard) |
 | `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing`, `nav.back.gone` | [Back](#back) |
 
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
@@ -65,7 +66,7 @@ The page fills the window to all four sides, behind the clock, the camera and th
 | WebView | Who keeps clear |
 |---|---|
 | 144 and later | The page: the web view tells it of the bars (`env(safe-area-inset-*)`) |
-| 140 to 143 | The app: it keeps the bars free around the page, in the page's color, and takes them out of what the web view is told |
+| 140 to 143 | The app: it keeps the bars free around the page, in the page's color, and takes them out of what the web view is told. The page has the same size with the keyboard as without |
 | Before 140 | Nobody: the app asks for an update of the WebView in place of the interface |
 
 The system's insets go on to the web view unconsumed, the keyboard's too: the page then makes room for the keyboard by
@@ -74,6 +75,24 @@ is up. Less than 120 dp of keyboard is the strip of one on the desk, and the bar
 
 All of this is worked out in one place, `Edges.of`. The smallest width of a window is 320 dp. In a split screen
 that gives it less, Android cuts it off.
+
+## The keyboard
+
+The web view tells the page of the keyboard only when that has arrived. `keyboard` says it before anything moves, so that
+the page can move along: the height it will have, how long it takes, and the curve. The form is in Core's
+`docs/design/apps.md` §7.8. The app changes nothing for it: the web view keeps its size, and nothing is pushed or scrolled.
+
+| What the system does | What the page is told |
+|---|---|
+| Moves the keyboard in or out | The height at the end, as the movement begins. The duration counts the speed the person has set for animations |
+| Turns it back on the way | The new end. The last message counts |
+| Changes its height without a movement, or animations are off | The new height, duration 0 |
+| Lets a finger lead it | Nothing on the way, as nobody knows where it ends. Then where it came to |
+| Says it is gone, without a movement | Nothing for 100 ms, as it may be back at once while a phone turns. Then 0 |
+| Shows it floating | Nothing: it covers no edge |
+
+The system gives its curve as a function without a name. `Curve.of` compares it with those that Android uses, and says
+`system` where none fits. `KeyboardMotion` has all of this without a view, and its tests.
 
 ## Light and dark
 

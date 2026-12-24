@@ -11,9 +11,11 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -42,8 +44,21 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var barWasShown = false
     private var system = Sides.NONE
     private var keyboard = 0
+    /** What of it lies over the page. */
+    private var overPage = 0
     val back = Back()
     private var hasLayer = false
+
+    private val motion = KeyboardMotion(Ticker(root)::after) { bridge.send("keyboard", said(it)) }
+
+    private fun said(move: KeyboardMove) = mapOf(
+        "height" to (move.height / activity.resources.displayMetrics.density).roundToInt(),
+        "duration" to move.duration,
+        "curve" to (move.curve?.run { listOf(x1, y1, x2, y2) } ?: "system"),
+    )
+
+    /** How much slower or faster than usual the person has set the system's animations. 0: there are none. */
+    private fun animationScale() = Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
     /** The keyboard, or the strip of one on the desk, is up. */
     val isTyping get() = keyboard > 0
@@ -78,7 +93,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         paint(ground)
         // The window's insets pass on to the web view as they came, the keyboard's too: it tells the page of them. Only what
-        // the app keeps free itself is taken out.
+        // the app keeps free itself is taken out. Of the keyboard the web view counts what is over it, by itself.
         holder.setOnApplyWindowInsetsListener { _, insets ->
             if (pageClears) insets
             else WindowInsets.Builder(insets).setInsets(BARS, android.graphics.Insets.NONE).setDisplayCutout(null).build()
@@ -91,8 +106,23 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             if (wasTyping && !isTyping) camera.shootLater()
             backChanged()
             lay(animated = true)
+            motion.covers(overPage)
             insets
         }
+        root.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            private fun isKeyboard(animation: WindowInsetsAnimation) = animation.typeMask and WindowInsets.Type.ime() != 0
+            override fun onPrepare(animation: WindowInsetsAnimation) {
+                if (isKeyboard(animation)) motion.comes(animation)
+            }
+            override fun onStart(animation: WindowInsetsAnimation, bounds: WindowInsetsAnimation.Bounds): WindowInsetsAnimation.Bounds {
+                if (isKeyboard(animation)) motion.starts((animation.durationMillis * animationScale()).toLong(), animation.interpolator?.let { Curve.of(it::getInterpolation) })
+                return bounds
+            }
+            override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>) = insets
+            override fun onEnd(animation: WindowInsetsAnimation) {
+                if (isKeyboard(animation)) motion.ends(animation)
+            }
+        })
         root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) resized()
             if (right - left != oldRight - oldLeft) root.post { lay(animated = false) }
@@ -200,6 +230,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             Call.Info -> return mapOf("app" to BuildConfig.VERSION_NAME, "bridge" to 1, "os" to "android", "channel" to if (BuildConfig.DEBUG) "development" else "release")
             Call.Starts -> {
                 documentStarts()
+                if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(animated = false, tell = false)
             }
             // For updates of the interface, which there are none of yet.
@@ -248,6 +279,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun lay(animated: Boolean, tell: Boolean = true): Insets {
         val window = Window(root.width, activity.resources.displayMetrics.density, system, keyboard, pageClears)
         val edges = Edges.of(window, bar, bottomBar.entriesHeight, barWasShown)
+        overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
         bottomBar.keepClear(system, edges.underBar)
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, animated)

@@ -32,6 +32,7 @@ changes lint asked for.
 |---|---|
 | Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 80 with the bar |
 | Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
+| The keyboard's motion, with a Core that reads `keyboard` (`718d2026`, not the pinned one yet) | [Below](#the-keyboards-motion) |
 | Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
 | Split screen, the settings below | The same page, 411 × 452 dp |
@@ -51,6 +52,34 @@ changes lint asked for.
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
 | The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
+
+### The keyboard's motion
+
+Android 17 with WebView 149, Android 11 with WebView 147 and 140; the same Core with and without the event. In all of them
+the top bar stood at the same place in every frame, and neither the web view nor the window scrolled or panned, also with
+the cursor in a line that the keyboard covers.
+
+| What | Told |
+|---|---|
+| In and out | One message each, as the movement begins: 336 px on Android 17, 343 on Android 11, 327 with WebView 140, whose page ends above the system's bar; 285 ms, `[0.2, 0, 0, 1]` |
+| Out while it still comes in | Both ends, the last one counts |
+| Turned with the keyboard up | Duration 0. On Android 11 a passing height comes first (48, or 750 to 766 px); on Android 17 a 0, as the keyboard is back only after more than 100 ms here. Then the right height |
+| Animations off | Duration 0 |
+| A page that starts to listen, a page loaded again | What there is, duration 0; nothing without a keyboard |
+
+With the animations five times slower, so that the emulator draws some frames of them, the first opening left out:
+
+| Largest distance between the editing bar and the keyboard's edge | With the event | Without |
+|---|---|---|
+| Android 11, opening: a gap | 31 to 131 px, up to 8 frames | 132 to 310 px, up to 9 frames |
+| Android 11, closing: the bar under the keyboard | 34 to 183 px, up to 6 frames | 268 to 335 px, up to 10 frames |
+| Android 17, opening: a gap | 0 to 135 px, up to 8 frames | 20 to 260 px, up to 12 frames |
+| Android 17, closing: the bar under the keyboard | 0 to 79 px, up to 8 frames | 3 to 141 px, up to 8 frames |
+| Android 17, closing: a gap | 45 to 184 px, up to 12 frames | 0 to 120 px, up to 1 frame |
+
+The numbers say how late the emulator is, not how a phone looks: a message reaches the page 0.1 to 1.4 s after it is
+sent, and the page draws one every 20 to 40 ms on average. At the normal speed only two to seven frames see the keyboard move, and the
+numbers with and without the event do not differ clearly. Floating and split keyboards were not tried.
 
 ### With the finger
 

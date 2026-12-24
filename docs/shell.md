@@ -38,7 +38,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `nav.back.state`, event `nav.back` | [Back](#back) |
 
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
-bars. `keyboard.frame` is not needed from WebView 139 on.
+bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the keyboard by itself.
 
 The app's own script uses the same channel for three things that are not in the contract: `document.starts`, so that a new
 document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`,
@@ -63,8 +63,8 @@ The page fills the window to all four sides, behind the clock, the camera and th
 | WebView | Who keeps clear |
 |---|---|
 | 144 and later | The page: the web view tells it of the bars (`env(safe-area-inset-*)`) |
-| 139 to 143 | The app: it keeps the bars free around the page, in the page's color, and takes them out of what the web view is told |
-| Before 139 | Nobody: the app asks for an update of the WebView in place of the interface |
+| 140 to 143 | The app: it keeps the bars free around the page, in the page's color, and takes them out of what the web view is told |
+| Before 140 | Nobody: the app asks for an update of the WebView in place of the interface |
 
 The system's insets go on to the web view unconsumed, the keyboard's too: the page then makes room for the keyboard by
 itself. `insets` tells the page in CSS pixels what covers it; `bottom` counts the app's bar, and is 0 while the keyboard

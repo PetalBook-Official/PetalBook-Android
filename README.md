@@ -30,7 +30,7 @@ contract between an app and the web content. What was measured before this app w
 
 ## Needs
 
-Android 11 or later, and Android System WebView 139 or later. With an older WebView the app asks to update it.
+Android 11 or later, and Android System WebView 140 or later. With an older WebView the app asks to update it.
 
 ## Build
 

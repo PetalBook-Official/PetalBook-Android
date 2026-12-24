@@ -2,10 +2,10 @@ package app.petalbook.android
 
 import android.webkit.WebView
 
-/** The system's web view, which is updated apart from the system. Core's docs/design/android-web-view.md has the reasons. */
+/** The system's web view, which is updated apart from the system. docs/checks.md and Core's docs/design/android-web-view.md have the reasons. */
 object WebViewVersion {
-    /** From here on the page notices the keyboard by itself. */
-    const val LOWEST = 139
+    /** 139 is the first where the page notices the keyboard by itself, but it was seen to draw no list markers. */
+    const val LOWEST = 140
 
     /** From here on the page is told of the system's bars; before, only of the camera's cutout. */
     private const val TELLS_BARS = 144

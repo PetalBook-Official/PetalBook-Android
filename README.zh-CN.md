@@ -27,7 +27,7 @@ App 与网页内容之间的约定。写这个 App 之前的测量结果见
 
 ## 系统要求
 
-Android 11 或更高版本，Android System WebView 139 或更高版本。WebView 太旧时，App 会请用户更新。
+Android 11 或更高版本，Android System WebView 140 或更高版本。WebView 太旧时，App 会请用户更新。
 
 ## 构建
 

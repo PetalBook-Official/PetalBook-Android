@@ -35,6 +35,17 @@ android {
         buildConfigField("boolean", "OFFICIAL", "${origin == official}")
     }
 
+    buildTypes {
+        // For testers (docs/test-build.md): a release in everything but the server, which has to be given, and its looks.
+        create("internal") {
+            initWith(getByName("release"))
+            // So that it can be installed by hand. Google Play takes no such signature: the owner signs what is uploaded.
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = "-test"
+            buildConfigField("boolean", "OFFICIAL", "false")
+        }
+    }
+
     buildFeatures { buildConfig = true }
 
     compileOptions {
@@ -47,6 +58,7 @@ android {
         getByName("main").assets.directories.add("../vendor/assets")
         // The test server of this machine, where scripts/dev-server.sh named one. Never in a release.
         getByName("debug").res.directories.add("../dev/res")
+        getByName("internal").kotlin.directories.add("src/release/kotlin")
     }
 
     androidResources {
@@ -81,4 +93,15 @@ val checkInterface = tasks.register("checkInterface") {
 }
 tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(checkInterface)
+}
+
+// Testers get a build for the server that was meant, or none: never one that goes to the built-in address unnoticed.
+val checkAddress = tasks.register("checkAddress") {
+    val isGiven = given != null
+    doLast {
+        if (!isGiven) throw GradleException("The build for testers needs the address of its server: -Ppetalbook.origin=https://… or PETALBOOK_ORIGIN (docs/test-build.md)")
+    }
+}
+tasks.configureEach {
+    if (name == "preInternalBuild") dependsOn(checkAddress)
 }

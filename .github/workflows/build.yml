@@ -39,6 +39,11 @@ jobs:
           echo "$(curl -sfL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
       - run: node --test tools/unit/*.test.mjs
       - run: ./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease
+      # The build for testers: none without the address of its server, and one with it. The address is made up.
+      - run: |
+          if ./gradlew assembleInternal > without.txt 2>&1; then exit 1; fi
+          grep -F "The build for testers needs the address of its server" without.txt
+          PETALBOOK_ORIGIN=https://petalbook.test:8443 ./gradlew lintInternal assembleInternal bundleInternal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PetalBook-debug

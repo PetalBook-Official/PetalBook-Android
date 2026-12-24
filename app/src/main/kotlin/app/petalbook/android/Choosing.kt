@@ -120,7 +120,7 @@ class Choosing(private val activity: Activity) {
                             if (asked.isOver) throw IOException("cancelled")
                             val count = from.read(piece)
                             if (count < 0) break
-                            try { to.write(piece, 0, count) } catch (e: IOException) { throw if (folder.usableSpace < piece.size) NoSpace() else e }
+                            try { to.write(piece, 0, count) } catch (e: IOException) { throw if (NoSpace.isIn(e)) NoSpace() else e }
                         }
                     }
                 }

@@ -90,7 +90,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             setBackgroundDrawable(ColorDrawable(0))
             setGravity(Gravity.BOTTOM)
             // Its ground reaches the window's lower edge, under the system's bar.
-            setDecorFitsSystemWindows(false)
+            @Suppress("DEPRECATION") setDecorFitsSystemWindows(false)
             attributes = attributes.apply { fitInsetsTypes = 0 }
             isNavigationBarContrastEnforced = false
             if (Build.VERSION.SDK_INT < 35) @Suppress("DEPRECATION") { navigationBarColor = 0 }

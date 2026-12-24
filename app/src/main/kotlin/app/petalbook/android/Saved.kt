@@ -14,7 +14,11 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /** The phone has no room for it. */
-class NoSpace : IOException()
+class NoSpace : IOException() {
+    companion object {
+        fun isIn(e: Exception) = (e as? ErrnoException ?: e.cause as? ErrnoException)?.errno.let { it == OsConstants.ENOSPC || it == OsConstants.EDQUOT }
+    }
+}
 
 /**
  * A new file in the phone's Downloads. Until it is [publish]ed the system keeps it from every other app, and shows it nowhere:
@@ -43,8 +47,7 @@ class Saved private constructor(private val resolver: ContentResolver, val uri: 
     }
 
     private fun room(act: () -> Unit) = try { act() } catch (e: Exception) {
-        val cause = e as? ErrnoException ?: e.cause as? ErrnoException
-        throw if (cause?.errno == OsConstants.ENOSPC || cause?.errno == OsConstants.EDQUOT) NoSpace() else IOException("not written", e)
+        throw if (NoSpace.isIn(e)) NoSpace() else IOException("not written", e)
     }
 
     companion object {

@@ -9,13 +9,13 @@ class EdgesTest {
     private val shown = NavBar(visible = true, room = true)
     private val document = NavBar(visible = false, room = false)
 
-    // A phone of 411 x 914 dp: the clock takes 52 dp, the system's bar 24, the keyboard 300, the app's bar 56.
+    // A phone of 411 x 914 dp: the clock takes 52 dp, the system's bar 24, the keyboard 300, the app's bar 64.
     private fun phone(keyboard: Int = 0, clears: Boolean = true, width: Int = 822, bars: Sides = Sides(0, 104, 0, 48)) = Window(width, 2f, bars, keyboard, clears)
-    private fun edges(window: Window, bar: NavBar, was: Boolean = true) = Edges.of(window, bar, 112, was)
+    private fun edges(window: Window, bar: NavBar, was: Boolean = true) = Edges.of(window, bar, 128, was)
 
     @Test fun theBarCountsWithWhatIsUnderIt() {
         val edges = edges(phone(), shown)
-        assertEquals(Edges(Sides.NONE, true, 48, Insets(52, 0, 80, 0)), edges)
+        assertEquals(Edges(Sides.NONE, true, 48, Insets(52, 0, 88, 0)), edges)
     }
 
     @Test fun aDocumentKeepsOnlyTheSystemsBarClear() {
@@ -29,12 +29,12 @@ class EdgesTest {
     @Test fun underADialogThePageHoldsStill() {
         val edges = edges(phone(), NavBar(visible = false, room = true))
         assertFalse(edges.showsBar)
-        assertEquals(80, edges.insets.bottom)
+        assertEquals(88, edges.insets.bottom)
     }
 
     @Test fun anInterfaceThatDoesNotSayItHasRoomOnceTheBarWasShown() {
         assertEquals(24, edges(phone(), NavBar(visible = false), was = false).insets.bottom)
-        assertEquals(80, edges(phone(), NavBar(visible = false), was = true).insets.bottom)
+        assertEquals(88, edges(phone(), NavBar(visible = false), was = true).insets.bottom)
     }
 
     @Test fun theKeyboardTakesTheBarsPlace() {
@@ -47,14 +47,14 @@ class EdgesTest {
         val edges = edges(phone(keyboard = 96), shown)
         assertTrue(edges.showsBar)
         assertEquals(96, edges.underBar)
-        assertEquals(48 + 56, edges.insets.bottom)
+        assertEquals(48 + 64, edges.insets.bottom)
     }
 
     @Test fun beforeWebView144TheAppKeepsClear() {
         val edges = edges(phone(clears = false), shown)
         assertEquals(Sides(0, 104, 0, 48), edges.padding)
         // The page ends above the system's bar already.
-        assertEquals(Insets(0, 0, 56, 0), edges.insets)
+        assertEquals(Insets(0, 0, 64, 0), edges.insets)
         assertEquals(Insets(0, 0, 0, 0), edges(phone(clears = false), document).insets)
         // The web view counts the keyboard from the window's lower edge.
         assertEquals(Sides(0, 104, 0, 0), edges(phone(keyboard = 600, clears = false), shown).padding)

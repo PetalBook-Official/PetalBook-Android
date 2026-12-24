@@ -1,10 +1,11 @@
 package app.petalbook.android
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
-import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
@@ -13,6 +14,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -21,6 +23,8 @@ import android.widget.TextView
 /**
  * The bar at the bottom of a narrow window. The web says what it shows (`nav.bar`) and what a press does; the app draws it
  * and reports every press (`nav.select`). It never selects an entry by itself.
+ *
+ * Its measures and its motion are those of Material 3's navigation bar in the low form.
  */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
 class BottomBar(context: Context, private val entries: List<NavEntry>, private val pressed: (NavEntry) -> Unit) : LinearLayout(context) {
@@ -28,7 +32,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private fun dp(value: Number) = (value.toFloat() * density + 0.5f).toInt()
 
     private val items = entries.map(::Item)
-    private val line = Paint()
     private var bar = NavBar()
     private var look = Look.of(false)
     private var shown = false
@@ -42,7 +45,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         // A press between two entries is not the page's.
         isClickable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        setWillNotDraw(false)
         visibility = INVISIBLE
         items.forEach { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)) }
         name()
@@ -62,8 +64,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
     fun paint(ground: Ground) {
         look = Look.of(ground.dark)
-        setBackgroundColor(ground.color)
-        line.color = look.line
+        setBackgroundColor(look.bar.ground)
         draw()
     }
 
@@ -89,45 +90,51 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         animate().translationY(if (show) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
     }
 
-    private fun draw() {
-        items.forEach { it.draw() }
-        invalidate()
-    }
+    private fun draw() = items.forEach { it.draw() }
 
     /** Not to be seen is not to be pressed: a page without the bar lies there. */
     override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && super.dispatchTouchEvent(event)
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        canvas.drawRect(0f, 0f, width.toFloat(), maxOf(1f, density / 2), line)
-    }
-
     private inner class Item(val entry: NavEntry) : FrameLayout(context) {
+        /** Behind the icon of the chosen entry. */
+        private val pill = View(context)
+        /** Where a press shows: the same shape, which does not grow. */
+        private val touch = View(context)
         private val icon = ImageView(context)
         val label = TextView(context)
         private val count = TextView(context)
+        private var isActive = false
+        private var progress = 0f
+        private var growth: ValueAnimator? = null
 
         init {
             icon.scaleType = ImageView.ScaleType.FIT_CENTER
             // As far as the web's own bar lets the system's text size go: five names have to stand beside each other.
             val metrics = resources.displayMetrics
-            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, metrics), 14 * density))
+            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, metrics), 14 * density))
             label.maxLines = 1
             label.ellipsize = TextUtils.TruncateAt.END
             label.gravity = Gravity.CENTER
             label.includeFontPadding = false
             count.setTextSize(TypedValue.COMPLEX_UNIT_PX, 10 * density)
-            count.setTextColor(0xFFFFFFFF.toInt())
             count.gravity = Gravity.CENTER
             count.includeFontPadding = false
             count.minWidth = dp(16)
             count.setPadding(dp(4), 0, dp(4), 0)
-            addView(icon, LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(8) })
-            addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(35); leftMargin = dp(2); rightMargin = dp(2) })
+            for (part in listOf(pill, touch)) {
+                addView(part, LayoutParams(dp(56), dp(32), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
+                part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            pill.alpha = 0f
+            touch.isDuplicateParentStateEnabled = true
+            addView(icon, LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
+            addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(43); leftMargin = dp(2); rightMargin = dp(2) })
             // Its left edge a little right of the icon's middle, however wide the number is.
-            addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.START).apply { topMargin = dp(4) })
+            addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.START).apply { topMargin = dp(8) })
             for (part in listOf(icon, label, count)) part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             isFocusable = true
+            // The pill's shape shows it.
+            defaultFocusHighlightEnabled = false
             tag = entry.id
             setOnClickListener { pressed(entry) }
         }
@@ -146,26 +153,58 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             val active = entry.id == bar.active && !entry.opensOver
             val dimmed = entry.id == "new" && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
-            val color = if (active) look.brand else look.muted
+            val color = if (active) look.bar.chosen else look.bar.muted
             icon.setImageResource(iconOf(entry.icon, active))
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
+            label.typeface = if (active) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.DEFAULT
             // Dimmed, but it still takes a press: the web then says why there is nothing to make here.
             icon.alpha = if (dimmed) 0.4f else 1f
             label.alpha = icon.alpha
             isSelected = active
+            pill.background = shape(16, look.bar.pill)
+            if (active != isActive) choose(active)
             stateDescription = if (dimmed) context.getString(R.string.not_here) else null
             count.visibility = if (unread > 0) VISIBLE else GONE
             count.text = if (unread > 99) "99+" else unread.toString()
-            count.background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(look.count) }
+            count.setTextColor(look.bar.onCount)
+            count.background = shape(8, look.bar.count)
             contentDescription = if (unread > 0) resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
-            background = RippleDrawable(ColorStateList.valueOf(look.brand and 0x00FFFFFF or 0x1F000000), null, null).apply { radius = dp(32) }
+            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), null, shape(16, look.bar.chosen))
+        }
+
+        private fun shape(radius: Int, color: Int) = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setColor(color) }
+
+        private fun choose(active: Boolean) {
+            isActive = active
+            growth?.cancel()
+            val end = if (active) 1f else 0f
+            if (!shown || !isLaidOut || !ValueAnimator.areAnimatorsEnabled()) return grow(end)
+            growth = ValueAnimator.ofFloat(progress, end).apply {
+                duration = PILL
+                interpolator = EMPHASIZED
+                addUpdateListener { grow(it.animatedValue as Float) }
+                start()
+            }
+        }
+
+        private fun grow(progress: Float) {
+            this.progress = progress
+            pill.scaleX = Pill.width(progress)
+            pill.alpha = Pill.alpha(progress, isActive)
         }
     }
 
     companion object {
-        private const val HEIGHT = 56
+        private const val HEIGHT = 64
         private const val MOVE = 250L
+        private const val PILL = 500L
+
+        /** Material's emphasized easing. */
+        private val EMPHASIZED = PathInterpolator(Path().apply {
+            cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+            cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+        })
 
         /** The names are those of Google's Material Symbols. */
         private fun iconOf(name: String, filled: Boolean) = when (name) {

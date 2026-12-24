@@ -12,10 +12,10 @@ the rows that name `nav.back.gone` were tried with the Core commit in `core.json
 
 | What | Result |
 |---|---|
-| Unit tests | 103, all passed |
+| Unit tests | 122, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 8.9 MB (8,898,225 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.5 MB (5,514,146 bytes), unsigned; nothing of the test server is in it |
+| Debug package | 9.1 MB (9,113,225 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.6 MB (5,590,938 bytes), unsigned; nothing of the test server is in it |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -33,7 +33,7 @@ changes lint asked for.
 | Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 88 with the bar, 112 with the three-button bar |
 | The bar: home and the notifications chosen, light, dark, with the three buttons, a low window, larger text, turned, unfolded, a dialog, the keyboard, a press, animations off (also on Android 11) | As described in [shell.md](shell.md#the-bar-at-the-bottom). Turned and unfolded there is none. In the back gesture the picture of the page before has the bar as it was, and nothing jumps when the page takes its place |
 | Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
-| The keyboard's motion, with a Core that reads `keyboard` (`718d2026`, not the pinned one yet) | [Below](#the-keyboards-motion) |
+| The keyboard's motion, and the bar with it | [Below](#the-keyboards-motion) |
 | Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
 | Split screen, the settings below | The same page, 411 × 452 dp |
@@ -52,35 +52,50 @@ changes lint asked for.
 | A link of ours to a new window | Opens in the page |
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
 | The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
+| A changed setting not saved yet, then back | The page's own dialog asks. Back closes it, back once more asks again, and only the answer leaves the page |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
 
 ### The keyboard's motion
 
-Android 17 with WebView 149, Android 11 with WebView 147 and 140; the same Core with and without the event. In all of them
-the top bar stood at the same place in every frame, and neither the web view nor the window scrolled or panned, also with
-the cursor in a line that the keyboard covers.
+The pinned Core (`5eed8d23`), on Android 17 with WebView 149 and Android 11 with WebView 147 and 140. In all of them
+the top bar stood at the same place in every frame, and neither the web view nor the window scrolled or panned, with WebView
+147 also with the cursor in a line that the keyboard covers. One exception, on Android 11: after turning, with the three-button
+bar, the system twice said a height of 750 and 798 px at first. The page was that short for up to some seconds, and WebView 147 left it
+panned by 343 px until the keyboard closed. In 16 more openings, half of them after turning, it did not come again.
 
 | What | Told |
 |---|---|
 | In and out | One message each, as the movement begins: 336 px on Android 17, 343 on Android 11, 327 with WebView 140, whose page ends above the system's bar; 285 ms, `[0.2, 0, 0, 1]` |
 | Out while it still comes in | Both ends, the last one counts |
-| Turned with the keyboard up | Duration 0. On Android 11 a passing height comes first (48, or 750 to 766 px); on Android 17 a 0, as the keyboard is back only after more than 100 ms here. Then the right height |
+| Turned with the keyboard up | Duration 0. On Android 11 a passing height comes first (32 to 48, or 718 to 750 px); on Android 17 a 0, as the keyboard is back only after more than 100 ms here. Then the right height |
 | Animations off | Duration 0 |
 | A page that starts to listen, a page loaded again | What there is, duration 0; nothing without a keyboard |
 
-With the animations five times slower, so that the emulator draws some frames of them, the first opening left out:
+The bar at the bottom, on home: the keyboard covers it as it comes and uncovers it as it goes. Filmed on Android 17, it makes
+no second movement and leaves no empty strip; on Android 11 only the states before and after were looked at. `insets.bottom` is 0 with the keyboard; afterwards it is 88 on Android 17, 80 on
+Android 11, 64 with WebView 140, and with the three-button bar 112, 112 and 64. So it is after closing by back and by a tap
+beside the field, on Android 17 also by the keyboard's own key; after a page opened with the keyboard up; turned; with a dialog
+and its field; with the animations off; and when the field is pressed again 0 to 0.6 s after closing. A document has no bar.
+
+With the animations five times slower, so that the emulator draws some frames of them, the first opening left out; Android 11
+with WebView 147:
 
 | Largest distance between the editing bar and the keyboard's edge | With the event | Without |
 |---|---|---|
-| Android 11, opening: a gap | 31 to 131 px, up to 8 frames | 132 to 310 px, up to 9 frames |
-| Android 11, closing: the bar under the keyboard | 34 to 183 px, up to 6 frames | 268 to 335 px, up to 10 frames |
-| Android 17, opening: a gap | 0 to 135 px, up to 8 frames | 20 to 260 px, up to 12 frames |
-| Android 17, closing: the bar under the keyboard | 0 to 79 px, up to 8 frames | 3 to 141 px, up to 8 frames |
-| Android 17, closing: a gap | 45 to 184 px, up to 12 frames | 0 to 120 px, up to 1 frame |
+| Android 11, opening: a gap | 11 to 194 px, up to 4 frames | 34 to 297 px, up to 12 frames |
+| Android 11, opening: the bar under the keyboard | 0 to 115 px, up to 1 frame | None |
+| Android 11, closing: the bar under the keyboard | 93 to 294 px, up to 4 frames | 118 to 344 px, up to 5 frames |
+| Android 11, closing: a gap | 0 to 55 px, up to 1 frame | None |
+| Android 17, opening: a gap | 0 to 95 px, up to 30 frames | 179 to 307 px, up to 27 frames |
+| Android 17, opening: the bar under the keyboard | 0 to 175 px, up to 20 frames | None |
+| Android 17, closing: the bar under the keyboard | 0 to 108 px, up to 14 frames | 75 to 314 px, up to 26 frames |
+| Android 17, closing: a gap | 0 to 93 px, up to 30 frames | 0 to 32 px, up to 1 frame |
 
 The numbers say how late the emulator is, not how a phone looks: a message reaches the page 0.1 to 1.4 s after it is
-sent, and the page draws one every 20 to 40 ms on average. At the normal speed only two to seven frames see the keyboard move, and the
-numbers with and without the event do not differ clearly. Floating and split keyboards were not tried.
+sent, and the page draws one every 20 to 40 ms on average, on Android 11 often far fewer. **What is not better:** on closing
+the editing bar now follows the keyboard a little late, where without the event it was under it; and at the normal speed on
+Android 17 it is up to 248 px behind with the event and up to 253 without. Only two to eight frames see the keyboard move then,
+and the message comes 90 to 180 ms late, of 285. Floating and split keyboards were not tried.
 
 ### With the finger
 
@@ -90,7 +105,7 @@ Android 17, WebView 149, with injected touches.
 |---|---|
 | Held at five places, from 15 to 90 % of the width | The page is 14 to 25 px behind the finger at each, of 1080 |
 | Given up, from the left and from the right | The page is in its place, and `nav.back` was not sent |
-| Let go: a list scrolled to 1414 px, a document to 349 px | The same place as before. The document is the same to the pixel once the picture has gone; before that the picture is a little less sharp. No empty and no shifted frame |
+| Let go: a list scrolled to 1414 px, a document to 349 px, and one to 182 px that scrolls in a box of its own | The same place as before. The document is the same to the pixel once the picture has gone; before that the picture is a little less sharp. No empty and no shifted frame |
 | From `nav.back` to `arrived`, six times | 192 to 459 ms. The page can be used from then on |
 | A picture | 7 to 130 ms to take, 2.5 MB. The memory of three is given back once the app is in the background |
 | A menu | It goes with the finger, `move` comes every 300 ms at rest, and only the menu closes |

@@ -30,7 +30,8 @@ changes lint asked for.
 
 | What | Result |
 |---|---|
-| Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 80 with the bar |
+| Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 88 with the bar, 112 with the three-button bar |
+| The bar: home and the notifications chosen, light, dark, with the three buttons, a low window, larger text, turned, unfolded, a dialog, the keyboard, a press, animations off (also on Android 11) | As described in [shell.md](shell.md#the-bar-at-the-bottom). Turned and unfolded there is none. In the back gesture the picture of the page before has the bar as it was, and nothing jumps when the page takes its place |
 | Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
 | Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
@@ -86,7 +87,7 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 |---|---|
 | WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, starts, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
 | Back with WebView 147, earlier also 139: a page, a menu, a key, nothing before | One step each, at the same place. Nothing goes with the finger, as the system does not tell where it is |
-| WebView 140 (140.0.7339.0): home, a document, both also dark, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard. Lists have their markers |
+| WebView 140 (140.0.7339.0): home, a document, both also dark, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 64 px for the bar on home. The editing bar stands on the keyboard. Lists have their markers |
 | WebView 139 (139.0.7258.0) | The page that asks for an update, light and dark |
 | No WebView | The page that asks for an update, light and dark. With one installed meanwhile, the interface opens when the app comes to the front again |
 | The page's process ended while the app was in the background (WebView 147) | None is started until the app comes to the front; then the page is there at the same address |

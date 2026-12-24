@@ -2,7 +2,7 @@
 
 [English](checks.md)
 
-在软件绘图的模拟器上，用 Core 的示例数据和 `core.json` 所写的 Core 提交检查；[跟随手指](#跟随手指)一节用的是 Core 的 `1356cf2b`，它还
+在软件绘图的模拟器上，用 Core 的示例数据和 `core.json` 所写的 Core 提交检查；[跟随手指](#跟随手指)一节用的是 Core 的 `1356cf2b` 和 `ab58aef0`，它还
 不在 Core 的 `main` 里。没有在真实手机上试过。
 
 **手机**：411 × 914 dp。未另外注明的，都是 Android 17（API 37.2）和 WebView 149。

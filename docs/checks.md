@@ -3,7 +3,7 @@
 [简体中文](checks.zh-CN.md)
 
 On emulators with software drawing, with Core's sample data and the Core commit in `core.json`; what is under
-[With the finger](#with-the-finger) with Core's `1356cf2b`, which is not in its `main` yet. Nothing was tried on a real phone.
+[With the finger](#with-the-finger) with Core's `1356cf2b` and `ab58aef0`, which are not in its `main` yet. Nothing was tried on a real phone.
 
 **Phone:** 411 × 914 dp. Android 17 (API 37.2) with WebView 149, unless another is named.
 

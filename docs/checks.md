@@ -5,6 +5,26 @@
 On emulators with software drawing, with Core's sample data and the Core commit in `core.json`. Nothing was tried on a
 real phone, and no time was measured.
 
+## The build
+
+`./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`, with Gradle 9.9.4 and JDK 21 on Linux:
+
+| What | Result |
+|---|---|
+| Unit tests | 44, all passed |
+| Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
+| Debug package | 8.7 MB (8,747,526 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.4 MB (5,423,275 bytes), unsigned; nothing of the test server is in it |
+| The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
+| Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
+
+Packages made with Gradle were looked at again on Android 17 (WebView 149) and Android 11 (WebView 147 and 140): home and
+a document, both light and dark, and the keyboard; on Android 17 also the icon, turned, unfolded, a low window, density,
+text size and language. The rest below was seen before that, with the code compiled without Gradle and without the small
+changes lint asked for.
+
+## On emulators
+
 **Phone:** 411 × 914 dp. Android 17 (API 37.2) with WebView 149, unless another is named.
 
 | What | Result |
@@ -29,6 +49,7 @@ real phone, and no time was measured.
 | A link to a file of the interface | Nothing opens, the page stays |
 | A link of ours to a new window | Opens in the page |
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
+| The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
 
 **Tablet:** 1280 × 800 dp, Android 17, WebView 149. Home and a document have the web's sidebar and no bar at the bottom.
@@ -39,20 +60,19 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 | What | Result |
 |---|---|
 | WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, starts, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
-| WebView 139: home, dark, a document, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard |
+| WebView 140 (140.0.7339.0): home, a document, both also dark, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard. Lists have their markers |
+| WebView 139 (139.0.7258.0) | The page that asks for an update, light and dark |
 | No WebView | The page that asks for an update, light and dark. With one installed meanwhile, the interface opens when the app comes to the front again |
 | The page's process ended while the app was in the background (WebView 147) | None is started until the app comes to the front; then the page is there at the same address |
 
 The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
 
-**Not tried:** a WebView that is there but older than 139 (the comparison has unit tests), 140 beyond one document, 141 to 143, Android 12 to 16, a
-real fold with its hinge, a release build, how long anything takes, a screen reader.
+**Not tried:** WebView 141 to 143, Android 12 to 16, a real fold with its hinge, a release build on a device, how long
+anything takes, a screen reader.
 
-**Known, to be looked at on a real phone:** the WebView 139 tried here (139.0.7258.0) draws no list markers: no bullets, no
-numbers, no text given as `list-style-type`, inside or outside, nor the triangle of `<details>`. It is so on a bare page
-too, and in Android's own app for testing WebViews, so it is neither this app nor Core. It stays so after scrolling and
-loading again. 140.0.7339.0 and 147 draw them all, and so does Chromium 139 on a desktop. What a page writes itself
-(`::before`, `::marker` with `content`) is drawn. Nothing is changed for it.
+**Why not WebView 139:** the one tried here (139.0.7258.0) draws no list markers: no bullets, no numbers, no text given as
+`list-style-type`, nor the triangle of `<details>`. It is so on a bare page too, and in Android's own app for testing
+WebViews. 140.0.7339.0 and 147 draw them all. So the app asks for 140.
 
 **Known in Core:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
 being repaired there.

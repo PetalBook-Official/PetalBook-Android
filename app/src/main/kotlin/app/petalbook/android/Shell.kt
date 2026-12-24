@@ -295,7 +295,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- The edges and the bar
 
-    private fun makeBar() = BottomBar(activity, entries) { bridge.send("nav.select", mapOf("id" to it.id)) }
+    private fun makeBar() = BottomBar(activity, entries) {
+        gesture.pressed()
+        bridge.send("nav.select", mapOf("id" to it.id))
+    }
     private fun scaleNow() = activity.resources.configuration.run { densityDpi to fontScale }
 
     private fun addBar() {

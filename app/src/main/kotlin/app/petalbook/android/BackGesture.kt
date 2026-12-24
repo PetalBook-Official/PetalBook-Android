@@ -86,11 +86,13 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
     /** The page takes the picture of this back to lie over it, and is to hear when that is gone. */
     private var owesGone: Int? = null
     /**
-     * The last back over which no picture lay, and until when the page draws its way: what the finger would take hold of still
-     * moves, or is the page that is being left.
+     * The backs that are not drawn here and have no answer yet, how long that is waited for, and until when the page they led to
+     * may still come in: what the finger would take hold of moves, or is the page that is being left.
      */
-    private var ownWay = 0
-    private var drawsUntil = 0L
+    private val ownWays = mutableListOf<Int>()
+    private var answersUntil = 0L
+    private var comesUntil = 0L
+    private val drawsItself get() = clock.now().let { it < comesUntil || ownWays.isNotEmpty() && it < answersUntil }
     /** When something was last tapped. It may have opened a page that has not said so yet. */
     private var tapped = -TAP
     private var isAway = false
@@ -105,7 +107,12 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
 
     fun up(isTap: Boolean) {
         finger = null
-        if (isTap) tapped = clock.now()
+        if (isTap) pressed()
+    }
+
+    /** What is not a tap by its way may still have pressed something. */
+    fun pressed() {
+        tapped = clock.now()
     }
 
     /** What is on the screen may be another page than the one that is known. */
@@ -146,7 +153,7 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
             BackState.Does.SHELL -> {
                 // A picture still lies over the page: the back counts, and is not drawn before that is gone.
                 if (!now.isDrawn && (progress <= 0f || now.isStill || isWaiting)) return
-                if (!now.isDrawn && (clock.now() < drawsUntil || isJustTapped(now.finger?.at ?: clock.now()))) {
+                if (!now.isDrawn && (drawsItself || isJustTapped(now.finger?.at ?: clock.now()))) {
                     now.isStill = true
                     return
                 }
@@ -202,11 +209,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
             }
             BackState.Does.SHELL -> {
                 if (!now.isDrawn) {
-                    val number = send(null)
-                    if (!isWaiting) {
-                        ownWay = number
-                        drawsUntil = clock.now() + LONGEST
-                    }
+                    ownWays += send(null)
+                    answersUntil = clock.now() + LONGEST
                     return
                 }
                 val number = page.back(now.finger?.at ?: clock.now())
@@ -256,7 +260,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
      * null from a web that knows of none. It has one answer for all that wait.
      */
     fun answered(number: Int?, arrived: Boolean) {
-        if (number == null || number >= ownWay) drawsUntil = minOf(drawsUntil, clock.now() + if (arrived) SLIDES else 0)
+        // Under a picture the page draws no way of its own.
+        if (ownWays.removeAll { number == null || it <= number } && arrived && !isWaiting) comesUntil = clock.now() + SLIDES
         val open = cover?.open ?: return
         if (number != null && number !in open) return
         if (arrived) cover?.hasArrived = true
@@ -267,7 +272,7 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
 
     /** The page was too busy to get the back of this [number] in time, and never answers it. */
     fun lost(number: Int) {
-        if (number >= ownWay) drawsUntil = 0
+        ownWays.remove(number)
         if (cover?.open?.remove(number) == true) settle()
     }
 
@@ -318,7 +323,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
     /** There is another document, or none: it knows of no picture. */
     fun documentStarts() {
         owesGone = null
-        drawsUntil = 0
+        ownWays.clear()
+        comesUntil = 0
         reset()
     }
 

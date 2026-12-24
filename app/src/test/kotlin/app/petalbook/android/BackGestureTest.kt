@@ -574,6 +574,53 @@ class BackGestureTest {
         assertEquals(listOf("begin LEFT", "move 0.5", "give up"), drain())
     }
 
+    @Test fun aLaterBackDoesNotEndTheWayOfTheOneBefore() {
+        fun leaves() { hold = Hold.NO; swipe(); gesture.invoked(); hold = Hold.YES }
+        fun holds(): Boolean { drain(); swipe(); gesture.cancelled(); return drain().isNotEmpty() }
+        for (later in listOf({ gesture.lost(last) }, { gesture.answered(last, false) })) {
+            leaves()
+            leaves()
+            gesture.answered(last - 1, true)
+            later()
+            assertFalse(holds())
+            pass(BackGesture.SLIDES)
+            assertTrue(holds())
+        }
+        // Missed before the one ahead of it has its answer.
+        leaves()
+        leaves()
+        gesture.lost(last)
+        assertFalse(holds())
+        gesture.answered(last - 1, true)
+        assertFalse(holds())
+        pass(BackGesture.SLIDES)
+        assertTrue(holds())
+    }
+
+    @Test fun aBackSentUnderAPictureIsStillOnItsWayOnceThatIsGone() {
+        swipe()
+        gesture.invoked()
+        pass(BackGesture.LONGEST - 500)
+        swipe()
+        gesture.invoked()
+        pass(500)
+        assertFalse(gesture.isWaiting)
+        drain()
+        swipe()
+        gesture.cancelled()
+        assertEquals(emptyList<String>(), drain())
+        // Answered under a picture there is no way of the page's own.
+        gesture.answered(last, false)
+        swipe()
+        gesture.invoked()
+        gesture.invoked()
+        gesture.answered(last, true)
+        drain()
+        swipe()
+        gesture.cancelled()
+        assertEquals(listOf("begin LEFT", "move 0.5", "give up"), drain())
+    }
+
     @Test fun nothingIsTakenHoldOfWhileThePageDrawsItsOwnWay() {
         fun leaves() { hold = Hold.NO; swipe(); gesture.invoked(); hold = Hold.YES; assertEquals(listOf("back null"), drain()) }
         // A finger while the page before is not there yet, and while that slides in. It counts all the same.

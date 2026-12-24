@@ -13,7 +13,10 @@ for (const [name, happens, undo] of cases) {
   let p = await begin(); await p.press('main a[href*="/p/"]'); await inEditor(p); await sleep(1500)
   try {
     const finger = hold(0.5); await sleep(200); const before = layers()
-    await happens(p); await sleep(2500); const after = layers(); shot(`held-${name.replaceAll(' ', '-')}`)
+    await happens(p); await sleep(2500)
+    // The system may take some seconds to say that a process has ended.
+    for (let i = 0; name === 'its process ended' && layers() && i < 40; i++) await sleep(200)
+    const after = layers(); shot(`held-${name.replaceAll(' ', '-')}`)
     finger.letGo(); await sleep(4000)
     p = await page(); note(`held: ${name}`, { layers: [before, after, layers()], at: await p.run(() => location.pathname) }); p.close()
   } finally { if (undo) sh(undo); await sleep(1500) }

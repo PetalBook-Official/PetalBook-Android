@@ -41,7 +41,7 @@ changes lint asked for.
 | The page's process ended | The page is there again at the same address |
 | It ended three times, 12 s apart and more | The app says that the page could not be loaded; "Try again" opens the start page |
 | A page that posts a form each time it opens | The app says that the page could not be loaded |
-| Back while the page is busy for 0.9 s, once and twice | One step, two steps |
+| Back while the page is busy for 0.9 s, once and twice | One step, two steps. On a machine under load the emulator sometimes makes no back of the second swipe; with a key it does |
 | Back while the page is busy for 6 s | The app goes to the background, and the page has not gone back afterwards |
 | The system's theme changed while the app was away | The new color from the first picture of the start on, both ways |
 | `/api` as a frame, an object, a form | Not shown. A posted form leads to a refused page, and the app opens the page before again |
@@ -67,9 +67,9 @@ Android 17, WebView 149, with injected touches.
 | Two swipes at once, a swipe and a key at once | One step for each; the second does not leave the app while the picture lies there |
 | `nav.back.gone` | Once, after the picture has faded: 0.2 to 0.9 s after `arrived` here. Of two backs only after the last; with a small move for a page that may ask, too. Not after a gesture that was given up, and not for a menu. Home pressed under the picture: when the app is in front again |
 | A page that never answers | The picture goes after 4 s. A second back after 3 s: 4 s after that one |
-| A page that answers `asking` | The page is back in its place |
+| A page that answers `asking`, or `stayed` | The page is back in its place, also when it goes back after all |
 | A finger put down on the picture, that moves on once it is gone | The page scrolls on from where it is. Resting, it presses nothing |
-| Turned, unfolded, a low window, light to dark, loaded again, the page's process ended, while held; the first four also while the picture waits | Nothing stays over the page |
+| Turned, unfolded, a low window, light to dark, loaded again, the page's process ended, while held; the first four also while the picture waits | Nothing stays over the page. After the end of the process the picture goes when the system reports it: 5 s here |
 | 841 dp wide | Nothing goes sideways, the page fades |
 | Animations off, the three-button bar, a key | Nothing is drawn, `nav.back` has no `began` |
 | The keyboard is up | The first back only puts it away |

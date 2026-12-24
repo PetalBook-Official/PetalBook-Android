@@ -94,6 +94,11 @@ class MainActivity : Activity() {
         Dev.path(intent)?.let { shell?.open(null, it) }
     }
 
+    @Deprecated("Its successor is in a library that the app does not need otherwise")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
+    }
+
     override fun onStop() {
         super.onStop()
         shell?.seen(false)

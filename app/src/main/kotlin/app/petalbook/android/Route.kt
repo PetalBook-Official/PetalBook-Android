@@ -22,6 +22,13 @@ sealed interface Route {
             }
         }
 
+        /** Whether the server has a file of a space there: a link to one, opened as a page, is saved instead. */
+        fun isFile(path: String): Boolean {
+            val parts = path.split('/').filter { it.isNotEmpty() }
+            val at = when (parts.getOrNull(1)) { "spaces" -> 3; "shared" -> 4; else -> return false }
+            return of(path) == Server && parts.size > at + 1 && parts[at] == "files"
+        }
+
         /** Whether the interface draws a page there. */
         fun isInterface(path: String) = of(path) == File("index.html")
 

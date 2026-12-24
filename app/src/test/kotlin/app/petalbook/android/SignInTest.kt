@@ -1,7 +1,9 @@
 package app.petalbook.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SignInTest {
@@ -21,5 +23,10 @@ class SignInTest {
     @Test fun theSessionIsFoundAmongTheCookies() {
         assertEquals("abc=", SignIn.sessionIn("pb_guest=1; __Host-petalbook_session=abc="))
         for (none in listOf(null, "", "pb_guest=1", "petalbook_session=abc", "x__Host-petalbook_session=abc", "__Host-petalbook_session=")) assertNull(SignIn.sessionIn(none))
+    }
+
+    @Test fun whatMayBringAnotherPerson() {
+        for (path in listOf("/api/login", "/api/auth/email/finish", "/api/register/confirm", "/api/invites/accept")) assertTrue(path, SignIn.Step.isNew(path))
+        for (path in listOf("/api/session/reverify/password", "/api/account", "/api/password", "/api")) assertFalse(path, SignIn.Step.isNew(path))
     }
 }

@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -33,6 +34,11 @@ class WebPage(
     private val failed: () -> Unit,
     /** The page wanted to sign in over another site. */
     private val unsupported: () -> Unit,
+    private val choosing: Choosing,
+    /** The page wanted to go to a file of the server's. */
+    private val saves: (String) -> Unit,
+    /** The person has signed out: what the app itself has of them goes. */
+    private val signedOut: () -> Unit,
 ) {
     private val elsewhere = Elsewhere()
     private val carrier = Carrier(origin, activity.assets) { method, path ->
@@ -71,6 +77,7 @@ class WebPage(
 
     /** The person has signed out: what the web view has of them goes, and with a new one the history of the page too. */
     fun clear() {
+        signedOut()
         signIn.end { isSignedIn ->
             if (activity.isDestroyed) return@end
             if (!isSignedIn && pathOf(reopening.address) != LOGIN) visited(origin.text + LOGIN)
@@ -130,6 +137,10 @@ class WebPage(
         CookieManager.getInstance().setAcceptThirdPartyCookies(new, false)
         new.webViewClient = Client()
         new.webChromeClient = Chrome()
+        // For a link that is in no document: the press on any other is taken by the app's script, which knows the name.
+        new.setDownloadListener { url, _, _, _, _ ->
+            if (view === new) if (origin.place(url) == Origin.Place.INSIDE) saves(url) else if (url.startsWith("blob:") || url.startsWith("data:")) bridge.send("file.wanted", mapOf("url" to url))
+        }
         bridge.attach(new, signIn.signingOut.clearsPage)
         val old = view
         view = new
@@ -149,6 +160,7 @@ class WebPage(
     private fun leads(url: String, mainFrame: Boolean, press: Boolean, isNewWindow: Boolean = false): Boolean = when (origin.place(url)) {
         Origin.Place.INSIDE -> {
             if (mainFrame && elsewhere.isNext(pathOf(url), SystemClock.elapsedRealtime())) unsupported()
+            if (mainFrame && press && Route.isFile(pathOf(url))) saves(url)
             !Route.isInterface(pathOf(url))
         }
         Origin.Place.OUTSIDE -> {
@@ -211,6 +223,11 @@ class WebPage(
             if (asked !== view) return
             asked = null
             view.destroy()
+        }
+
+        override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            if (view !== this@WebPage.view) return false
+            return choosing.choose(answer, params)
         }
 
         /** A link to a new window. There is only one: ours opens in it, another site in the browser. */

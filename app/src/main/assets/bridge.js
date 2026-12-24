@@ -28,6 +28,7 @@
       ask(isLate ? 'back.missed' : 'back.went', { press: payload.n }).catch(() => {})
       if (isLate) return
     }
+    if (event === 'file.wanted') return void save(payload.url, '')
     if (event) return emit(event, payload)
     const call = waiting.get(id)
     waiting.delete(id)
@@ -55,6 +56,60 @@
   Object.defineProperty(window, 'petalbookShell', { value: Object.freeze(shell) })
   // A new document: the bar goes until it is asked for, back is the system's again, and the page hears what covers it.
   ask('document.starts').then((now) => emit('insets', now), () => {})
+
+  // Files to save. The web view saves none: the app fetches the server's, with the session, and is given those that the page
+  // made. Only the page can read these, and not by their address, which its policy forbids: so they are remembered here.
+  const PART = 45_000
+  const made = new Map()
+  const make = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL)
+  URL.createObjectURL = (thing) => {
+    const url = make(thing)
+    if (thing instanceof Blob) made.set(url, thing)
+    return url
+  }
+  URL.revokeObjectURL = (url) => {
+    made.delete(String(url))
+    revoke(url)
+  }
+  const fromData = (url) => {
+    const [, type, coded, text] = /^data:([^,]*?)(;base64)?,([^]*)$/i.exec(url) ?? []
+    if (text === undefined) return null
+    if (coded) return new Blob([Uint8Array.from(atob(decodeURIComponent(text)), (c) => c.charCodeAt(0))], { type })
+    // Byte by byte: what is written with "%" need not be text.
+    const bytes = []
+    for (const [piece, hex] of text.matchAll(/%([0-9a-f]{2})|[^]/gi)) hex ? bytes.push(parseInt(hex, 16)) : bytes.push(...new TextEncoder().encode(piece))
+    return new Blob([new Uint8Array(bytes)], { type })
+  }
+  const coded = (blob) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1))
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+  const save = async (url, name) => {
+    let file
+    try {
+      const blob = url.startsWith('blob:') ? made.get(url) : fromData(url)
+      if (!blob) return
+      file = await ask('file.begin', { name, type: blob.type, size: blob.size })
+      for (let at = 0; at < blob.size; at += PART) await ask('file.part', { file, data: await coded(blob.slice(at, at + PART)) })
+      await ask('file.end', { file, whole: true })
+    } catch {
+      if (file) ask('file.end', { file, whole: false }).catch(() => {})
+    }
+  }
+  // After everything of the page: it may have taken the press for itself.
+  addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button) return
+    const link = event.composedPath().find((e) => e instanceof HTMLAnchorElement && e.href)
+    if (!link?.hasAttribute('download')) return
+    const isMade = /^(blob|data):/.test(link.href)
+    if (!isMade && !(link.origin === location.origin && link.pathname.startsWith('/api/'))) return
+    event.preventDefault()
+    if (isMade) save(link.href, link.download)
+    else ask('file.fetch', { url: link.href, name: link.download }).catch(() => {})
+  })
 
   // The color of the page's ground, for the window behind it: once it is loaded, and when its look changes. It is only
   // read, by drawing it, which turns every way to write a color into three numbers.

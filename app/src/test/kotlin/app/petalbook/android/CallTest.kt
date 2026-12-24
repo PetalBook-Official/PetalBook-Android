@@ -43,8 +43,30 @@ class CallTest {
         assertEquals("denied", refused("document.painted", "r" to 1, "g" to 0))
     }
 
+    @Test fun whatIsShared() {
+        assertEquals(Call.Share("a note", "https://a.test/x"), read("share.send", "text" to "a note", "url" to "https://a.test/x"))
+        assertEquals(Call.Share(null, "https://a.test/x"), read("share.send", "text" to " ", "url" to "https://a.test/x"))
+        assertEquals("denied", refused("share.send"))
+        for (wrong in listOf("url" to "javascript:alert(1)", "url" to "file:///data/x", "url" to "content://x", "url" to "https://a b", "url" to 1, "text" to 1, "text" to "x".repeat(50_001)))
+            assertEquals("denied", refused("share.send", wrong))
+    }
+
+    @Test fun filesAreChecked() {
+        assertEquals(Call.ShowDownloads, read("downloads.show", "x" to 1, "y" to 2.5, "width" to 32, "height" to 32))
+        assertEquals("denied", refused("downloads.show", "x" to 1, "y" to 2, "width" to 32))
+        assertEquals("denied", refused("downloads.show", "x" to "1", "y" to 2, "width" to 32, "height" to 32))
+        assertEquals(Call.Fetch("/api/x", null), read("file.fetch", "url" to "/api/x"))
+        assertEquals("denied", refused("file.fetch"))
+        assertEquals(Call.FileBegins("a", "", 0), read("file.begin", "name" to "a", "type" to "", "size" to 0))
+        assertEquals("denied", refused("file.begin", "name" to "a", "type" to "", "size" to -1))
+        assertEquals("hi", (read("file.part", "file" to 1, "data" to "aGk=") as Call.FilePart).bytes.decodeToString())
+        assertEquals("denied", refused("file.part", "file" to 1, "data" to "a*"))
+        assertEquals("denied", refused("file.part", "data" to "aGk="))
+        assertEquals("denied", refused("file.end", "file" to 1))
+    }
+
     @Test fun whatIsNotMadeIsUnsupported() {
-        for (name in listOf("", "share.send", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
+        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
         for (name in Call.names) assertTrue(name, refused(name) != "unsupported")
     }

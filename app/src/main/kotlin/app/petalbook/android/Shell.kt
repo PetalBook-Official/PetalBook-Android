@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -21,6 +22,7 @@ import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.Toast
 import java.io.IOException
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -34,8 +36,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         emptyList()
     }
     private val bridge = Bridge(activity, origin, entries, ::answer)
-    private val signIn = SignIn(activity, origin, Ticker(root), ::signedOut) { page.askServer() }
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported)
+    private val downloads = Downloads.of(activity)
+    private var sheet: DownloadsSheet? = null
+    private var saidDownloads: DownloadsState? = null
+    private val choosing = Choosing(activity)
+    private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -97,6 +103,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         }
         camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
+        choosing.clear()
+        downloads.changed = ::downloadsChanged
+        downloads.ended = ::downloadEnded
         paint(ground)
         // The window's insets pass on to the web view as they came, the keyboard's too: it tells the page of them. Only what
         // the app keeps free itself is taken out. Of the keyboard the web view counts what is over it, by itself.
@@ -155,6 +164,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun close() {
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
+        sheet?.close()
+        downloads.changed = {}
+        downloads.ended = {}
+        choosing.pageGone()
         page.close()
     }
 
@@ -185,6 +198,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** The window was turned, split or folded, or the system's look, language or text size changed. The page stays. */
     fun configured() {
+        sheet?.close()
         resized()
         if (scale != scaleNow()) {
             scale = scaleNow()
@@ -220,6 +234,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         back.documentStarts()
         gesture.documentStarts()
         pictures.clear()
+        choosing.pageGone()
+        downloads.pageGone()
         hides(false)
         backChanged()
     }
@@ -241,10 +257,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         root.requestApplyInsets()
     }
 
-    /** The server has ended the session because the person asked for it: nothing of theirs stays on the device. */
+    /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
     private fun signedOut() {
         pictures.drop()
-        page.clear()
+        sheet?.close()
+        downloads.clear()
+        choosing.pageGone()
     }
 
     private var unsupported: AlertDialog? = null
@@ -255,15 +273,55 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             .setPositiveButton(android.R.string.ok, null).setOnDismissListener { page.stayed() }.show()
     }
 
-    private fun openOutside(url: String) {
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: ActivityNotFoundException) {
-            // No browser, or no mail app.
-        } catch (_: SecurityException) {
-            // One that does not let itself be opened from here.
-        }
+    private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+
+    /** False: there is no app for it, or one that does not let itself be opened from here. */
+    private fun start(intent: Intent) = try {
+        activity.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
+
+    // ---- Files
+
+    fun answered(request: Int, result: Int, data: Intent?) = choosing.answered(request, result, data)
+
+    private fun save(url: String, name: String?) = try { downloads.fetch(url, name) } catch (_: Refusal) {}
+
+    private fun downloadsChanged() {
+        sheet?.fill()
+        val state = DownloadsState.of(downloads.list)
+        if (state == saidDownloads) return
+        saidDownloads = state
+        bridge.send("downloads.changed", state.toMap())
+    }
+
+    /** Where the page has no icon, as in a document, this is all that is seen of it. */
+    private fun downloadEnded(one: Download) {
+        if (!isSeen) return
+        if (sheet != null) return downloads.seen()
+        Toast.makeText(activity, activity.getString(if (one.state == Download.State.DONE) R.string.download_done else R.string.download_failed, one.name), Toast.LENGTH_LONG).show()
+    }
+
+    private fun showDownloads() {
+        sheet?.let { return it.close() }
+        if (downloads.list.isEmpty()) return
+        sheet = DownloadsSheet(activity, downloads, ground, { lend(it, Intent(Intent.ACTION_VIEW)) }, { lend(it, Intent(Intent.ACTION_SEND)) }) { sheet = null }
+        downloads.seen()
+    }
+
+    /** Gives another app the right to read this one file. */
+    private fun lend(one: Download, intent: Intent) {
+        val file = one.file?.let(Uri::parse)?.takeIf { Saved.name(activity.contentResolver, it) != null } ?: return say(R.string.file_moved)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).clipData = ClipData.newRawUri(null, file)
+        if (intent.action == Intent.ACTION_SEND) start(Intent.createChooser(intent.setType(one.type).putExtra(Intent.EXTRA_STREAM, file), null))
+        else if (!start(intent.setDataAndType(file, one.type))) say(R.string.no_app)
+    }
+
+    private fun say(words: Int) = Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
 
     // ---- What the page asks for
 
@@ -275,6 +333,17 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }
+            Call.AskDownloads -> return DownloadsState.of(downloads.list).also { saidDownloads = it }.toMap()
+            Call.ShowDownloads -> if (isSeen) showDownloads() else throw Refusal.denied()
+            is Call.Share -> {
+                if (!isSeen) throw Refusal.denied()
+                val words = listOfNotNull(call.text, call.url).joinToString("\n")
+                if (!start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null))) throw Refusal.failed()
+            }
+            is Call.Fetch -> downloads.fetch(call.url, call.name)
+            is Call.FileBegins -> return downloads.begin(call.name, call.type, call.size)
+            is Call.FilePart -> downloads.part(call.file, call.bytes)
+            is Call.FileEnds -> downloads.end(call.file, call.isWhole)
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
             Call.StorageCleared -> {

@@ -12,10 +12,10 @@ the rows that name `nav.back.gone` were tried with the Core commit in `core.json
 
 | What | Result |
 |---|---|
-| Unit tests | 122, all passed |
+| Unit tests | 133, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 9.1 MB (9,113,225 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.6 MB (5,590,938 bytes), unsigned; nothing of the test server is in it |
+| Debug package | 9.0 MB (9,003,587 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.6 MB (5,592,086 bytes), unsigned; nothing of the test server is in it |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -71,11 +71,23 @@ panned by 343 px until the keyboard closed. In 16 more openings, half of them af
 | Animations off | Duration 0 |
 | A page that starts to listen, a page loaded again | What there is, duration 0; nothing without a keyboard |
 
-The bar at the bottom, on home: the keyboard covers it as it comes and uncovers it as it goes. Filmed on Android 17, it makes
-no second movement and leaves no empty strip; on Android 11 only the states before and after were looked at. `insets.bottom` is 0 with the keyboard; afterwards it is 88 on Android 17, 80 on
+The bar at the bottom, on home: the keyboard covers it as it comes and uncovers it as it goes. `insets.bottom` is 0 with the keyboard; afterwards it is 88 on Android 17, 80 on
 Android 11, 64 with WebView 140, and with the three-button bar 112, 112 and 64. So it is after closing by back and by a tap
 beside the field, on Android 17 also by the keyboard's own key; after a page opened with the keyboard up; turned; with a dialog
 and its field; with the animations off; and when the field is pressed again 0 to 0.6 s after closing. A document has no bar.
+
+At the normal speed, the frames in which neither the keyboard nor the bar covers the bar's place, by a log of each frame the
+app draws; the page asked for the bar up to 0.3 s after the keyboard had gone:
+
+| Closed on home | Closings | Frames with the place open | Without `BarWish` |
+|---|---|---|---|
+| Android 17, by back, the keyboard's key, a tap beside the field | 12 each | 0 of 2556 | Back and the key: 3 to 13 frames each, up to about a second. The tap: 0 |
+| Android 11 with WebView 147, by back, a tap beside the field | 10 each | 0 of 1391 | Back: 1 frame in 3 of 4. The tap: 0 |
+
+A film of Android 17 shows the same, looked through frame by frame at the normal speed and at a fifth of it. The bar stays away
+when the keyboard of a dialog or a document goes. When a document is opened with the keyboard up, the page asks for the bar first
+and takes it back 15 to 390 ms later, so that a part of it is seen for 2 to 9 frames, with `BarWish` and without.
+WebView 140 was looked at only before `BarWish`.
 
 With the animations five times slower, so that the emulator draws some frames of them, the first opening left out; Android 11
 with WebView 147:

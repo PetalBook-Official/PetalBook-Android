@@ -236,8 +236,8 @@ one's own account signs out in the same way. Then `SigningOut` goes on in steps,
 | `WRITING` | All is cleared, but the web view writes that to the disk seconds later. Ends after 30 s | Clears the page's store once more |
 
 If the same cookie is still there after 20 s, or after a start, the answer was lost. Then the page asks the server (`GET /api/session`), again and
-again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. Somebody
-who has signed in meanwhile stays signed in, and what the one before left is cleared. What Android saved of the window before a sign-out is not opened after it.
+again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
+who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.

@@ -38,9 +38,9 @@ test('a frame does nothing', async () => {
   assert.deepEqual([r.local, r.said], [['a'], []])
 })
 test('in doubt the server is asked, no redirect followed, and nothing taken away', async () => {
-  for (const [body, out] of [[{ user: null }, true], [{ user: { id: 'u' } }, false], [{ user: null, endedReason: 'admin' }, false]]) {
+  for (const [body, payload] of [[{ user: null }, { over: true, why: false }], [{ user: { id: 'u' } }, { over: false, why: false }], [{ user: null, endedReason: 'admin' }, { over: true, why: true }]]) {
     const r = await run('session.js', { local: { a: '1' }, answer: answer(body) })
-    assert.deepEqual(r.said, [{ id: 0, name: 'session.said', payload: { out } }])
+    assert.deepEqual(r.said, [{ id: 0, name: 'session.said', payload }])
     assert.deepEqual(r.local, ['a'])
     assert.equal(r.asked[0][1].redirect, 'error')
   }

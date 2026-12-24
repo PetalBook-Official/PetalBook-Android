@@ -32,7 +32,7 @@ class SigningOutTest {
         // The person has cancelled, or the session ended on the server.
         assertEquals(Todo.NOTHING, out.sees("a", 0))
         assertEquals(Todo.NOTHING, out.sees(null, 100_000))
-        assertFalse(out.heard(out = true))
+        assertFalse(out.heard(isOver = true, why = false))
         assertEquals(State(), disk.state)
         assertFalse(out.clearsPage)
     }
@@ -47,19 +47,19 @@ class SigningOutTest {
     @Test fun withoutAnAnswerTheServerIsAskedUntilItSaysSomething() {
         out.asked("a", 0)
         assertEquals(Todo.NOTHING, out.sees("a", late - 1))
-        assertFalse("not asked for", out.heard(out = true))
+        assertFalse("not asked for", out.heard(isOver = true, why = false))
         assertEquals(Todo.ASK_SERVER, out.sees("a", late))
         assertEquals("not all the time", Todo.NOTHING, out.sees("a", late + 200))
         assertEquals(Todo.ASK_SERVER, out.sees("a", late + SigningOut.AGAIN))
         assertEquals("however long it takes", Todo.ASK_SERVER, out.sees("a", 10_000_000))
-        assertTrue(out.heard(out = true))
+        assertTrue(out.heard(isOver = true, why = false))
         assertEquals(Step.CLEARING, disk.state.step)
     }
 
     @Test fun aSignOutThatTheServerDidNotDoIsForgotten() {
         out.asked("a", 0)
         out.sees("a", late)
-        assertFalse(out.heard(out = false))
+        assertFalse(out.heard(isOver = false, why = false))
         assertEquals(State(), disk.state)
         assertEquals("ended by the server later on", Todo.NOTHING, out.sees(null, 60_000))
     }
@@ -98,5 +98,22 @@ class SigningOutTest {
     @Test fun theSessionItselfIsNotWrittenDown() {
         out.asked("secret", 0)
         assertFalse(disk.state.toString().contains("secret"))
+    }
+
+    @Test fun aSessionThatEndedForAnotherReasonClearsNothing() {
+        out.asked("a", 0)
+        out.sees("a", late)
+        assertFalse(out.heard(isOver = true, why = true))
+        assertEquals(Step.NONE, disk.state.step)
+    }
+
+    @Test fun deletingTheAccountMayTakeLongerAndEndsTheSessionWithAReason() {
+        out.asked("a", 0, deletes = true)
+        assertEquals("not done yet", Todo.NOTHING, out.sees("a", 60_000))
+        assertEquals(Todo.ASK_SERVER, out.sees("a", SigningOut.LONGEST_DELETION))
+        assertTrue(out.heard(isOver = true, why = true))
+        out.cleared()
+        out.asked("b", 100_000)
+        assertFalse("is not carried over", disk.state.deletes)
     }
 }

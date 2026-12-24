@@ -47,8 +47,8 @@ sealed interface Call {
     /** Of the app's own script: a sign-out has taken away what the page had stored. */
     data object StorageCleared : Call
 
-    /** Of the app's own script, after a sign-out without an answer: whether the server says that the person signed [out]. */
-    data class SessionSaid(val out: Boolean) : Call
+    /** Of the app's own script, after a sign-out without an answer: whether the server says that the session [isOver], and [why]. */
+    data class SessionSaid(val isOver: Boolean, val why: Boolean) : Call
 
     companion object {
         /** What the page is told it may call. */
@@ -74,7 +74,7 @@ sealed interface Call {
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
             "storage.cleared" -> StorageCleared
-            "session.said" -> SessionSaid(payload["out"] as? Boolean ?: throw Refusal.denied())
+            "session.said" -> SessionSaid(payload["over"] as? Boolean ?: throw Refusal.denied(), payload["why"] as? Boolean ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }

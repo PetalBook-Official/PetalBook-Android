@@ -20,8 +20,11 @@ class SigningOut(private val kept: Kept) {
 
     enum class Todo { NOTHING, CLEAR, ASK_SERVER }
 
-    /** [of]: which session, without being one. [count]: of the sign-outs so far, to know what was saved before one. */
-    data class State(val step: Step = Step.NONE, val of: String? = null, val count: Int = 0)
+    /**
+     * [of]: which session, without being one. [deletes]: by deleting the account. [count]: of the sign-outs so far, to know
+     * what was saved before one.
+     */
+    data class State(val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0)
 
     /** What is set is on the disk when the setter returns. */
     interface Kept { var state: State }
@@ -33,10 +36,10 @@ class SigningOut(private val kept: Kept) {
     val count get() = kept.state.count
 
     /** The page sends the request now. [session]: what the web view holds of the sign-in. Called on a thread of the web view. */
-    @Synchronized fun asked(session: String?, now: Long) {
+    @Synchronized fun asked(session: String?, now: Long, deletes: Boolean = false) {
         if (step == Step.CLEARING) return
-        kept.state = kept.state.copy(step = Step.ASKED, of = markOf(session))
-        asksAt = now + LONGEST
+        kept.state = kept.state.copy(step = Step.ASKED, of = markOf(session), deletes = deletes)
+        asksAt = now + if (deletes) LONGEST_DELETION else LONGEST
         hasAsked = false
     }
 
@@ -52,9 +55,13 @@ class SigningOut(private val kept: Kept) {
         return Todo.ASK_SERVER
     }
 
-    /** The server's word on the session that is still there. [out]: signed out by the person. True: clear. */
-    @Synchronized fun heard(out: Boolean): Boolean {
+    /**
+     * The server's word on the session that the web view still has. [isOver], and if so whether it says [why]: it does not for
+     * one that the person signed out of. Deleting the account ends its sessions as if from another device. True: clear.
+     */
+    @Synchronized fun heard(isOver: Boolean, why: Boolean): Boolean {
         if (step != Step.ASKED || !hasAsked) return false
+        val out = isOver && (!why || kept.state.deletes)
         if (out) clear() else kept.state = kept.state.copy(step = Step.NONE, of = null)
         return out
     }
@@ -83,6 +90,8 @@ class SigningOut(private val kept: Kept) {
     companion object {
         /** The web gives up after 15 s. Before that the server may not have heard of it yet. */
         const val LONGEST = 20_000L
+        /** It gives up on a deletion after 60 s. */
+        const val LONGEST_DELETION = 65_000L
         const val SOON = 2_000L
         const val AGAIN = 5_000L
 

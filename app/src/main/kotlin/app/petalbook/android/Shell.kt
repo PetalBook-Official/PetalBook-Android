@@ -281,7 +281,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 signIn.cleared()
                 page.isCleared()
             }
-            is Call.SessionSaid -> signIn.heard(call.out)
+            is Call.SessionSaid -> signIn.heard(call.isOver, call.why)
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
             is Call.Painted -> {

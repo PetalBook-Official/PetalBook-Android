@@ -27,11 +27,11 @@ class SignIn(
         override var state: SigningOut.State
             get() = SigningOut.State(
                 SigningOut.Step.entries.firstOrNull { it.name == kept.getString("signing-out", null) } ?: SigningOut.Step.NONE,
-                kept.getString("of", null), kept.getInt("count", 0),
+                kept.getString("of", null), kept.getBoolean("deletes", false), kept.getInt("count", 0),
             )
             // Not `apply`: the app may be ended the next moment.
             @SuppressLint("ApplySharedPref", "UseKtx")
-            set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putInt("count", value.count).commit() }
+            set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).commit() }
     })
 
     private fun session() = sessionIn(cookies.getCookie(origin.text))
@@ -39,7 +39,7 @@ class SignIn(
     /** The page sends this to the server now. Called on threads of the web view, before the request goes. */
     fun sends(method: String, path: String) {
         when (Step.of(method, path)) {
-            Step.OUT -> signingOut.asked(session(), clock.now())
+            Step.OUT, Step.DELETION -> signingOut.asked(session(), clock.now(), Step.of(method, path) == Step.DELETION)
             Step.IN -> {}
             null -> return
         }
@@ -82,10 +82,10 @@ class SignIn(
     }
 
     /** What the server said when it was asked. */
-    fun heard(out: Boolean) {
+    fun heard(isOver: Boolean, why: Boolean) {
         // Somebody may have signed in since.
         looked()
-        if (signingOut.heard(out)) clearSoon()
+        if (signingOut.heard(isOver, why)) clearSoon()
     }
 
     /** Not at once: the web view may be in the middle of saying something, and it goes. */
@@ -103,7 +103,13 @@ class SignIn(
 
     /** Takes every cookie away, then goes on. Not those of somebody who has signed in since: then [then] is given true. */
     fun end(then: (isSignedIn: Boolean) -> Unit) {
-        if (session()?.let(signingOut::isAnother) == true) return then(true)
+        if (session()?.let(signingOut::isAnother) == true) {
+            // What flows of the one before have left. One with a path of its own, such as the pass of a link to a page, cannot be named
+            // here and stays: whoever has the link gets it, and it says nothing of an account.
+            namesIn(cookies.getCookie(origin.text)).filter { it != SESSION }.forEach { cookies.setCookie(origin.text, "$it=; Path=/; Max-Age=0; Secure") }
+            cookies.flush()
+            return then(true)
+        }
         cookies.removeAllCookies {
             cookies.flush()
             written = null
@@ -112,18 +118,20 @@ class SignIn(
     }
 
     enum class Step {
-        IN, OUT;
+        IN, OUT, DELETION;
 
         companion object {
-            /** Deleting one's own account signs out too. */
-            private val ends = setOf(listOf("logout"), listOf("account", "deletion"))
             private val starts = setOf("login", "setup", "register", "auth", "invites", "email", "password", "session", "account")
 
             /** What a request to the server may do to the session. Null: nothing. [path] is decoded. */
             fun of(method: String, path: String): Step? {
                 val parts = path.split('/').filter { it.isNotEmpty() }
                 if (method == "GET" || method == "HEAD" || parts.size < 2 || parts[0] != "api") return null
-                return if (parts.drop(1) in ends) OUT else IN.takeIf { parts[1] in starts }
+                return when (parts.drop(1)) {
+                    listOf("logout") -> OUT
+                    listOf("account", "deletion") -> DELETION
+                    else -> IN.takeIf { parts[1] in starts }
+                }
             }
         }
     }
@@ -138,8 +146,12 @@ class SignIn(
         /** The web view writes what a page stores 5 s and more after it. */
         private const val WRITTEN = 30_000L
 
+        private const val SESSION = "__Host-petalbook_session"
+
+        fun namesIn(cookies: String?) = cookies.orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
+
         /** The server's session in what the web view would send. With https its name has the prefix that ties it to the one host. */
         fun sessionIn(cookies: String?) = cookies?.split(';')?.map { it.trim() }
-            ?.firstOrNull { it.startsWith("__Host-petalbook_session=") }?.substringAfter('=')?.takeIf { it.isNotEmpty() }
+            ?.firstOrNull { it.startsWith("$SESSION=") }?.substringAfter('=')?.takeIf { it.isNotEmpty() }
     }
 }

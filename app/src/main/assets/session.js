@@ -5,10 +5,10 @@
   if (!port) return
   fetch('/api/session', { cache: 'no-store', redirect: 'error' })
     .then((answer) => (answer.ok ? answer.json() : null))
-    // A session that ended in another way has a reason, and what is here stays.
+    // A session that the person did not sign out of has a reason.
     .then((now) => {
       if (!now || !('user' in now)) return
-      port.postMessage(JSON.stringify({ id: 0, name: 'session.said', payload: { out: now.user === null && !now.endedReason } }))
+      port.postMessage(JSON.stringify({ id: 0, name: 'session.said', payload: { over: now.user === null, why: !!now.endedReason } }))
     })
     .catch(() => {})
 })()

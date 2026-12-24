@@ -11,7 +11,7 @@ const go = async (at) => { await open(at); p = await page() }
 const heard = () => sh('logcat -d -s FilesForChecks:I -v raw').split('\n').filter((l) => l && !l.startsWith('---'))
 const quiet = () => sh('logcat -c')
 /** What the other app gives when it is asked next. */
-const gives = (way, size = 1000) => { sh(`am start -W -n ${FILES}/.Give --es give '${way}' --ei size ${size} >/dev/null`); return sleep(600) }
+const gives = (way, size = 1000) => { sh(`am start -n ${FILES}/.Give --es give '${way}' --ei size ${size} >/dev/null`); return sleep(1500) }
 const waitFor = async (what, f, ms = 60_000) => { for (const end = Date.now() + ms; ; await sleep(400)) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what}`) } }
 /** The other app writes a file only once, and its bytes depend on the size alone. */
 const known = {}
@@ -20,7 +20,7 @@ const sumOf = (size) => { for (const l of heard()) { const m = /^gave size=(\d+)
 const nodes = () => { sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1'); return [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map(([n]) => ({ text: /text="([^"]*)"/.exec(n)[1], says: /content-desc="([^"]*)"/.exec(n)[1], at: /bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]/.exec(n).slice(1).map(Number) })) }
 const tap = async (what, ms = 15_000) => { const n = await waitFor(what, () => nodes().find((n) => what.test(n.text) || what.test(n.says)), ms); sh(`input tap ${(n.at[0] + n.at[2]) >> 1} ${(n.at[1] + n.at[3]) >> 1}`); await sleep(1200) }
 /** Only the other app answers for files, so that nobody has to be chosen by hand. As root, which an emulator allows. */
-const OTHERS = ['com.google.android.documentsui', 'com.android.documentsui', 'com.google.android.photopicker', 'com.google.android.apps.docs', 'com.google.android.apps.photos']
+const OTHERS = ['com.google.android.documentsui', 'com.android.documentsui', 'com.google.android.photopicker', 'com.google.android.apps.docs', 'com.google.android.apps.photos', 'com.android.music', 'com.android.gallery3d']
 const alone = (on) => { for (const id of OTHERS) sh(`pm ${on ? 'disable-user' : 'enable'} ${id} >/dev/null 2>&1 || true`) }
 /** The system switches this one on again by itself, a moment later. */
 const quietMedia = () => sh('su 0 pm disable --user 0 com.google.android.providers.media.module/com.android.providers.media.photopicker.PhotoPickerGetContentActivity >/dev/null 2>&1 || true')
@@ -102,7 +102,7 @@ const checks = {
   async types() {
     alone(true); await go('/drop')
     try {
-      for (const [accept, several] of [['.md,.markdown,.zip', true], ['', false]]) { quiet(); await gives('good', 10); await input(accept, several); await given(); note('asked for', { accept, heard: heard().find((l) => l.startsWith('asked')) }) }
+      for (const [accept, several] of [['', false], ['.md,.markdown,.zip', true], ['', false]]) { quiet(); await gives('good', 10); await input(accept, several); await given(); note('asked for', { accept, several, heard: heard().findLast((l) => l.startsWith('asked')) }) }
       for (const accept of ['image/*', 'image/png,image/jpeg']) {
         quiet(); await gives('good', 3000); await input(accept, true); await sleep(2500); shot('choose-picture')
         note('pictures', { accept, offered: nodes().map((n) => n.text).filter(Boolean) }); sh('input keyevent 4'); note('put away', { got: await given() })
@@ -124,7 +124,7 @@ const checks = {
         if (way === 'left') continue
         // Nobody can read it who was not given it.
         const name = sh(`run-as ${APP} find cache/chosen -type f`).trim().replace('cache/chosen/', '')
-        quiet(); sh(`am start -W -n ${FILES}/.Take --es probe content://${APP}.files/chosen/${name},content://${APP}.files/chosen/..%2F..%2Fshared_prefs%2Fsign-in.xml >/dev/null`); await sleep(1500); note('for another app', { heard: heard() })
+        quiet(); sh(`am start -n ${FILES}/.Take --es probe content://${APP}.files/chosen/${name},content://${APP}.files/chosen/..%2F..%2Fshared_prefs%2Fsign-in.xml >/dev/null`); await sleep(1500); note('for another app', { heard: heard() })
       }
     } finally { alone(false) }
   },
@@ -176,7 +176,9 @@ const checks = {
   async stop() {
     empty(); await go('/drop'); await forget()
     const slow = () => link(file({ name: '慢.bin', size: 30_000_000, seconds: 30 }))
-    await slow(); await sleep(4000); note('under way', { ...(await state()), there: saved() }); shot('icon-active'); await showList(); await sleep(1000); shot('list-running'); await tap(/^(Cancel|取消)$/); await sleep(1500); note('cancelled', { ...(await state()), there: saved(), listed: list().length })
+    await slow(); await sleep(4000); note('under way', { ...(await state()), there: saved() }); shot('icon-active'); await showList(); await sleep(1000); shot('list-running')
+    // Android 11 reads no window that changes all the time: there the place is pressed where it always is.
+    await tap(/^(Cancel|取消)$/, 5000).catch(() => { const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1); sh(`input tap ${Math.round(w * 0.945)} ${Math.round(h * 0.891)}`) }); await sleep(1500); note('cancelled', { ...(await state()), there: saved(), listed: list().length })
     await slow(); await sleep(4000); const before = saved(); kill(); await sleep(1500); const between = saved(); await go('/drop'); await sleep(1000); note('the app ended', { before, between, there: saved(), ...(await state()), why: list()[0]?.why }); await forget()
     await slow(); await sleep(4000); await p.run(() => location.reload()); await sleep(3000); p = await page(); note('another document', { ...(await state()), there: saved().length }); await settled(); note('and then', { there: saved(), whole: sumOfSaved('慢.bin') === sumOfServer(30_000_000) })
   },
@@ -224,6 +226,12 @@ const checks = {
     note('before', { ...(await state()), there: saved(), listed: list().length, copies: copies() })
     await signs.out(); p = await page(); await sleep(1000); note('signed out', { ...(await state()), there: saved(), listed: list().length, copies: copies() })
     await signs.password(); p = await page(); note('signed in again', await state())
+  },
+  /** A sign-in elsewhere that comes to nothing, and at once a link to another site: that goes to the browser, without the app's "not supported". */
+  async site() {
+    await go('/'); await p.run(() => fetch('/api/auth/oidc/company/start', { redirect: 'manual' }).then(() => 0, () => 0))
+    await p.touched("() => { const a = document.createElement('a'); a.href = 'https://a.test/x'; document.body.append(a); a.click(); a.remove() }"); await sleep(2500); shot('site')
+    note('another site', { front: /ResumedActivity.*petalbook/.test(sh('dumpsys activity activities')) ? 'the app' : 'another', told: nodes().some((n) => /does not support|不支持/.test(n.text)) }); await go('/')
   },
   /** The session ended on the server, and somebody else signs in. */
   async other() {

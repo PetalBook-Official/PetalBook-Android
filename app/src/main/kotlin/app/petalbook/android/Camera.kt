@@ -23,8 +23,10 @@ class Camera(
     /** The page has come just now, and is still on its way or shows the one before. */
     private var isNew = false
     private var visit = 0L
-    /** Until then something is still on its way out over the page. */
+    /** Until then the page itself is on its way in, or something is on its way out over it. */
     private var clearFrom = 0L
+    private var taking = 0
+    val isTaking get() = taking > 0
     private val soon = Runnable {
         page()?.postVisualStateCallback(visit, object : WebView.VisualStateCallback() {
             override fun onComplete(id: Long) {
@@ -35,22 +37,28 @@ class Camera(
         })
     }
 
-    fun isElsewhere(other: Boolean) {
+    /** [slides]: the page may draw its own way in. Under a picture of ours it does not. */
+    fun isElsewhere(other: Boolean, slides: Boolean) {
         if (other) {
             isNew = true
             visit++
+            isClearIn(if (slides) COMES else FADES)
         }
         shootLater()
     }
 
-    fun shootLater(milliseconds: Long = if (isNew) COMES else RESTS) {
+    private fun isClearIn(milliseconds: Long) {
+        clearFrom = maxOf(clearFrom, SystemClock.uptimeMillis() + milliseconds)
+    }
+
+    fun shootLater() {
         root.removeCallbacks(soon)
-        root.postDelayed(soon, maxOf(milliseconds, clearFrom - SystemClock.uptimeMillis()))
+        root.postDelayed(soon, maxOf(RESTS, clearFrom - SystemClock.uptimeMillis()))
     }
 
     /** What lay over the page was closed, and still fades. */
     fun layerGoes() {
-        clearFrom = SystemClock.uptimeMillis() + COMES
+        isClearIn(FADES)
         shootLater()
     }
 
@@ -63,8 +71,12 @@ class Camera(
         val image = Bitmap.createBitmap(maxOf(1, root.width / PART), maxOf(1, root.height / PART), Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(activity.window, Rect(at[0], at[1], at[0] + root.width, at[1] + root.height), image, { result ->
-                root.post { if (result == PixelCopy.SUCCESS && page() === view) pictures.take(ticket, image) }
+                root.post {
+                    taking--
+                    if (result == PixelCopy.SUCCESS && page() === view) pictures.take(ticket, image)
+                }
             }, worker)
+            taking++
         } catch (_: IllegalArgumentException) {
             // The window has no surface (yet, or any more).
         }
@@ -73,8 +85,10 @@ class Camera(
     companion object {
         /** Of the window's width and height: a picture is seen for a moment, and takes a quarter of the memory. */
         private const val PART = 2
-        /** The page's own motion is over. */
-        private const val COMES = 350L
+        /** A page that slides in stands by then: Core's `web/src/components/ui/slide.ts` ends it after 640 ms at the latest. */
+        private const val COMES = 650L
+        /** What fades out over the page is gone. */
+        private const val FADES = 350L
         private const val RESTS = 50L
         // One for the app: a thread for each window would stay when that is made anew.
         private val worker by lazy { Handler(HandlerThread("pictures").apply { start() }.looper) }

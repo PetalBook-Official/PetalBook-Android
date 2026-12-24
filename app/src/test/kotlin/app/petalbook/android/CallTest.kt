@@ -38,6 +38,8 @@ class CallTest {
         assertEquals("denied", refused("document.painted", "r" to 256, "g" to 0, "b" to 0))
         assertEquals(Call.WentBack(3), read("back.went", "press" to 3))
         assertEquals("denied", refused("back.went", "press" to "3"))
+        assertEquals(Call.MissedBack(3), read("back.missed", "press" to 3))
+        assertEquals("denied", refused("back.missed"))
         assertEquals("denied", refused("document.painted", "r" to 1, "g" to 0))
     }
 
@@ -59,8 +61,10 @@ class CallTest {
     @Test fun whatBecameOfBack() {
         assertEquals(Call.Layers(true), read("nav.layers", "open" to true))
         assertEquals("denied", refused("nav.layers"))
-        assertEquals(Call.BackDone(true), read("nav.back.done", "result" to "arrived"))
-        for (result in listOf("stayed", "asking")) assertEquals(Call.BackDone(false), read("nav.back.done", "result" to result))
+        assertEquals(Call.BackDone(3, true), read("nav.back.done", "result" to "arrived", "n" to 3))
+        for (result in listOf("stayed", "asking")) assertEquals(Call.BackDone(null, false), read("nav.back.done", "result" to result))
         assertEquals("denied", refused("nav.back.done", "result" to "left"))
+        for (n in listOf("3", 0, -1, 1.5, true)) assertEquals("denied", refused("nav.back.done", "result" to "arrived", "n" to n))
+        assertEquals("denied", refused("nav.back.done", "n" to 3))
     }
 }

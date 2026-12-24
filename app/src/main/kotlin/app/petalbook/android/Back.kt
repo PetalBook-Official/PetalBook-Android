@@ -20,14 +20,16 @@ data class BackState(val does: Does, val asks: Boolean) {
 /**
  * Whether the app has a word in the system's back at all. Only the page knows whether there is something to go back to:
  * `WebView.canGoBack` leaves out steps of the history that were made without a touch, and `WebView.goBack` jumps over them.
+ *
+ * It also numbers what is sent: one more each time, for as long as the app runs, whatever document is there. [sent]: the
+ * last number that was given.
  */
-class Back {
+class Back(private var sent: Int = 0) {
     var state = BackState.UNKNOWN
         private set
     /** [moves]: how often the page had taken one when this was made. */
     data class Press(val number: Int, val until: Long, val moves: Int)
-    private var sent = 0
-    private var settled = 0
+    private var settled = sent
     private var moves = 0
     private var until = 0L
     /** [moves] when [until] was set. */
@@ -77,6 +79,13 @@ class Back {
 
     /** The page took the press of this number, and with it all before. What comes late changes nothing. */
     fun took(number: Int) {
+        if (number !in settled + 1..sent) return
+        settled = number
+        moves++
+    }
+
+    /** The page was too busy to get the press of this number in time. It is alive again: the app is not left for it. */
+    fun missed(number: Int) {
         if (number !in settled + 1..sent) return
         settled = number
         moves++

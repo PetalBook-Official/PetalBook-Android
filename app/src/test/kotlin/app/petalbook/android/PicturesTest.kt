@@ -35,6 +35,14 @@ class PicturesTest {
         assertEquals("zero", before())
     }
 
+    @Test fun nothingIsBeforeTheFirst() {
+        assertFalse(pictures.isFirst)
+        at(0)
+        assertTrue(pictures.isFirst)
+        at(1)
+        assertFalse(pictures.isFirst)
+    }
+
     @Test fun anEntryThatTookAnothersPlaceIsNotAStep() {
         at(0); shoot("zero")
         at(1); shoot("one")

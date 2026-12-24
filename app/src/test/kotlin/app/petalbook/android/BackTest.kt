@@ -124,5 +124,46 @@ class BackTest {
         }
     }
 
+    @Test fun aPageThatIsAliveAgainIsNotLeftForAPressItMissed() {
+        val back = Back()
+        val first = back.press(0)
+        val second = back.press(300)
+        back.took(first.number)
+        back.missed(second.number)
+        assertFalse(back.isStuck(second))
+        // The next has a time of its own.
+        assertEquals(5_000 + Back.PAGE, back.press(5_000).until)
+        // One that was missed after the app was left, or never sent, is none.
+        back.missed(9)
+        assertEquals(4, back.press(5_000).number)
+    }
+
+    @Test fun ofTwoPressesTheFirstMissedShowsThatThePageLives() {
+        val back = Back()
+        val first = back.press(0)
+        val second = back.press(900)
+        back.missed(first.number)
+        assertFalse(back.isStuck(second))
+        // One that is made now has its whole time.
+        assertEquals(1_400 + Back.PAGE, back.press(1_400).until)
+    }
+
+    @Test fun everyPressHasTheNextNumberWhateverHappens() {
+        val back = Back()
+        assertEquals(1, back.press(0).number)
+        back.took(1)
+        back.documentStarts()
+        assertEquals(2, back.press(10).number)
+        back.forget()
+        assertEquals(3, back.press(20).number)
+        // A window that is made anew goes on.
+        val next = Back(3)
+        val press = next.press(0)
+        assertEquals(4, press.number)
+        assertEquals(Back.PAGE, press.until)
+        next.took(3)
+        assertTrue(next.isStuck(press))
+    }
+
     @Test fun thePageStopsBeforeTheAppLeaves() = assertTrue(Back.PAGE < Back.APP)
 }

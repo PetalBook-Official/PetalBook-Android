@@ -14,12 +14,14 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.webkit.WebView
 import android.widget.FrameLayout
 import java.io.IOException
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** The page over the whole window, the bar over the page, and what the two tell each other. */
@@ -47,7 +49,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var keyboard = 0
     /** What of it lies over the page. */
     private var overPage = 0
-    val back = Back()
+    val back = Back(lastBack)
     private var hasLayer = false
 
     private val motion = KeyboardMotion(Ticker(root)::after) { bridge.send("keyboard", said(it)) }
@@ -74,7 +76,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun backing(phase: String, progress: Float, edge: BackGesture.Edge) =
             bridge.send("nav.backing", mapOf("phase" to phase, "progress" to progress.toDouble(), "edge" to edge.name.lowercase()))
         override fun back(began: Long?) = sendBack(began)
-        override fun gone() = bridge.send("nav.back.gone", emptyMap())
+        override fun gone(number: Int) = bridge.send("nav.back.gone", mapOf("n" to number))
         override fun leaveApp() = leave()
         override fun isFree() = backChanged()
     }
@@ -87,7 +89,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     init {
         root.addView(holder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addBar()
-        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow) {
+        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow, { camera.isTaking }) {
             gesture.uncovered()
             camera.shootLater()
         }
@@ -270,11 +272,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             is Call.Page -> {
                 barWish.isOn(call.page.key)
-                camera.isElsewhere(pictures.page(call.page))
+                camera.isElsewhere(pictures.page(call.page), slides = !gesture.isWaiting)
                 hides(call.page.isPrivate)
             }
-            is Call.BackDone -> gesture.answered(call.arrived)
+            is Call.BackDone -> gesture.answered(call.number, call.arrived)
             is Call.WentBack -> back.took(call.press)
+            is Call.MissedBack -> {
+                back.missed(call.press)
+                gesture.lost(call.press)
+            }
             is Call.Bar -> {
                 val first = !barWasShown
                 bar = call.bar
@@ -289,7 +295,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- The edges and the bar
 
-    private fun makeBar() = BottomBar(activity, entries) { bridge.send("nav.select", mapOf("id" to it.id)) }
+    private fun makeBar() = BottomBar(activity, entries) {
+        gesture.pressed()
+        bridge.send("nav.select", mapOf("id" to it.id))
+    }
     private fun scaleNow() = activity.resources.configuration.run { densityDpi to fontScale }
 
     private fun addBar() {
@@ -341,8 +350,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- Back
 
-    private fun sendBack(began: Long?) {
+    private fun sendBack(began: Long?): Int {
         val press = back.press(System.currentTimeMillis())
+        lastBack = press.number
         // A page that hangs must not hold the person.
         root.postDelayed({
             if (back.isStuck(press)) {
@@ -351,26 +361,37 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
         }, Back.APP)
         bridge.goBack(press.number, press.until, began)
+        return press.number
     }
 
     private fun scrollNow() = page.view?.takeIf { it.canScrollVertically(1) || it.canScrollVertically(-1) }.let { view ->
         pictures.standsAt(view?.run { (scrollY / resources.displayMetrics.density).roundToInt() })
     }
 
+    /** The touch has stayed where it came down. */
+    private var isTap = false
+    private var downAt = 0f to 0f
+    private val slop = ViewConfiguration.get(activity).scaledTouchSlop
+
     /** A touch anywhere in the window, before anything has it. */
     fun touched(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gesture.down()
+                isTap = true
+                downAt = event.x to event.y
                 // What a press opens comes after it: this is the page as it is left.
-                camera.shoot()
+                if (!gesture.isJustTapped()) camera.shoot()
             }
-            MotionEvent.ACTION_UP -> gesture.up()
+            MotionEvent.ACTION_MOVE -> if (hypot(event.x - downAt.first, event.y - downAt.second) > slop) isTap = false
+            MotionEvent.ACTION_UP -> gesture.up(isTap)
             MotionEvent.ACTION_CANCEL -> gesture.taken()
         }
     }
 
     companion object {
+        /** Also over a window that is made anew. */
+        private var lastBack = 0
         private const val STATE = "page"
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 

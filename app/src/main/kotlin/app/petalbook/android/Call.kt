@@ -29,7 +29,8 @@ sealed interface Call {
     data class SetBack(val state: BackState) : Call
     data class Layers(val open: Boolean) : Call
     data class Page(val page: PageEntry) : Call
-    data class BackDone(val arrived: Boolean) : Call
+    /** [number]: of the back that it answers. Null: a web that knows of none. */
+    data class BackDone(val number: Int?, val arrived: Boolean) : Call
 
     /** Of the app's own script, not of the contract: a new document is there. */
     data object Starts : Call
@@ -39,6 +40,9 @@ sealed interface Call {
 
     /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
     data class WentBack(val press: Int) : Call
+
+    /** Of the app's own script: it came too late, and the page did not get it. */
+    data class MissedBack(val press: Int) : Call
 
     companion object {
         /** What the page is told it may call. */
@@ -55,10 +59,14 @@ sealed interface Call {
             "nav.layers" -> Layers(payload["open"] as? Boolean ?: throw Refusal.denied())
             "nav.back.state" -> SetBack(BackState(does(payload["does"]), payload["asks"] as? Boolean ?: throw Refusal.denied()))
             "nav.page" -> Page(page(payload))
-            // Whether it stayed or asks first, the page is to be seen again.
-            "nav.back.done" -> BackDone((payload["result"] as? String)?.takeIf { it in listOf("arrived", "stayed", "asking") }?.equals("arrived") ?: throw Refusal.denied())
+            "nav.back.done" -> BackDone(
+                number = payload["n"]?.let { (it as? Int)?.takeIf { n -> n > 0 } ?: throw Refusal.denied() },
+                // Whether it stayed or asks first, the page is to be seen again.
+                arrived = (payload["result"] as? String)?.takeIf { it in listOf("arrived", "stayed", "asking") }?.equals("arrived") ?: throw Refusal.denied(),
+            )
             "nav.bar" -> Bar(bar(payload, entries))
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
+            "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }

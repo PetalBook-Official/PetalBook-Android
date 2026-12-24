@@ -109,6 +109,11 @@ the editing bar now follows the keyboard a little late, where without the event 
 Android 17 it is up to 248 px behind with the event and up to 253 without. Only two to eight frames see the keyboard move then,
 and the message comes 90 to 180 ms late, of 285. Floating and split keyboards were not tried.
 
+Two things are the same without the event. In films of a note on Android 17 at the normal speed, the page below the editing bar
+is blank after closing until the page has drawn itself in the full height: 0.2 to 0.8 s in three films with the event, 0.6 and
+0.7 s in two without. On Android 11 with three buttons, the page on home is at times shifted by 343 px while the keyboard is up,
+with the field in sight, and right again after closing: in 3 of 3 openings with the event, in 1 of 2 without.
+
 ### With the finger
 
 Android 17, WebView 149, with injected touches.

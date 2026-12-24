@@ -1,6 +1,8 @@
 package app.petalbook.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -108,4 +110,18 @@ class KeyboardMotionTest {
     }
 
     private companion object { const val NOW = 1_800_000_000_000L }
+
+    @Test fun aHeightThatIsStillMeasuredFromTheOtherWayRoundIsNotBelieved() {
+        fun phone(height: Int, turned: Boolean = false) = if (turned) isKeyboard(height, 2400, 1080, 2.625f) else isKeyboard(height, 1080, 2400, 2.625f)
+        // As Android 11 said them on a phone of 411 x 914 dp: 798, 766 and 750 dp.
+        for (height in listOf(2095, 2010, 1969)) assertFalse(phone(height))
+        // The right ones: none, a strip, upright, one made as tall as it goes, on its side.
+        for (height in listOf(0, 126, 883, 901, 1500)) assertTrue(phone(height))
+        assertTrue(phone(775, turned = true))
+        // A small phone, 360 x 640 dp.
+        assertFalse(isKeyboard(1020, 720, 1280, 2f))
+        assertTrue(isKeyboard(600, 720, 1280, 2f))
+        // The lower half of a split screen, where a keyboard takes nearly all.
+        assertTrue(isKeyboard(900, 1080, 1100, 2.625f))
+    }
 }

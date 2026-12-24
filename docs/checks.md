@@ -13,10 +13,10 @@ this; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 158, all passed |
+| Unit tests | 168, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 9.1 MB (9,055,630 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.6 MB (5,632,662 bytes), unsigned; nothing of the test server is in it |
+| Debug package | 9.1 MB (9,071,922 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.6 MB (5,638,512 bytes), unsigned; nothing of the test server is in it |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 

@@ -46,7 +46,7 @@ export async function page(limit = 90_000) {
     return r.result.value
   }
   const run = evaluate(false)
-  const until = async (what, f, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await run(f); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(300) } }
+  const until = async (what, f, ms = 60_000) => { const end = Date.now() + ms; for (;;) { const v = await run(f).catch((e) => { if (!/navigated/.test(e.message)) throw e }); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(300) } }
   /** Presses a point of the page. The page begins where the app has put it, which before WebView 144 is not the corner. */
   const tap = async (x, y) => {
     const at = await run(() => ({ dpr: devicePixelRatio, top: visualViewport.offsetTop, tall: innerHeight, safe: getComputedStyle(document.documentElement).getPropertyValue('--safe-top') }))

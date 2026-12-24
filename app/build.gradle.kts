@@ -7,8 +7,18 @@ plugins {
 fun setting(file: String, name: String) =
     (JsonSlurper().parseText(providers.fileContents(rootProject.layout.projectDirectory.file(file)).asText.get()) as Map<*, *>)[name] as String
 
-// The one server the app talks to, built in: nothing at run time can name another.
-val origin = setting("server.json", "origin").also { require(Regex("https://[a-z0-9.-]+").matches(it)) { "server.json: the origin is https, a host and nothing more" } }
+// The one server the app talks to, built in: nothing at run time can name another. Another one is named only from outside, as
+// the app is built (docs/packaged-web.md). It is never written down here, nor in what the build says.
+val given = providers.gradleProperty("petalbook.origin").orElse(providers.environmentVariable("PETALBOOK_ORIGIN")).orNull
+val official = setting("server.json", "origin")
+val origin = given ?: official
+fun isOrigin(text: String): Boolean {
+    val label = "[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+    val port = Regex("https://$label(\\.$label)*(?::([1-9][0-9]{0,4}))?").matchEntire(text)?.groupValues?.last() ?: return false
+    // 443 goes without saying: a web view leaves it out, and the two are compared as they are written.
+    return port.isEmpty() || port.toInt() <= 65535 && port != "443"
+}
+require(isOrigin(origin)) { "${if (given == null) "server.json" else "The address given to the build"}: https, a host in small letters, a port if it is not 443, and nothing more" }
 
 android {
     namespace = "app.petalbook.android"
@@ -22,6 +32,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "ORIGIN", "\"$origin\"")
+        buildConfigField("boolean", "OFFICIAL", "${origin == official}")
     }
 
     buildFeatures { buildConfig = true }

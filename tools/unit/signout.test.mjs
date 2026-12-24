@@ -1,0 +1,50 @@
+// What stays in the page's store after a sign-out: node --test tools/unit
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import vm from 'node:vm'
+import path from 'node:path'
+
+const script = (name) => readFileSync(path.join(import.meta.dirname, '../../app/src/main/assets', name), 'utf8')
+class Store extends Map {
+  get length() { return this.size }
+  key(i) { return [...this.keys()][i] ?? null }
+  getItem(k) { return this.get(k) ?? null }
+  removeItem(k) { this.delete(k) }
+}
+async function run(name, { local = {}, session = {}, answer, frame = false } = {}) {
+  const said = [], asked = []
+  const window = { petalbookNative: { postMessage: (m) => said.push(JSON.parse(m)) } }
+  window.top = frame ? {} : window
+  const localStorage = new Store(Object.entries(local)), sessionStorage = new Store(Object.entries(session))
+  const fetch = async (...a) => { asked.push(a); if (!answer) throw new TypeError('no network'); return answer }
+  vm.runInNewContext(script(name), { window, localStorage, sessionStorage, fetch })
+  await new Promise((r) => setTimeout(r, 5))
+  return { said, asked, local: [...localStorage.keys()].sort(), session: sessionStorage.size }
+}
+const answer = (body, ok = true) => ({ ok, json: async () => body })
+
+test('everything goes but text that was not sent', async () => {
+  const unsent = { 'pb.draft.u/s/p': '{"v":1}', 'pb.draft.u/s/q/t': 'not json', 'pb.draft2.u/s/p': '{}', 'pb.source.u/s/p': '{}', 'pb.source.old.u/s/p': '[]', 'pb.capture.u.s': 'a note', 'pb.template-draft.u': '{}' }
+  const rest = { 'pb.draft.u/s/r': '{"v":1,"confirmed":"3"}', 'pb.saved.u/s/p': '1', 'petalbook.lastAccount': '{}', 'pb.signedIn': 'u', 'pb.prefs.mirror': '{}', other: 'x' }
+  const r = await run('signout.js', { local: { ...rest, ...unsent }, session: { a: '1' } })
+  assert.deepEqual(r.local, Object.keys(unsent).sort())
+  assert.equal(r.session, 0)
+  assert.deepEqual(r.said.map((m) => m.name), ['storage.cleared'])
+  assert.equal(r.asked.length, 0)
+})
+test('a frame does nothing', async () => {
+  const r = await run('signout.js', { local: { a: '1' }, frame: true })
+  assert.deepEqual([r.local, r.said], [['a'], []])
+})
+test('in doubt the server is asked, no redirect followed, and nothing taken away', async () => {
+  for (const [body, payload] of [[{ user: null }, { over: true, why: false }], [{ user: { id: 'u' } }, { over: false, why: false }], [{ user: null, endedReason: 'admin' }, { over: true, why: true }]]) {
+    const r = await run('session.js', { local: { a: '1' }, answer: answer(body) })
+    assert.deepEqual(r.said, [{ id: 0, name: 'session.said', payload }])
+    assert.deepEqual(r.local, ['a'])
+    assert.equal(r.asked[0][1].redirect, 'error')
+  }
+})
+test('no answer, or not the server\'s, says nothing', async () => {
+  for (const a of [undefined, answer({}, false), answer({ hello: 1 }), answer(null)]) assert.deepEqual((await run('session.js', { answer: a })).said, [])
+})

@@ -15,8 +15,7 @@ that `core.json` names in the same commit of this repository.
 
 ## How it is served
 
-The page's address is the server's own, from `server.json`: https, compiled into the app. `Carrier` answers for it with
-`WebViewAssetLoader`, so the page is same-origin with the server and its cookies are ordinary ones.
+The page's address is the server's own, [compiled into the app](#the-servers-address). `Carrier` answers for it, so the page is same-origin with the server and its cookies are ordinary ones.
 
 | Address | Answer |
 |---|---|
@@ -24,13 +23,31 @@ The page's address is the server's own, from `server.json`: https, compiled into
 | `/device/…` | 404: a phone has no engine |
 | Everything else | A file of the interface; a page of the app's own (`/me`, `/s/…`) is `index.html`, by the same rule as Core's server |
 
-**`server.json` names an address that does not exist** (`.test`) for now. The app does not talk to the official server
-until sign-in is there.
+Since the web view sends `/api` itself, uploads and answers that go on for long, such as events, need nothing from the app.
+
+## The server's address
+
+`server.json` names the official one, and nothing at run time can name another. **For now it is an address that does not exist** (`.test`).
+
+A build for another server is given its address from outside, as the Gradle property `petalbook.origin` or in the environment:
+
+```sh
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleDebug
+```
+
+https, a host in small letters, and a port if it is not 443; anything else ends the build, which does not print what it was given. **Such an address
+belongs in no file of this repository.** `shell.info` calls such a build `test`, and a debug build `development`; only one with the address of
+`server.json` is a `release`.
+
+Scheme, host and port are compared exactly, everywhere.
 
 ## What is refused
 
 - **An answer of `/api` as a page or in a frame,** however it was asked for: a link, a form, a frame, an object. 403.
 - **Any other site in the page's place.** Links to them open in the browser; what gets past that is answered with 403.
+- **Our host at another port, or without encryption,** also for a picture: a cookie knows no port, so it would be sent along. 403.
+  **Not when another site redirects a picture there:** the app does not hear of redirects, and the page's policy lets pictures come from any https
+  address. As in a browser, whoever runs another port of the server's host has to be trusted.
 - **What leaves the folder** of the interface, and any method but GET and HEAD for its files.
 - **Redirects of what the page fetches cannot be refused by the app:** the web view follows them without asking. The
   page's policy does it (`connect-src 'self'`), and the app gives the page the same policy as Core's server.

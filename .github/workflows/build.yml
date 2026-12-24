@@ -37,6 +37,7 @@ jobs:
           version=$(sed -nE 's|^distributionUrl=https\\://services\.gradle\.org/distributions/gradle-([0-9.]+)-bin\.zip$|\1|p' gradle/wrapper/gradle-wrapper.properties)
           [ -n "$version" ]
           echo "$(curl -sfL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
+      - run: node --test tools/unit/*.test.mjs
       - run: ./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

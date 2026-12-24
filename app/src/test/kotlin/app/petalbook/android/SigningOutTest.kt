@@ -1,0 +1,119 @@
+package app.petalbook.android
+
+import app.petalbook.android.SigningOut.State
+import app.petalbook.android.SigningOut.Step
+import app.petalbook.android.SigningOut.Todo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SigningOutTest {
+    private class Disk(override var state: State = State()) : SigningOut.Kept
+    private val disk = Disk()
+    private val out = SigningOut(disk)
+    private val late = SigningOut.LONGEST
+
+    @Test fun clearsOnceTheSessionIsGone() {
+        out.asked("a", 0)
+        assertEquals(Step.ASKED, disk.state.step)
+        assertEquals(Todo.NOTHING, out.sees("a", 100))
+        assertEquals(Todo.CLEAR, out.sees(null, 200))
+        assertEquals(Step.CLEARING, disk.state.step)
+        assertEquals("once only", Todo.NOTHING, out.sees(null, 300))
+        out.cleared()
+        assertEquals(Step.WRITING, disk.state.step)
+        out.written()
+        assertEquals(Step.NONE, disk.state.step)
+    }
+
+    @Test fun nothingIsClearedWhereThePageHasNotAskedTheServer() {
+        // The person has cancelled, or the session ended on the server.
+        assertEquals(Todo.NOTHING, out.sees("a", 0))
+        assertEquals(Todo.NOTHING, out.sees(null, 100_000))
+        assertFalse(out.heard(isOver = true, why = false))
+        assertEquals(State(), disk.state)
+        assertFalse(out.clearsPage)
+    }
+
+    @Test fun somebodyWhoSignsInMeanwhileIsNotSignedOut() {
+        out.asked("a", 0)
+        assertEquals("what the first left is cleared", Todo.CLEAR, out.sees("b", 100))
+        assertTrue(out.isAnother("b"))
+        assertFalse(out.isAnother("a"))
+    }
+
+    @Test fun withoutAnAnswerTheServerIsAskedUntilItSaysSomething() {
+        out.asked("a", 0)
+        assertEquals(Todo.NOTHING, out.sees("a", late - 1))
+        assertFalse("not asked for", out.heard(isOver = true, why = false))
+        assertEquals(Todo.ASK_SERVER, out.sees("a", late))
+        assertEquals("not all the time", Todo.NOTHING, out.sees("a", late + 200))
+        assertEquals(Todo.ASK_SERVER, out.sees("a", late + SigningOut.AGAIN))
+        assertEquals("however long it takes", Todo.ASK_SERVER, out.sees("a", 10_000_000))
+        assertTrue(out.heard(isOver = true, why = false))
+        assertEquals(Step.CLEARING, disk.state.step)
+    }
+
+    @Test fun aSignOutThatTheServerDidNotDoIsForgotten() {
+        out.asked("a", 0)
+        out.sees("a", late)
+        assertFalse(out.heard(isOver = false, why = false))
+        assertEquals(State(), disk.state)
+        assertEquals("ended by the server later on", Todo.NOTHING, out.sees(null, 60_000))
+    }
+
+    @Test fun anAppStartedAnewGoesOn() {
+        out.asked("a", 0)
+        fun again() = SigningOut(Disk(disk.state))
+        assertEquals(Todo.CLEAR, again().sees(null, 5))
+        assertEquals("somebody else, while nobody could ask", Todo.CLEAR, again().sees("b", 5))
+        val same = again()
+        assertEquals(Todo.NOTHING, same.sees("a", 5))
+        assertEquals(Todo.ASK_SERVER, same.sees("a", 5 + SigningOut.SOON))
+        for (step in listOf(Step.CLEARING, Step.WRITING)) assertTrue(SigningOut(Disk(State(step))).clearsPage)
+    }
+
+    @Test fun clearingIsNotBegunAnew() {
+        out.asked("a", 0)
+        out.sees(null, 1)
+        val before = disk.state
+        out.asked("b", 2)
+        assertEquals(before, disk.state)
+    }
+
+    @Test fun whatWasSavedBeforeIsKnownByItsNumber() {
+        val before = out.count
+        out.asked("a", 0)
+        assertEquals("may still fail", before, out.count)
+        out.sees(null, 1)
+        assertNotEquals(before, out.count)
+        val after = out.count
+        out.cleared()
+        out.written()
+        assertEquals(after, SigningOut(Disk(disk.state)).count)
+    }
+
+    @Test fun theSessionItselfIsNotWrittenDown() {
+        out.asked("secret", 0)
+        assertFalse(disk.state.toString().contains("secret"))
+    }
+
+    @Test fun aSessionThatEndedForAnotherReasonClearsNothing() {
+        out.asked("a", 0)
+        out.sees("a", late)
+        assertFalse(out.heard(isOver = true, why = true))
+        assertEquals(Step.NONE, disk.state.step)
+    }
+
+    @Test fun deletingTheAccountMayTakeLongerAndEndsTheSessionWithAReason() {
+        out.asked("a", 0, deletes = true)
+        assertEquals("not done yet", Todo.NOTHING, out.sees("a", 60_000))
+        assertEquals(Todo.ASK_SERVER, out.sees("a", SigningOut.LONGEST_DELETION))
+        assertTrue(out.heard(isOver = true, why = true))
+        out.cleared()
+        out.asked("b", 100_000)
+        assertFalse("is not carried over", disk.state.deletes)
+    }
+}

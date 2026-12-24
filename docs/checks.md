@@ -12,7 +12,7 @@ the rows that name `nav.back.gone` were tried with the Core commit in `core.json
 
 | What | Result |
 |---|---|
-| Unit tests | 133, all passed |
+| Unit tests | 134, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.0 MB (9,003,587 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.6 MB (5,592,086 bytes), unsigned; nothing of the test server is in it |
@@ -59,9 +59,7 @@ changes lint asked for.
 
 The pinned Core (`5eed8d23`), on Android 17 with WebView 149 and Android 11 with WebView 147 and 140. In all of them
 the top bar stood at the same place in every frame, and neither the web view nor the window scrolled or panned, with WebView
-147 also with the cursor in a line that the keyboard covers. One exception, on Android 11: after turning, with the three-button
-bar, the system twice said a height of 750 and 798 px at first. The page was that short for up to some seconds, and WebView 147 left it
-panned by 343 px until the keyboard closed. In 16 more openings, half of them after turning, it did not come again.
+147 also with the cursor in a line that the keyboard covers. The one exception, on Android 11 after turning, is [repaired](#after-turning-on-android-11).
 
 | What | Told |
 |---|---|
@@ -109,10 +107,24 @@ the editing bar now follows the keyboard a little late, where without the event 
 Android 17 it is up to 248 px behind with the event and up to 253 without. Only two to eight frames see the keyboard move then,
 and the message comes 90 to 180 ms late, of 285. Floating and split keyboards were not tried.
 
-Two things are the same without the event. In films of a note on Android 17 at the normal speed, the page below the editing bar
+One thing is the same without the event. In films of a note on Android 17 at the normal speed, the page below the editing bar
 is blank after closing until the page has drawn itself in the full height: 0.2 to 0.8 s in three films with the event, 0.6 and
-0.7 s in two without. On Android 11 with three buttons, the page on home is at times shifted by 343 px while the keyboard is up,
-with the field in sight, and right again after closing: in 3 of 3 openings with the event, in 1 of 2 without.
+0.7 s in two without.
+
+### After turning, on Android 11
+
+WebView 147, three-button bar. The keyboard is closed while the phone lies on its side, the phone is turned upright, home is
+opened anew and the quick note pressed:
+
+| | Openings | Said to be 798 of 914 px high at first | Page shifted by 343 px while the keyboard is up |
+|---|---|---|---|
+| Before the event `keyboard` | 10 | 10 | 1 |
+| With it | 9 | 8 | 4 |
+| Repaired | 5 | 0 | 0 |
+
+In 3 more openings with the repair the app stayed open all the time: neither came. Opened anew without turning, neither came
+in 10 openings before the event and 10 with it. With so few, one of ten and four of nine may be chance. The system says that height to
+any app: it is in the window's insets, 2095 of 2400 of its pixels, until the keyboard stands.
 
 ### With the finger
 

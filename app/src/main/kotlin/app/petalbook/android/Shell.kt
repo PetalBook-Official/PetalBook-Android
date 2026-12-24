@@ -100,7 +100,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             if (pageClears) insets
             else WindowInsets.Builder(insets).setInsets(BARS, android.graphics.Insets.NONE).setDisplayCutout(null).build()
         }
-        root.setOnApplyWindowInsetsListener { _, insets ->
+        root.setOnApplyWindowInsetsListener { _, said ->
+            val insets = believed(said)
             val bars = insets.getInsets(BARS)
             system = Sides(bars.left, bars.top, bars.right, bars.bottom)
             val wasTyping = isTyping
@@ -135,6 +136,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) resized()
             if (right - left != oldRight - oldLeft) root.post { lay(BarMove.AT_ONCE) }
         }
+    }
+
+    /** A keyboard of a height that cannot be is none yet: the right one follows as it stands. */
+    private fun believed(insets: WindowInsets): WindowInsets {
+        val window = activity.windowManager.currentWindowMetrics.bounds
+        val height = insets.getInsets(WindowInsets.Type.ime()).bottom
+        if (isKeyboard(height, window.width(), window.height(), activity.resources.displayMetrics.density)) return insets
+        return WindowInsets.Builder(insets).setInsets(WindowInsets.Type.ime(), android.graphics.Insets.NONE).build()
     }
 
     fun open(state: Bundle?, path: String?) = page.open(state?.getBundle(STATE), path)

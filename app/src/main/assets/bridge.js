@@ -34,7 +34,9 @@
   const shell = {
     bridge: 1, platform: 'android', os: 'android', place: 'account',
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
-    call: ask,
+    // The app has to know which page is before this one. The contract gives an entry a name and no place, so its place comes
+    // from where the web's router keeps it.
+    call: (name, payload) => ask(name, name === 'nav.page' ? { ...payload, index: history.state?.idx } : payload),
     on: (name, handler) => {
       if (!handlers.has(name)) handlers.set(name, new Set())
       handlers.get(name).add(handler)

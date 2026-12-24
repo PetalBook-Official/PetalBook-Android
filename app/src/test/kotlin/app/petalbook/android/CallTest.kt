@@ -23,9 +23,10 @@ class CallTest {
     }
 
     @Test fun backAndThemeAreChecked() {
-        assertEquals(Call.BackState(true), read("nav.back.state", "canGoBack" to true))
-        assertEquals("denied", refused("nav.back.state"))
-        assertEquals("denied", refused("nav.back.state", "canGoBack" to 1))
+        for ((word, does) in listOf("none" to BackState.Does.NONE, "web" to BackState.Does.WEB, "shell" to BackState.Does.SHELL))
+            assertEquals(Call.SetBack(BackState(does, true)), read("nav.back.state", "does" to word, "asks" to true))
+        assertEquals("denied", refused("nav.back.state", "does" to "app", "asks" to true))
+        assertEquals("denied", refused("nav.back.state", "does" to "web"))
         assertEquals(Call.SetTheme(Theme.DARK), read("theme.set", "mode" to "dark"))
         assertEquals("denied", refused("theme.set", "mode" to "DARK"))
         assertEquals("denied", refused("link.openExternal", "url" to 1))
@@ -41,8 +42,25 @@ class CallTest {
     }
 
     @Test fun whatIsNotMadeIsUnsupported() {
-        for (name in listOf("", "share.send", "statusbar.share", "nav.layers", "page.print")) assertEquals("unsupported", refused(name))
+        for (name in listOf("", "share.send", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
         for (name in Call.names) assertTrue(name, refused(name) != "unsupported")
+    }
+
+    @Test fun whereThePageIs() {
+        assertEquals(Call.Page(PageEntry("k", 12, "s", false, 3)), read("nav.page", "key" to "k", "scroll" to 12, "scope" to "s", "index" to 3))
+        assertEquals(Call.Page(PageEntry("k", 0, "s", true, null)), read("nav.page", "key" to "k", "scroll" to 0, "scope" to "s", "private" to true))
+        assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to -1, "scope" to "s"))
+        assertEquals("denied", refused("nav.page", "key" to "", "scroll" to 0, "scope" to "s"))
+        assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s".repeat(201)))
+        assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s", "private" to "yes"))
+    }
+
+    @Test fun whatBecameOfBack() {
+        assertEquals(Call.Layers(true), read("nav.layers", "open" to true))
+        assertEquals("denied", refused("nav.layers"))
+        assertEquals(Call.BackDone(true), read("nav.back.done", "result" to "arrived"))
+        for (result in listOf("stayed", "asking")) assertEquals(Call.BackDone(false), read("nav.back.done", "result" to result))
+        assertEquals("denied", refused("nav.back.done", "result" to "left"))
     }
 }

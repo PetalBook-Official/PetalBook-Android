@@ -8,8 +8,11 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.window.BackEvent
+import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 
@@ -40,7 +43,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         Dev.prepare(this) {
             if (isDestroyed) return@prepare
-            shell = Shell(this, root, ::backChanged).also { it.open(state, Dev.path(intent)) }
+            shell = Shell(this, root, ::backChanged, ::leave, ::hide).also { it.open(state, Dev.path(intent)) }
             backChanged()
         }
     }
@@ -108,24 +111,67 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** Keeps a page that shows a secret out of the system's list of recent apps, and lets the person take a screenshot of it. */
+    private fun hide(hides: Boolean) {
+        // Before Android 13 only the whole window can be kept from being pictured, screenshots too. Doing that only as the app is
+        // left comes too late: the system has its picture by then, more often than not.
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!hides)
+    }
+
     // ---- Back
 
     /** The callback is there only while back is ours: without it the system shows where back leads, and goes there. */
     private fun backChanged() {
+        val shell = shell ?: return
+        val isOurs = shell.back.decide(shell.isTyping, shell.gesture.run { isRunning || isWaiting })
         if (Build.VERSION.SDK_INT < 33) return
-        val isOurs = shell?.back?.isOurs == true
         val registered = onBack
         if (isOurs && registered == null) {
-            onBack = OnBackInvokedCallback { shell?.goBack(::leave) }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
+            onBack = callback(shell.gesture).also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
         } else if (!isOurs && registered != null) {
             onBackInvokedDispatcher.unregisterOnBackInvokedCallback(registered)
             onBack = null
         }
     }
 
+    /** From Android 14 on the system tells how far the finger is; before, only that back was made. */
+    private fun callback(gesture: BackGesture): OnBackInvokedCallback {
+        if (Build.VERSION.SDK_INT < 34) return OnBackInvokedCallback(gesture::invoked)
+        return object : OnBackAnimationCallback {
+            private var way: BackProgress? = null
+            override fun onBackStarted(event: BackEvent) {
+                val edge = if (event.swipeEdge == BackEvent.EDGE_RIGHT) BackGesture.Edge.RIGHT else BackGesture.Edge.LEFT
+                way = BackProgress(event.touchX, root.width, edge)
+                gesture.started(edge)
+            }
+            override fun onBackProgressed(event: BackEvent) = gesture.progressed(way?.at(event.touchX, event.progress) ?: event.progress)
+            override fun onBackCancelled() {
+                gesture.cancelled()
+                backChanged()
+            }
+            override fun onBackInvoked() {
+                gesture.invoked()
+                backChanged()
+            }
+        }
+    }
+
     @SuppressLint("GestureBackNavigation") // Android 13 and later have the callback above.
     @Deprecated("Up to Android 12")
-    override fun onBackPressed() = shell?.goBack(::leave) ?: leave()
+    override fun onBackPressed() {
+        val shell = shell ?: return leave()
+        if (shell.back.isOurs) shell.gesture.invoked() else leave()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        shell?.touched(event)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        shell?.makeRoom()
+    }
 
     /** As the system does it from Android 12 on: the app goes to the back, and is as it was when it comes to the front. */
     private fun leave() {

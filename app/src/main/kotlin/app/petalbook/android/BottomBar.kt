@@ -9,6 +9,7 @@ import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -29,6 +30,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private var bar = NavBar()
     private var look = Look.of(false)
     private var shown = false
+    val isUp get() = shown
 
     /** Of the entries, without what is under them. */
     val entriesHeight = dp(HEIGHT)
@@ -89,6 +91,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         items.forEach { it.draw() }
         invalidate()
     }
+
+    /** Not to be seen is not to be pressed: a page without the bar lies there. */
+    override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && super.dispatchTouchEvent(event)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)

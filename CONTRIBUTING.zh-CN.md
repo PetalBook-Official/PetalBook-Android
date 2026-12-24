@@ -14,7 +14,7 @@
   不做别的。
 - **约定只有一处**，即 Core 的 `docs/design/apps.md` §7。同一个调用或事件，在这里和在 iOS 版里名称相同、行为相同。
   App 需要改约定时，先向 Core 提出。
-- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`Ground` 是普通的 Kotlin，有单元测试。
+- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Pictures`、`Ground` 是普通的 Kotlin，有单元测试。
   改变行为时，先改这些测试。
 - **本仓库是公开的。** 不写入内部地址、电脑名、邮箱、本机路径、证书或密钥，截图里也不能有。只用 Core 的示例数据测试，
   不用真实账户。
@@ -27,5 +27,5 @@
 把提交写进 `core.json`，运行 `scripts/web.sh`，再按 [`docs/checks.zh-CN.md`](docs/checks.zh-CN.md) 检查一遍。
 包内界面与 `core.json` 所写的提交不一致时，构建会失败。
 
-同时看 Core 的两处：服务器给页面的安全策略（`client/webui/webui.go`），`Carrier.kt` 里有同样的一份；历史记录每一条的内容
-（`web/src/lib/layers.ts`），`Back.kt` 会读取它。
+同时看 Core 的两处：服务器给页面的安全策略（`client/webui/webui.go`），`Carrier.kt` 里有同样的一份；路由在哪里保存历史记录的位置
+（`history.state.idx`），`bridge.js` 会读取它。

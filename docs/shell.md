@@ -35,14 +35,16 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
-| `nav.back.state`, event `nav.back` | [Back](#back) |
+| `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing` | [Back](#back) |
 
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
 bars. `keyboard.frame` is not needed from WebView 139 on.
 
 The app's own script uses the same channel for three things that are not in the contract: `document.starts`, so that a new
 document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`,
-that the page got the event `nav.back` in time.
+that the page got the event `nav.back` in time. It also adds one field to `nav.page`: `index`, the place of the entry in the
+history (`history.state.idx`). Without it the app could not tell a step on from a step back, or know which picture is the one
+before.
 
 ## The bar at the bottom
 
@@ -84,27 +86,70 @@ as when the system changed its theme while the app was away. Without one it is C
 
 ## Back
 
-Only the page knows whether there is something to go back to. `WebView.canGoBack` leaves out steps that were made without
-a touch, and `WebView.goBack` jumps over them, so neither is used.
+Only the page knows what back would do. `WebView.canGoBack` leaves out steps that were made without a touch, and
+`WebView.goBack` jumps over them, so neither is used. The contract is §7.6 of Core's `docs/design/apps.md`.
 
-- **The page tells the app** `nav.back.state` `{canGoBack}` at the start and on every change. While its last word was yes,
-  the app answers back and sends the event `nav.back`. While it was no, the app has no part in back: the system shows where
-  it leads, and leaves the app. A new document, or the end of the page's process, counts as no until it says otherwise.
-- **Core does not send it yet.** Until it does, each back asks the page: is there a page before, or a layer open? Then
-  `history.back()` in the page, else the app goes to the background. In that time the system cannot show beforehand that
-  back leaves the app.
+- **The page tells the app** `nav.back.state` `{does, asks}` at the start and on every change. `web`: back closes something
+  in the page. `shell`: it leads to another page. `none`: there is nothing, the app has no part in back, and the system shows
+  where it leads and leaves the app. `asks`: the page would ask first. A new document, or the end of the page's process,
+  counts as `none` until it says otherwise.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
-- **A page that is busy** has a second to go back, in both cases; after that the press is no longer its own, and half a
-  second later the app goes to the background. A second press while the first waits is not passed on.
-- With the keyboard up, the first back only puts the keyboard away. That is the system's.
+- **A page that is busy** has a second to go back; after that the press is no longer its own, and half a second later the
+  app goes to the background.
+- With the keyboard up, the first back only puts the keyboard away. That is the system's, and nothing is registered anew
+  meanwhile: it would take that back away from the keyboard.
 
-**The coming form.** Core is going to send `nav.back.state` as `{does: 'none' | 'web' | 'shell', asks}` in place of
-`{canGoBack}`, and only to an app that lists `nav.layers` as well. `does` says whether back closes something in the page,
-leads to another page, or has nothing to do here. This app takes `{canGoBack}` and does not list `nav.layers`, so with such
-a Core it goes on asking the page as it does now, until it takes the new form.
+### With the finger
 
-Back that follows the finger comes later. It belongs where the callback is made (`MainActivity.backChanged`), and
-`nav.back` stays what is sent at its end.
+Android tells an app how far the finger is from Android 14 on. Before that, with the three-button bar and with a key, back
+simply goes back.
+
+What counts is what the page had said when the finger came down: a touch can close a menu.
+
+| `does` | What goes with the finger |
+|---|---|
+| `web` | The page's own layer. The app sends `nav.backing`, and the last progress again every 300 ms while the finger rests |
+| `shell` | The page, off a picture of the page before. The finger's own place is used; the system's progress comes some 150 ms after it |
+| `shell`, no picture known | The page, a small part of the way, over a plain ground |
+| `shell`, `asks` | The page, 16 dp at most, and back to its place |
+
+From 768 dp on nothing goes sideways: the page fades. With the system's animations off nothing is drawn at all, and
+`nav.back` goes without `began`.
+
+Once the finger lets go, `nav.back` is sent at once, with `began` if a finger moved something. The page goes on out of the
+window as a picture, while the web view stands in its place under the picture of the page before, and that is lifted when
+the page says `arrived`, or after 4 s. `stayed` and `asking` bring the page in again. A second back in that time is sent and
+not drawn, shares the answer, and gives the page 4 s anew. It never leaves the app: where nothing is before any more, it does
+nothing. One that comes before the page has even taken the first is dropped.
+Where nothing is drawn there is no such time: of two quick presses on the second page, the second leaves the app.
+
+A finger that comes down on the picture is kept from the page, which may have another thing at that place. Once the
+picture is lifted it goes on in the page: it scrolls from where the page is, and never presses.
+
+A turn, a split, another size, light and dark, a new document and the end of the page's process end the gesture and take
+everything away that lies over the page.
+
+### Pictures of pages
+
+`Pictures` keeps at most five, at half the width and height, in memory only: 2.5 MB each on a phone. One is taken when a page has
+come to rest and when a finger comes down, but not with the keyboard up or a layer open. All are dropped when `scope`
+or the size of the window changes, and when the app goes to the background. Light and dark, the language and the person are
+all in `scope`.
+
+**A page that shows a secret once** says so with `private` in `nav.page`. No picture of it is kept, and the plain ground
+stands for it. The system's list of recent apps must not keep one either, but a person must be able to take a
+screenshot of their recovery codes:
+
+- **Android 13 and later:** `setRecentsScreenshotEnabled(false)` while such a page is there. Screenshots still work. Who goes
+  straight from the page to the recent apps still sees it there: that is the window itself, not a picture that is kept.
+- **Android 11 and 12: not kept out.** Only `FLAG_SECURE` exists there, and that forbids screenshots too. Setting it only as the
+  app is left was tried on Android 11, in `onPause` and as the window loses the focus: the picture that the system stored
+  showed the page in half of the cases and more. So nothing is done.
+
+### Where it is
+
+`Back` knows the state and the presses, `BackGesture` the order of things, `BackMotion` what it looks like, and `Pictures`
+which picture is whose; none of them needs Android. `BackStage` draws, `Camera` takes the pictures.
 
 ## Other apps
 

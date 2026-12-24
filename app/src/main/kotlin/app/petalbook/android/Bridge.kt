@@ -63,8 +63,8 @@ class Bridge(private val context: Context, private val origin: Origin, private v
     }
 
     /** The event `nav.back`. The app's script keeps it from the page from [until] on, and says when the page got it. */
-    fun goBack(press: Int, until: Long) {
-        page?.postMessage(Json.text(mapOf("event" to "nav.back", "payload" to emptyMap<String, Any?>(), "press" to press, "until" to until)))
+    fun goBack(press: Int, until: Long, began: Long?) {
+        page?.postMessage(Json.text(mapOf("event" to "nav.back", "payload" to if (began == null) emptyMap() else mapOf("began" to began), "press" to press, "until" to until)))
     }
 
     companion object {

@@ -7,32 +7,48 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackTest {
-    @Test fun anInterfaceThatSaysNothingIsAsked() {
+    private val shell = BackState(BackState.Does.SHELL, false)
+    private val none = BackState(BackState.Does.NONE, false)
+    private fun Back.now(keyboardUp: Boolean = false, gestureRuns: Boolean = false) = decide(keyboardUp, gestureRuns)
+
+    @Test fun backIsTheSystemsUntilThePageSaysOtherwise() {
         val back = Back()
-        assertTrue(back.isOurs)
-        assertEquals(Back.Answer.ASK, back.answer)
-        back.documentStarts()
-        assertEquals(Back.Answer.ASK, back.answer)
+        assertFalse(back.now())
+        back.said(shell)
+        assertTrue(back.now())
+        back.said(none)
+        assertFalse(back.now())
     }
 
-    @Test fun oneThatSaysItIsToldOnlyAfterYes() {
+    @Test fun aNewDocumentHasSaidNothing() {
         val back = Back()
-        back.said(false)
-        assertFalse(back.isOurs)
-        assertEquals(Back.Answer.SYSTEM, back.answer)
-        back.said(true)
-        assertTrue(back.isOurs)
-        assertEquals(Back.Answer.TELL, back.answer)
+        back.said(shell)
+        back.now()
+        back.documentStarts()
+        assertEquals(BackState.UNKNOWN, back.state)
+        assertFalse(back.now())
     }
 
-    @Test fun aNewDocumentHasToSayItAnew() {
+    @Test fun nothingIsRegisteredWhileTheKeyboardIsUp() {
         val back = Back()
-        back.said(true)
-        back.documentStarts()
-        assertFalse(back.isOurs)
-        assertEquals(Back.Answer.SYSTEM, back.answer)
-        back.said(true)
-        assertEquals(Back.Answer.TELL, back.answer)
+        back.said(shell)
+        assertFalse(back.now(keyboardUp = true))
+        assertTrue(back.now())
+        // What is there stays there, and may go.
+        assertTrue(back.now(keyboardUp = true))
+        back.said(none)
+        assertFalse(back.now(keyboardUp = true))
+        back.said(shell)
+        assertFalse(back.now(keyboardUp = true))
+    }
+
+    @Test fun nothingChangesInTheMiddleOfAGesture() {
+        val back = Back()
+        back.said(shell)
+        back.now()
+        back.said(none)
+        assertTrue(back.now(gestureRuns = true))
+        assertFalse(back.now())
     }
 
     @Test fun aPressIsSettledOnce() {
@@ -61,8 +77,5 @@ class BackTest {
         assertTrue(back.press() != null)
     }
 
-    @Test fun thePageStopsBeforeTheAppLeaves() {
-        assertTrue(Back.PAGE < Back.APP)
-        assertTrue("Date.now() < 5 " in Back.script(5))
-    }
+    @Test fun thePageStopsBeforeTheAppLeaves() = assertTrue(Back.PAGE < Back.APP)
 }

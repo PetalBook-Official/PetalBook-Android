@@ -10,8 +10,8 @@
 ## 工作规则
 
 - **分支**从最新的 `origin/main` 开始，每个任务一个。不直接推送到 `main`，已推送的历史不改写。
-- **App 不改动随包带来的 Core 网页**：不另存副本，也不往页面里加样式或脚本。`bridge.js` 只提供约定的对象，并读取一个颜色，
-  不做别的。
+- **App 不改动随包带来的 Core 网页**：不另存副本，也不往页面里加样式或脚本。`bridge.js` 只提供约定的对象，读取一个颜色和
+  历史记录中的位置，并丢弃来得太迟的返回。
 - **约定只有一处**，即 Core 的 `docs/design/apps.md` §7。同一个调用或事件，在这里和在 iOS 版里名称相同、行为相同。
   App 需要改约定时，先向 Core 提出。
 - **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Pictures`、`Ground` 是普通的 Kotlin，有单元测试。

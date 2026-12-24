@@ -32,6 +32,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         fun back(began: Long?)
         /** There is nothing to go back to. */
         fun leaveApp()
+        /** `nav.back.gone`: no picture lies over the page any more, nor the plain ground in place of one. */
+        fun gone()
         /** No picture waits any more: whether back is the app's may change again. */
         fun isFree()
     }
@@ -65,6 +67,9 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
     /** Not null: the picture lies over the page and waits for its answer. */
     private var stopWaiting: (() -> Unit)? = null
     val isWaiting get() = stopWaiting != null
+    /** The page takes a picture to lie over it, and is to hear when that is gone. */
+    private var owesGone = false
+    private var isAway = false
     /** The system is in the middle of a gesture of back. */
     val isRunning get() = gesture != null || isDead
 
@@ -161,9 +166,10 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
             BackState.Does.WEB -> send(now.finger?.at)
             BackState.Does.SHELL -> {
                 if (now.isDrawn) {
+                    owesGone = true
                     stage.leave()
                     waitForPage()
-                } else if (isWaiting) waitForPage()
+                }
                 send(if (now.isDrawn) now.finger?.at ?: clock.now() else null)
             }
         }
@@ -171,6 +177,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
 
     private fun send(began: Long?) {
         sent++
+        // Whatever this one is for, the page counts its time from here.
+        if (isWaiting) waitForPage()
         page.back(began)
     }
 
@@ -201,6 +209,8 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         val stop = stopWaiting ?: return
         stop()
         stopWaiting = null
+        // A page that was not left does not ask when the picture goes.
+        if (!arrived) owesGone = false
         if (arrived) stage.lift() else stage.putBack()
         page.isFree()
     }
@@ -217,7 +227,33 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         page.isFree()
     }
 
-    /** The document is another one, or gone, or nobody sees it any more: nothing of this is about it. */
+    /** Nothing lies over the page any more. One word for the last picture: another one is only there after this was said. */
+    fun uncovered() {
+        if (!owesGone || isAway) return
+        owesGone = false
+        page.gone()
+    }
+
+    /** Nobody sees the app. The page may not hear anything now: it is told when the app comes back. */
+    fun left() {
+        isAway = true
+        reset()
+    }
+
+    fun cameBack() {
+        isAway = false
+        // Its end may never have been said to an app that nobody saw.
+        isDead = false
+        uncovered()
+    }
+
+    /** There is another document, or none: it knows of no picture. */
+    fun documentStarts() {
+        owesGone = false
+        reset()
+    }
+
+    /** Whatever is under way is of no interest any more. */
     fun reset() {
         isDead = isRunning
         end()

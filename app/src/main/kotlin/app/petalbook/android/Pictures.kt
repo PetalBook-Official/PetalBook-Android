@@ -9,7 +9,7 @@ data class PageEntry(
     val scope: String,
     /** It shows what no picture may be taken of. */
     val isPrivate: Boolean = false,
-    /** Its place in the history. Not of the contract: the app's own script adds it. Null: not known. */
+    /** Its place in the history. The app's own script adds it for a web that does not say it. Null: not known. */
     val index: Int? = null,
 )
 

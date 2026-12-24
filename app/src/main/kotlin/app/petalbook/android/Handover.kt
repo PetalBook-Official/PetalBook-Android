@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -16,6 +17,7 @@ class Handover(private val to: View, private val isThere: () -> Boolean) : View.
     private var x = Float.NaN
     private var y = 0f
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(cover: View, event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             isGiven = false

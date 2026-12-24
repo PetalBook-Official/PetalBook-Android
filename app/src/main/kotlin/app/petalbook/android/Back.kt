@@ -24,8 +24,14 @@ data class BackState(val does: Does, val asks: Boolean) {
 class Back {
     var state = BackState.UNKNOWN
         private set
-    private var press = 0
-    private var isOpen = false
+    /** [moves]: how often the page had taken one when this was made. */
+    data class Press(val number: Int, val until: Long, val moves: Int)
+    private var sent = 0
+    private var settled = 0
+    private var moves = 0
+    private var until = 0L
+    /** [moves] when [until] was set. */
+    private var movesThen = 0
 
     /** Whether the callback for back is there now. Without it the system shows where back leads, and goes there. */
     var isOurs = false
@@ -38,7 +44,7 @@ class Back {
     /** A new document, or the end of the page's process: what the one before said no longer holds. */
     fun documentStarts() {
         state = BackState.UNKNOWN
-        isOpen = false
+        forget()
     }
 
     /**
@@ -52,22 +58,34 @@ class Back {
         return isOurs
     }
 
-    /** A back that the page has to take. Null: it has not taken the one before, and gets no second one. */
-    fun press(): Int? {
-        if (isOpen) return null
-        isOpen = true
-        return ++press
+    /**
+     * A back that the page has to take in time. While it takes nothing, those that follow have no longer than the first:
+     * the app is left for that one, and no other may be taken after it.
+     */
+    fun press(now: Long): Press {
+        if (settled == sent || moves != movesThen) {
+            until = now + PAGE
+            movesThen = moves
+        }
+        return Press(++sent, until, moves)
     }
 
     /** The app was left: what the page still owes is of no interest. */
     fun forget() {
-        isOpen = false
+        settled = sent
     }
 
-    /** The page took [press], or its time is over. True for the first of the two: what comes later changes nothing. */
-    fun settle(press: Int): Boolean {
-        if (!isOpen || press != this.press) return false
-        isOpen = false
+    /** The page took the press of this number, and with it all before. What comes late changes nothing. */
+    fun took(number: Int) {
+        if (number !in settled + 1..sent) return
+        settled = number
+        moves++
+    }
+
+    /** The time of [press] is over. True: the page has taken nothing since, and the app does not wait for it any longer. */
+    fun isStuck(press: Press): Boolean {
+        if (press.number <= settled || press.moves != moves) return false
+        forget()
         return true
     }
 

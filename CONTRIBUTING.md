@@ -12,7 +12,7 @@ Changes to the page editor or the rest of the web app go to Core; this repositor
 - **Branches** start from the newest `origin/main`, one for each task. Nothing is pushed to `main` directly, and pushed
   history is not rewritten.
 - **The app never changes Core's web on its way in:** no copy of it, and no styles or scripts put into the page.
-  `bridge.js` offers the contract's object and reads one color, and does nothing else.
+  `bridge.js` offers the contract's object, reads one color and the place in the history, and drops a back that comes too late.
 - **The contract has one home,** Core's `docs/design/apps.md` §7. A call or an event has the same name and does the same
   here and in PetalBook for iOS. What this app needs changed there is asked for in Core first.
 - **What decides is apart from Android:** `Origin`, `Route`, `Call`, `Edges`, `Back`, `BackGesture`, `Pictures` and `Ground` are plain Kotlin with

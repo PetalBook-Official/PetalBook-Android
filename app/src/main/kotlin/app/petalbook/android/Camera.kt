@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.View
 import android.webkit.WebView
@@ -22,6 +23,8 @@ class Camera(
     /** The page has come just now, and is still on its way or shows the one before. */
     private var isNew = false
     private var visit = 0L
+    /** Until then something is still on its way out over the page. */
+    private var clearFrom = 0L
     private val soon = Runnable {
         page()?.postVisualStateCallback(visit, object : WebView.VisualStateCallback() {
             override fun onComplete(id: Long) {
@@ -42,11 +45,17 @@ class Camera(
 
     fun shootLater(milliseconds: Long = if (isNew) COMES else RESTS) {
         root.removeCallbacks(soon)
-        root.postDelayed(soon, milliseconds)
+        root.postDelayed(soon, maxOf(milliseconds, clearFrom - SystemClock.uptimeMillis()))
+    }
+
+    /** What lay over the page was closed, and still fades. */
+    fun layerGoes() {
+        clearFrom = SystemClock.uptimeMillis() + COMES
+        shootLater()
     }
 
     fun shoot() {
-        if (isNew) return
+        if (isNew || SystemClock.uptimeMillis() < clearFrom) return
         val view = page() ?: return
         val surface = activity.window.peekDecorView()?.takeIf { it.isAttachedToWindow && it.isHardwareAccelerated } ?: return
         val ticket = pictures.ask(scroll(), Pictures.Size(root.width, root.height), hasBar()) ?: return
@@ -65,7 +74,7 @@ class Camera(
         /** Of the window's width and height: a picture is seen for a moment, and takes a quarter of the memory. */
         private const val PART = 2
         /** The page's own motion is over. */
-        const val COMES = 350L
+        private const val COMES = 350L
         private const val RESTS = 50L
         // One for the app: a thread for each window would stay when that is made anew.
         private val worker by lazy { Handler(HandlerThread("pictures").apply { start() }.looper) }

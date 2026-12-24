@@ -35,16 +35,16 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
-| `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing` | [Back](#back) |
+| `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing`, `nav.back.gone` | [Back](#back) |
 
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
 bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the keyboard by itself.
 
 The app's own script uses the same channel for three things that are not in the contract: `document.starts`, so that a new
 document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`,
-that the page got the event `nav.back` in time. It also adds one field to `nav.page`: `index`, the place of the entry in the
-history (`history.state.idx`). Without it the app could not tell a step on from a step back, or know which picture is the one
-before.
+that the page got the event `nav.back` in time. Where the web does not say `index` in `nav.page`, the place of the entry
+in the history, the script adds it from `history.state.idx`. Without it the app could not tell a step on from a step back, or
+know which picture is the one before.
 
 ## The bar at the bottom
 
@@ -95,7 +95,8 @@ Only the page knows what back would do. `WebView.canGoBack` leaves out steps tha
   counts as `none` until it says otherwise.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
 - **A page that is busy** has a second to go back; after that the press is no longer its own, and half a second later the
-  app goes to the background.
+  app goes to the background. While it takes none, further presses are
+  sent too, and have no longer than the first. Once it took one, the next has a second of its own.
 - With the keyboard up, the first back only puts the keyboard away. That is the system's, and nothing is registered anew
   meanwhile: it would take that back away from the keyboard.
 
@@ -120,7 +121,12 @@ Once the finger lets go, `nav.back` is sent at once, with `began` if a finger mo
 window as a picture, while the web view stands in its place under the picture of the page before, and that is lifted when
 the page says `arrived`, or after 4 s. `stayed` and `asking` bring the page in again. A second back in that time is sent and
 not drawn, shares the answer, and gives the page 4 s anew. It never leaves the app: where nothing is before any more, it does
-nothing. One that comes before the page has even taken the first is dropped.
+nothing.
+
+Once the picture, or the plain ground, has faded, the app sends `nav.back.gone`, so that the page may scroll and move again.
+It is sent once, for the last picture, and not after `stayed` or `asking`. If the app went to the background meanwhile, it is
+sent when it comes back. A web that does not know the event ignores it.
+
 Where nothing is drawn there is no such time: of two quick presses on the second page, the second leaves the app.
 
 A finger that comes down on the picture is kept from the page, which may have another thing at that place. Once the

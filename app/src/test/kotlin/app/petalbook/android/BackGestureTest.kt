@@ -23,11 +23,12 @@ class BackGestureTest {
         override fun leave() { log += "leave" }
         override fun lift() { log += "lift" }
         override fun putBack() { log += "put back" }
-        override fun clear() { log += "clear" }
+        override fun clear() { log += "clear"; gesture.uncovered() }
     }
     private val page = object : BackGesture.Page {
         override fun backing(phase: String, progress: Float, edge: Edge) { log += "backing $phase $progress $edge" }
         override fun back(began: Long?) { log += "back ${began?.minus(1_000_000)}" }
+        override fun gone() { log += "gone" }
         override fun leaveApp() { log += "leave app" }
         override fun isFree() { frees++ }
     }
@@ -188,6 +189,79 @@ class BackGestureTest {
         assertEquals(listOf("lift"), drain())
     }
 
+    @Test fun everyBackStartsTheTimeAgain() {
+        swipe()
+        gesture.invoked()
+        // A layer opened over the page meanwhile, and this one is for it.
+        does(BackState.Does.WEB)
+        pass(3_000)
+        gesture.invoked()
+        drain()
+        pass(3_999)
+        assertEquals(emptyList<String>(), drain())
+        pass(1)
+        assertEquals(listOf("lift"), drain())
+    }
+
+    @Test fun thePageHearsOnceThatThePictureIsGone() {
+        swipe()
+        gesture.invoked()
+        // A second one without a picture of its own.
+        gesture.invoked()
+        gesture.answered(true)
+        assertEquals(listOf("begin LEFT", "move 0.5", "leave", "back 0", "back null", "lift"), drain())
+        // It has faded.
+        gesture.uncovered()
+        gesture.uncovered()
+        assertEquals(listOf("gone"), drain())
+    }
+
+    @Test fun aPictureWhoseTimeIsUpIsGoneToo() {
+        swipe()
+        gesture.invoked()
+        pass(BackGesture.LONGEST)
+        drain()
+        gesture.uncovered()
+        // The answer may still come.
+        gesture.answered(true)
+        assertEquals(listOf("gone"), drain())
+    }
+
+    @Test fun ofAPageThatWasNotLeftNothingIsSaidToBeGone() {
+        swipe()
+        gesture.cancelled()
+        gesture.uncovered()
+        swipe()
+        gesture.invoked()
+        gesture.answered(false)
+        drain()
+        gesture.uncovered()
+        assertEquals(emptyList<String>(), drain())
+    }
+
+    @Test fun whatIsGoneWhileNobodySeesTheAppIsSaidWhenItComesBack() {
+        swipe()
+        gesture.invoked()
+        drain()
+        gesture.left()
+        gesture.uncovered()
+        assertEquals(listOf("clear"), drain())
+        gesture.cameBack()
+        gesture.cameBack()
+        assertEquals(listOf("gone"), drain())
+    }
+
+    @Test fun aNewDocumentKnowsOfNoPicture() {
+        swipe()
+        gesture.invoked()
+        gesture.left()
+        gesture.documentStarts()
+        drain()
+        gesture.uncovered()
+        gesture.cameBack()
+        assertEquals(emptyList<String>(), drain())
+    }
+
     @Test fun aFingerThatIsDownAsTheAnswerComesTakesThePage() {
         swipe()
         gesture.invoked()
@@ -319,7 +393,7 @@ class BackGestureTest {
         gesture.resized()
         gesture.answered(true)
         pass(10_000)
-        assertEquals(listOf("clear"), drain())
+        assertEquals(listOf("clear", "gone"), drain())
     }
 
     @Test fun aLayerStillGoesWithTheFingerAfterTheWindowTurned() {
@@ -336,7 +410,7 @@ class BackGestureTest {
             does(if (layer) BackState.Does.WEB else BackState.Does.SHELL)
             swipe()
             drain()
-            gesture.reset()
+            gesture.documentStarts()
             assertTrue(gesture.isRunning)
             does(BackState.Does.NONE)
             gesture.progressed(0.8f)
@@ -351,10 +425,19 @@ class BackGestureTest {
         swipe()
         gesture.invoked()
         drain()
-        gesture.reset()
+        gesture.documentStarts()
         assertFalse(gesture.isWaiting)
         gesture.answered(true)
         pass(10_000)
         assertEquals(listOf("clear"), drain())
+    }
+
+    @Test fun aGestureWhoseEndNobodyHeardOfDoesNotSwallowABack() {
+        swipe()
+        gesture.left()
+        drain()
+        gesture.cameBack()
+        gesture.invoked()
+        assertEquals(listOf("back null"), drain())
     }
 }

@@ -3,6 +3,7 @@ package app.petalbook.android
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
 import android.view.View
@@ -16,6 +17,8 @@ import android.widget.ImageView
  * seen under it. When it lets go the web view is put back to its place at once, hidden under that picture, so that the page
  * can change there; what slides on is a picture of the page that is left.
  */
+// (Nothing on a picture can be pressed: Handover only passes the finger on to the page.)
+@SuppressLint("ClickableViewAccessibility")
 class BackStage(
     private val activity: Activity,
     private val root: FrameLayout,

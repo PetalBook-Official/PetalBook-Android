@@ -57,6 +57,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun backing(phase: String, progress: Float, edge: BackGesture.Edge) =
             bridge.send("nav.backing", mapOf("phase" to phase, "progress" to progress.toDouble(), "edge" to edge.name.lowercase()))
         override fun back(began: Long?) = sendBack(began)
+        override fun gone() = bridge.send("nav.back.gone", emptyMap())
         override fun leaveApp() = leave()
         override fun isFree() = backChanged()
     }
@@ -69,7 +70,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     init {
         root.addView(holder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addBar()
-        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow) { camera.shootLater() }
+        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow) {
+            gesture.uncovered()
+            camera.shootLater()
+        }
         camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         paint(ground)
@@ -103,9 +107,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun seen(seen: Boolean) {
         isSeen = seen
         page.isSeen = seen
-        if (seen) return camera.shootLater()
+        if (seen) {
+            gesture.cameBack()
+            return camera.shootLater()
+        }
         back.forget()
-        gesture.reset()
+        gesture.left()
         backChanged()
         pictures.drop()
     }
@@ -153,7 +160,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         bottomBar.set(bar)
         hasLayer = false
         back.documentStarts()
-        gesture.reset()
+        gesture.documentStarts()
         pictures.clear()
         hides(false)
         backChanged()
@@ -209,15 +216,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             is Call.Layers -> {
                 hasLayer = call.open
-                // It is still on its way out.
-                if (!hasLayer) camera.shootLater(Camera.COMES)
+                if (!hasLayer) camera.layerGoes()
             }
             is Call.Page -> {
                 camera.isElsewhere(pictures.page(call.page))
                 hides(call.page.isPrivate)
             }
             is Call.BackDone -> gesture.answered(call.arrived)
-            is Call.WentBack -> back.settle(call.press)
+            is Call.WentBack -> back.took(call.press)
             is Call.Bar -> {
                 val first = !barWasShown
                 bar = call.bar
@@ -283,15 +289,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     // ---- Back
 
     private fun sendBack(began: Long?) {
-        val press = back.press() ?: return
+        val press = back.press(System.currentTimeMillis())
         // A page that hangs must not hold the person.
         root.postDelayed({
-            if (back.settle(press)) {
+            if (back.isStuck(press)) {
                 gesture.reset()
                 leave()
             }
         }, Back.APP)
-        bridge.goBack(press, System.currentTimeMillis() + Back.PAGE, began)
+        bridge.goBack(press.number, press.until, began)
     }
 
     private fun scrollNow() = ((page.view?.scrollY ?: 0) / activity.resources.displayMetrics.density).roundToInt()

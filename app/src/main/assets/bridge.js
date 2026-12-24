@@ -34,12 +34,33 @@
     if (code) call?.reject({ code, message: code })
     else call?.resolve(result)
   }
+  // Whether a page slides in that has just been told of: the app's own bar goes with it. The slide is in place by the next
+  // frame. The app hears of it once that is drawn, for the first picture comes next, and since when exactly as soon as the
+  // page has time again, which may be after the slide.
+  let key
+  const slides = () => requestAnimationFrame(() => {
+    const page = key
+    const tell = (payload) => page === key && ask('document.slides', payload).catch(() => {})
+    const wall = (time) => Math.round(Date.now() - performance.now() + time)
+    const wide = (a) => a.playState === 'running' && a.effect?.getKeyframes().some((k) => k.transform?.includes('translateX'))
+    const slide = document.querySelector('main')?.getAnimations().find(wide)
+    if (!slide) return tell({ does: false })
+    scheduler.postTask(() => tell({ does: true, drawn: wall(performance.now()) }), { priority: 'user-blocking' })
+    slide.ready.then(() => {
+      if (typeof slide.startTime === 'number') tell({ does: true, began: wall(slide.startTime) })
+    }, () => {})
+  })
+  const paged = (page) => {
+    if (page?.key !== key) slides()
+    key = page?.key
+    return { ...page, index: page?.index ?? history.state?.idx }
+  }
   const shell = {
     bridge: 1, platform: 'android', os: 'android', place: 'account',
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
     // The app has to know which page is before this one. An older web does not say the entry's place: it is the number that
     // its router keeps.
-    call: (name, payload) => ask(name, name === 'nav.page' ? { ...payload, index: payload?.index ?? history.state?.idx } : payload),
+    call: (name, payload) => ask(name, name === 'nav.page' ? paged(payload) : payload),
     on: (name, handler) => {
       if (!handlers.has(name)) handlers.set(name, new Set())
       handlers.get(name).add(handler)

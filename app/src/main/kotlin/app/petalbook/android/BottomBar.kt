@@ -5,7 +5,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
@@ -13,12 +15,15 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.AnimationUtils
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /**
  * The bar at the bottom of a narrow window. The web says what it shows (`nav.bar`) and what a press does; the app draws it
@@ -36,6 +41,10 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private var look = Look.of(false)
     private var shown = false
     val isUp get() = shown
+    /** Where it is at a time, as it goes with its page, and what goes on moving it. */
+    private var path: (Long) -> BarSlide.Look = { BarSlide.HERE }
+    private var slide: Runnable? = null
+    private var watch: ViewTreeObserver.OnPreDrawListener? = null
     /** Still to be seen, until the keyboard has covered it. */
     private var stands = false
 
@@ -77,10 +86,13 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         if (layoutParams.height != height) layoutParams = layoutParams.apply { this.height = height }
     }
 
-    fun show(show: Boolean, move: BarMove) {
+    /** [step]: the page's, for [BarMove.WITH_PAGE]. [isPageNew]: whether the web view has a picture that is not drawn yet. */
+    fun show(show: Boolean, move: BarMove, step: PageStep? = null, isPageNew: () -> Boolean = { false }) {
         if (show == shown) return
         shown = show
         animate().cancel()
+        if (move == BarMove.WITH_PAGE && step != null && ValueAnimator.areAnimatorsEnabled()) return goWith(step, isPageNew)
+        settle()
         val away = (entriesHeight + paddingBottom).toFloat()
         stands = move == BarMove.UNDER_KEYBOARD && !show
         if (stands) return
@@ -89,9 +101,89 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             visibility = if (show) VISIBLE else INVISIBLE
             return
         }
-        if (show && visibility != VISIBLE) translationY = away
+        rise()
+    }
+
+    /** Over the window's lower edge, in or out. */
+    private fun rise() {
+        val away = (entriesHeight + paddingBottom).toFloat()
+        if (shown && visibility != VISIBLE) translationY = away
         visibility = VISIBLE
-        animate().translationY(if (show) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
+        animate().translationY(if (shown) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
+    }
+
+    /**
+     * It moves only in a frame in which the web view draws a new picture, and so never without the page, however slow that is.
+     * Turned round halfway it goes on from where it is, as the page does.
+     */
+    private fun goWith(step: PageStep, isPageNew: () -> Boolean) {
+        val away = BarSlide.away(step.opens, shown)
+        val before = if (slide != null) path else { _ -> if (shown) away else BarSlide.HERE }
+        val to = if (shown) BarSlide.HERE else away
+        var from: BarSlide.Look? = null
+        var isOver = false
+        leave()
+        stands = false
+        translationY = 0f
+        visibility = VISIBLE
+        path = before
+        stand(before(AnimationUtils.currentAnimationTimeMillis()))
+        val pictured = ViewTreeObserver.OnPreDrawListener {
+            val now = AnimationUtils.currentAnimationTimeMillis()
+            if (!step.isStill && isPageNew()) {
+                step.pictured(now)
+                val began = step.began(now)
+                if (began != null && from == null) {
+                    val start = before(began)
+                    from = start
+                    path = { BarSlide.at(start, to, it - (step.began(it) ?: began)) }
+                }
+                stand(path(now))
+                isOver = began != null && now - began >= BarSlide.TIME
+            }
+            true
+        }
+        val next = object : Runnable {
+            override fun run() {
+                val now = AnimationUtils.currentAnimationTimeMillis()
+                if (step.isStill) return stay()
+                // (A page that draws nothing more does not keep it.)
+                if (isOver || step.began(now)?.let { now - it > PageStep.LONGEST } == true) settle() else postOnAnimation(this)
+            }
+        }
+        slide = next
+        watch = pictured
+        viewTreeObserver.addOnPreDrawListener(pictured)
+        postOnAnimation(next)
+    }
+
+    private fun leave() {
+        slide?.let(::removeCallbacks)
+        watch?.let(viewTreeObserver::removeOnPreDrawListener)
+        slide = null
+        watch = null
+    }
+
+    /** No page takes it along: it goes its own way. */
+    private fun stay() {
+        leave()
+        stand(BarSlide.HERE)
+        visibility = if (shown) INVISIBLE else VISIBLE
+        rise()
+    }
+
+    private fun stand(place: BarSlide.Look) {
+        translationX = place.x * width
+        clipBounds = if (place.seen == 1f) null else Rect(0, 0, (place.seen * width).roundToInt(), height)
+        foreground = if (place.shade == 0f) null else ColorDrawable((place.shade * 255).roundToInt() shl 24)
+    }
+
+    /** Whatever page it went with stands, or is no more. */
+    fun settle() {
+        if (slide == null) return
+        leave()
+        stand(BarSlide.HERE)
+        visibility = if (shown) VISIBLE else INVISIBLE
     }
 
     /** The keyboard has arrived. */
@@ -104,7 +196,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private fun draw() = items.forEach { it.draw() }
 
     /** Not to be seen is not to be pressed: a page without the bar lies there. */
-    override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && super.dispatchTouchEvent(event)
+    override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && (shown || slide == null) && super.dispatchTouchEvent(event)
 
     private inner class Item(val entry: NavEntry) : FrameLayout(context) {
         /** Behind the icon of the chosen entry. */

@@ -88,6 +88,7 @@ class BackStage(
         if (hold == BackGesture.Hold.SOON) return hold
         clear()
         if (hold == BackGesture.Hold.NO) return hold
+        bar().settle()
         motion = next
         own = image
         side = if (edge == BackGesture.Edge.LEFT) 1 else -1
@@ -143,7 +144,8 @@ class BackStage(
         over.show(picture)
         overShade.visibility = View.VISIBLE
         leaving.show(own)
-        if (barGoes) bar().alpha = 0f
+        // The pictures have the bar where it belongs. Its own comes when the page before asks for it, and this one may still be on its way out.
+        if (barGoes || !bar().isUp) bar().alpha = 0f
         holder.translationX = 0f
         holder.alpha = 1f
         bar().translationX = 0f
@@ -155,6 +157,7 @@ class BackStage(
             leaving.visibility = View.GONE
             leaving.setImageDrawable(null)
             animator = null
+            if (!barGoes) bar().alpha = 1f
             if (isThere) uncover()
         }
     }
@@ -195,7 +198,7 @@ class BackStage(
             view.alpha = 1f
             view.setImageDrawable(null)
         }
-        for (view in listOf(holder, bar())) {
+        if (isBusy) for (view in listOf(holder, bar())) {
             view.translationX = 0f
             view.alpha = 1f
         }

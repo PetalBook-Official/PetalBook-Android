@@ -38,6 +38,7 @@ const cookies = async () => (await p.send('Network.getAllCookies')).cookies.map(
 /** How often this device has been cleared. */
 const clearings = () => Number(sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`).match(/"count" value="(\d+)"/)?.[1] ?? 0)
 const step = () => sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`).match(/"signing-out">(\w+)</)?.[1] ?? 'none'
+const endSessions = () => execFileSync('sh', ['-c', process.env.END_SESSIONS], { input: password + '\n', stdio: 'pipe' })
 const server = (what) => p.run(`() => fetch('/api/check/${what}').then((r) => r.status)`)
 /** Without a word to the app. Android 11 does not let the app's own user do it. */
 const kill = () => sh(`p=$(pidof ${APP}); run-as ${APP} kill -9 $p 2>/dev/null || su 0 kill -9 $p`)
@@ -138,7 +139,7 @@ const checks = {
   async ended() {
     // What a sign-out before has cleared is on the disk after 30 s.
     await signIn(); await sleep(32_000); await p.run(() => localStorage.setItem('pb.left-behind', 'x'))
-    execFileSync('sh', ['-c', process.env.END_SESSIONS], { input: password + '\n', stdio: 'pipe' })
+    endSessions()
     await press('Inbox'); await sleep(12_000); shot('signin-ended')
     note('ended on the server', { at: await p.run(() => location.pathname), text: await words(), ...(await session()), step: step(), kept: await kept() })
   },
@@ -206,7 +207,7 @@ const checks = {
     note('first again', { note: back, page: await seen(mark) }); await sleep(12_000); note('first, sent', { server: await onServer() })
   },
 }
-export { adb, checks, cookies, kept, note, open, page, press, server, session, sh, shot, sleep, step, type, words }
+export { adb, as, away, checks, endSessions, kill, cookies, kept, note, open, page, press, server, session, sh, shot, sleep, step, type, words }
 if (process.argv[1].endsWith('signin.mjs')) {
   for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => null) }); shot(`failed-${name}`); break }
   process.exit(0)

@@ -31,6 +31,8 @@ class Downloads private constructor(private val context: Context) {
 
     /** The list changed. */
     var changed: () -> Unit = {}
+    /** One is under way. */
+    var begins: (Download) -> Unit = {}
     /** One has ended, by itself. */
     var ended: (Download) -> Unit = {}
 
@@ -247,6 +249,7 @@ class Downloads private constructor(private val context: Context) {
     private fun add(one: Download): Int {
         val ended = list.filter { it.state != Download.State.RUNNING }.take(MOST - 1)
         set(listOf(one) + list.filter { it.state == Download.State.RUNNING || it in ended })
+        begins(one)
         return one.id
     }
 

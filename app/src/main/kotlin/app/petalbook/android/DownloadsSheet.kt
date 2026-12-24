@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.text.format.Formatter
 import android.util.TypedValue
@@ -88,6 +89,11 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))
             setGravity(Gravity.BOTTOM)
+            // Its ground reaches the window's lower edge, under the system's bar.
+            setDecorFitsSystemWindows(false)
+            attributes = attributes.apply { fitInsetsTypes = 0 }
+            isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT < 35) @Suppress("DEPRECATION") { navigationBarColor = 0 }
             setLayout(minOf(activity.window.decorView.width, dp(560)), WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(0.4f)

@@ -40,6 +40,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity)
+    private val message = Message(activity, root)
     private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
@@ -104,6 +105,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         choosing.clear()
+        downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
         paint(ground)
@@ -165,6 +167,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close()
+        downloads.begins = {}
         downloads.changed = {}
         downloads.ended = {}
         choosing.pageGone()
@@ -261,6 +264,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun signedOut() {
         pictures.drop()
         sheet?.close()
+        message.hide()
         downloads.clear()
         choosing.pageGone()
     }
@@ -299,16 +303,19 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         bridge.send("downloads.changed", state.toMap())
     }
 
-    /** Where the page has no icon, as in a document, this is all that is seen of it. */
+    /** Said in any case, with a way to the list: not every page has the icon. */
     private fun downloadEnded(one: Download) {
-        if (!isSeen) return
-        if (sheet != null) return downloads.seen()
-        Toast.makeText(activity, activity.getString(if (one.state == Download.State.DONE) R.string.download_done else R.string.download_failed, one.name), Toast.LENGTH_LONG).show()
+        if (sheet != null) downloads.seen() else sayDownload(if (one.state == Download.State.DONE) R.string.download_done else R.string.download_failed, one)
+    }
+
+    private fun sayDownload(words: Int, one: Download) {
+        if (isSeen && sheet == null) message.show(activity.getString(words, one.name), R.string.show, ground, ::showDownloads)
     }
 
     private fun showDownloads() {
         sheet?.let { return it.close() }
         if (downloads.list.isEmpty()) return
+        message.hide()
         sheet = DownloadsSheet(activity, downloads, ground, { lend(it, Intent(Intent.ACTION_VIEW)) }, { lend(it, Intent(Intent.ACTION_SEND)) }) { sheet = null }
         downloads.seen()
     }
@@ -408,6 +415,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
         bottomBar.keepClear(system, edges.underBar)
+        val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
+        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar) bottomBar.entriesHeight else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move)
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
@@ -489,6 +498,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         /** Also over a window that is made anew. */
         private var lastBack = 0
         private const val STATE = "page"
+        /** The web's bar over the keyboard, in dp. */
+        private const val EDITING = 56
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
         fun paint(activity: Activity, ground: Ground) {

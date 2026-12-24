@@ -14,6 +14,8 @@
     <string name="close">Close</string>
     <string name="share">Share</string>
     <string name="download_of">%1$s of %2$s</string>
+    <string name="show">Show</string>
+    <string name="download_begins">Downloading “%1$s”</string>
     <string name="download_done">“%1$s” is in Downloads</string>
     <string name="download_failed">“%1$s” was not downloaded</string>
     <string name="download_network">The connection was lost</string>

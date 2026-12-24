@@ -24,6 +24,32 @@ Changes to the page editor or the rest of the web app go to Core; this repositor
 - **Nothing goes to Google Play,** and no signing or upload key is made, before the owner has agreed.
 - **Documents** are in English (`X.md`) and in Chinese (`X.zh-CN.md`). Change both together.
 
+## Gradle and libraries
+
+They come from gradle.org, Google's Maven and Maven Central, and from nowhere else: `settings.gradle.kts` names no other
+place, for plugins neither. Versions are fixed, and `gradle/verification-metadata.xml` holds the SHA-256 of what the build uses.
+It stops at a file whose sum is another one or is not listed.
+
+For another version of a library or of the Android plugin, change it where it is named, then
+
+```sh
+./gradlew --write-verification-metadata sha256 testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease
+```
+
+and read what changed in the list. `aapt2` is another file on macOS and Windows: add those two sums by hand. A sum that
+changed while the version did not is a reason to stop.
+
+For another Gradle, take the sum from [gradle.org](https://gradle.org/release-checksums/):
+
+```sh
+./gradlew wrapper --gradle-version <version> --gradle-distribution-sha256-sum <sum>
+```
+
+twice, since the first run still writes the old one's files, and compare `gradle/wrapper/gradle-wrapper.jar` with the sum for the wrapper on the same page. The workflow does so too.
+
+What lint reports is repaired; a warning stops the build. Where it is wrong, the one place says so with the reason. Only the
+three checks that report a newer version of something are off as a whole.
+
 ## A newer Core
 
 Put the commit into `core.json`, run `scripts/web.sh`, and go through [`docs/checks.md`](docs/checks.md). The build

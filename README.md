@@ -38,8 +38,11 @@ JDK 21, the Android SDK (platform 36), and for the interface git, Go and Node.js
 
 ```sh
 scripts/web.sh                 # Core's interface, at the commit in core.json
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
+
+Install the SDK's platform 36 and build tools 36.0.0 beforehand: the build fetches no part of the SDK. `./gradlew bundleRelease`
+makes the package for the store, unsigned.
 
 ## Licence
 

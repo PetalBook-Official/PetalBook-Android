@@ -35,8 +35,10 @@ Android 11 或更高版本，Android System WebView 140 或更高版本。WebVie
 
 ```sh
 scripts/web.sh                 # 按 core.json 中的提交构建 Core 的界面
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
+
+请先装好 SDK 的 platform 36 和 build tools 36.0.0：构建不会下载 SDK 的任何部分。`./gradlew bundleRelease` 生成给商店用的安装包，不带签名。
 
 ## 许可
 

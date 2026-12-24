@@ -239,8 +239,9 @@ class BackGestureTest {
     }
 
     @Test fun anAnswerToAnotherBackChangesNothing() {
-        // One without a picture, one with.
+        // One of the document before, one with a picture.
         gesture.invoked()
+        gesture.documentStarts()
         swipe()
         gesture.invoked()
         drain()
@@ -547,6 +548,40 @@ class BackGestureTest {
         assertEquals(emptyList<String>(), drain())
         swipe()
         assertEquals(listOf("begin LEFT", "move 0.5"), drain())
+    }
+
+    @Test fun nothingIsTakenHoldOfWhileThePageDrawsItsOwnWay() {
+        fun leaves() { hold = Hold.NO; swipe(); gesture.invoked(); hold = Hold.YES; assertEquals(listOf("back null"), drain()) }
+        // A finger while the page before is not there yet, and while that slides in. It counts all the same.
+        leaves()
+        pass(400)
+        swipe()
+        gesture.invoked()
+        assertEquals(listOf("back null"), drain())
+        gesture.answered(last - 1, true)
+        pass(BackGesture.SLIDES)
+        swipe()
+        gesture.cancelled()
+        assertEquals(emptyList<String>(), drain())
+        gesture.answered(last, true)
+        pass(BackGesture.SLIDES - 1)
+        swipe(Edge.LEFT, 0.2f)
+        pass(500)
+        gesture.progressed(0.4f)
+        gesture.cancelled()
+        assertEquals(emptyList<String>(), drain())
+        swipe()
+        gesture.cancelled()
+        assertEquals(listOf("begin LEFT", "move 0.5", "give up"), drain())
+        // Not left after all, missed, another document, or no answer at all.
+        for (end in listOf({ gesture.answered(last, false) }, { gesture.lost(last) }, { gesture.documentStarts() }, { pass(BackGesture.LONGEST) }, { gesture.answered(null, false) })) {
+            leaves()
+            end()
+            drain()
+            swipe()
+            gesture.cancelled()
+            assertEquals(listOf("begin LEFT", "move 0.5", "give up"), drain())
+        }
     }
 
     @Test fun aPageThatAsksIsToldSoAndMayComeBack() {

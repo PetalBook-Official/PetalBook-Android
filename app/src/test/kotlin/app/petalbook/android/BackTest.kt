@@ -138,6 +138,16 @@ class BackTest {
         assertEquals(4, back.press(5_000).number)
     }
 
+    @Test fun ofTwoPressesTheFirstMissedShowsThatThePageLives() {
+        val back = Back()
+        val first = back.press(0)
+        val second = back.press(900)
+        back.missed(first.number)
+        assertFalse(back.isStuck(second))
+        // One that is made now has its whole time.
+        assertEquals(1_400 + Back.PAGE, back.press(1_400).until)
+    }
+
     @Test fun everyPressHasTheNextNumberWhateverHappens() {
         val back = Back()
         assertEquals(1, back.press(0).number)

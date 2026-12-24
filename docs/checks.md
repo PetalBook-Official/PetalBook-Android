@@ -2,8 +2,9 @@
 
 [简体中文](checks.zh-CN.md)
 
-On emulators with software drawing, with Core's sample data and the Core commit in `core.json`; what is under
-[With the finger](#with-the-finger) with Core's `1356cf2b` and `ab58aef0`, which are not in its `main` yet. Nothing was tried on a real phone.
+On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Back, a page that is busy, and
+the rows that name `nav.back.gone` were tried with the Core commit in `core.json` and packages made with Gradle; the measures under
+[With the finger](#with-the-finger) and the rest with the commits before it.
 
 ## The build
 
@@ -11,7 +12,7 @@ On emulators with software drawing, with Core's sample data and the Core commit 
 
 | What | Result |
 |---|---|
-| Unit tests | 44, all passed |
+| Unit tests | 103, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 8.7 MB (8,747,526 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.4 MB (5,423,275 bytes), unsigned; nothing of the test server is in it |
@@ -20,7 +21,7 @@ On emulators with software drawing, with Core's sample data and the Core commit 
 
 Packages made with Gradle were looked at again on Android 17 (WebView 149) and Android 11 (WebView 147 and 140): home and
 a document, both light and dark, and the keyboard; on Android 17 also the icon, turned, unfolded, a low window, density,
-text size and language. The rest below was seen before that, with the code compiled without Gradle and without the small
+text size and language, and later back, with the finger and without. The rest below was seen before that, with the code compiled without Gradle and without the small
 changes lint asked for.
 
 ## On emulators
@@ -40,7 +41,7 @@ changes lint asked for.
 | The page's process ended | The page is there again at the same address |
 | It ended three times, 12 s apart and more | The app says that the page could not be loaded; "Try again" opens the start page |
 | A page that posts a form each time it opens | The app says that the page could not be loaded |
-| Back while the page is busy for 0.9 s, once and twice | One step |
+| Back while the page is busy for 0.9 s, once and twice | One step, two steps |
 | Back while the page is busy for 6 s | The app goes to the background, and the page has not gone back afterwards |
 | The system's theme changed while the app was away | The new color from the first picture of the start on, both ways |
 | `/api` as a frame, an object, a form | Not shown. A posted form leads to a refused page, and the app opens the page before again |
@@ -63,8 +64,9 @@ Android 17, WebView 149, with injected touches.
 | From `nav.back` to `arrived`, six times | 192 to 459 ms. The page can be used from then on |
 | A picture | 7 to 130 ms to take, 2.5 MB. The memory of three is given back once the app is in the background |
 | A menu | It goes with the finger, `move` comes every 300 ms at rest, and only the menu closes |
-| Two swipes at once | One step for each; the second does not leave the app while the picture lies there |
-| A page that never answers | The picture goes after 4 s |
+| Two swipes at once, a swipe and a key at once | One step for each; the second does not leave the app while the picture lies there |
+| `nav.back.gone` | Once, after the picture has faded: 0.2 to 0.9 s after `arrived` here. Of two backs only after the last; with a small move for a page that may ask, too. Not after a gesture that was given up, and not for a menu. Home pressed under the picture: when the app is in front again |
+| A page that never answers | The picture goes after 4 s. A second back after 3 s: 4 s after that one |
 | A page that answers `asking` | The page is back in its place |
 | A finger put down on the picture, that moves on once it is gone | The page scrolls on from where it is. Resting, it presses nothing |
 | Turned, unfolded, a low window, light to dark, loaded again, the page's process ended, while held; the first four also while the picture waits | Nothing stays over the page |
@@ -83,7 +85,7 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 | What | Result |
 |---|---|
 | WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, starts, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
-| Back with WebView 139 and 147: a page, a menu, a key, nothing before | One step each, at the same place. Nothing goes with the finger, as the system does not tell where it is |
+| Back with WebView 147, earlier also 139: a page, a menu, a key, nothing before | One step each, at the same place. Nothing goes with the finger, as the system does not tell where it is |
 | WebView 140 (140.0.7339.0): home, a document, both also dark, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard. Lists have their markers |
 | WebView 139 (139.0.7258.0) | The page that asks for an update, light and dark |
 | No WebView | The page that asks for an update, light and dark. With one installed meanwhile, the interface opens when the app comes to the front again |
@@ -91,8 +93,8 @@ With the keyboard up the editing bar stays at the top, and the visual viewport i
 
 The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
 
-**Not tried:** WebView 141 to 143, Android 12 to 16, a real fold with its hinge, a release build on a device, how long
-anything takes, a screen reader.
+**Not tried:** WebView 141 to 143, Android 12 to 16, a real fold with its hinge, a release build on a device, how smooth
+or fast anything is on a phone, a screen reader. Two backs with a web that reads `nav.back.gone`: Core's `main` does not yet.
 
 **Why not WebView 139:** the one tried here (139.0.7258.0) draws no list markers: no bullets, no numbers, no text given as
 `list-style-type`, nor the triangle of `<details>`. It is so on a bare page too, and in Android's own app for testing

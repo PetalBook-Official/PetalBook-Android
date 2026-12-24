@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The ground of the page in Core: the start screen, before the app can say which one the page has. -->
+    <color name="ground">#FFFFFFFF</color>
+</resources>

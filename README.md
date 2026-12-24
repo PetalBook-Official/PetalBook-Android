@@ -1,0 +1,51 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg"><img src="docs/images/logo-light.svg" height="48" alt="PetalBook"></picture>
+
+# PetalBook for Android
+
+[简体中文](README.zh-CN.md)
+
+The PetalBook app for Android phones, tablets and foldables.
+
+**Status: the web interface inside the app, with the bar at the bottom and the system's back. Sample data only: the app
+does not talk to the official server yet, and there is nothing to install.**
+
+## What this repository holds
+
+A thin native shell around PetalBook's own web interface, which comes from
+[PetalBook Core](https://github.com/PetalBook-Official/PetalBook-Core) and is packed into the app. Only data comes from
+the server.
+
+- **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page.
+  Later: sign-in through the system, the share sheet, files, notifications, quick capture.
+- **Web:** everything else. A new feature is written once, for the web, and every platform has it.
+
+The design is in Core's
+[`docs/design/apps.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/apps.md): §7 is the
+contract between an app and the web content. What was measured before this app was written is in
+[`docs/design/android-web-view.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/android-web-view.md).
+
+- [`docs/shell.md`](docs/shell.md): how the shell behaves
+- [`docs/packaged-web.md`](docs/packaged-web.md): the interface in the package, and what the carrier lets through
+- [`docs/checks.md`](docs/checks.md): what was checked, on what, and how to do it again
+
+## Needs
+
+Android 11 or later, and Android System WebView 140 or later. With an older WebView the app asks to update it.
+
+## Build
+
+JDK 21, the Android SDK (platform 36), and for the interface git, Go and Node.js in the versions Core asks for.
+
+```sh
+scripts/web.sh                 # Core's interface, at the commit in core.json
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+Install the SDK's platform 36 and build tools 36.0.0 beforehand: the build fetches no part of the SDK. `./gradlew bundleRelease`
+makes the package for the store, unsigned.
+
+## Licence
+
+AGPL-3.0, like Core (see `LICENSE`). Contributions are on Core's terms; see [`CONTRIBUTING.md`](CONTRIBUTING.md). The
+icons in the bar are Google's [Material Symbols](https://github.com/google/material-design-icons), under the Apache
+License 2.0.

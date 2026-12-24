@@ -1,0 +1,94 @@
+# What was checked
+
+[简体中文](checks.zh-CN.md)
+
+On emulators with software drawing, with Core's sample data and the Core commit in `core.json`. Nothing was tried on a
+real phone, and no time was measured.
+
+## The build
+
+`./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`, with Gradle 9.9.4 and JDK 21 on Linux:
+
+| What | Result |
+|---|---|
+| Unit tests | 44, all passed |
+| Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
+| Debug package | 8.7 MB (8,747,526 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.4 MB (5,423,275 bytes), unsigned; nothing of the test server is in it |
+| The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
+| Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
+
+Packages made with Gradle were looked at again on Android 17 (WebView 149) and Android 11 (WebView 147 and 140): home and
+a document, both light and dark, and the keyboard; on Android 17 also the icon, turned, unfolded, a low window, density,
+text size and language. The rest below was seen before that, with the code compiled without Gradle and without the small
+changes lint asked for.
+
+## On emulators
+
+**Phone:** 411 × 914 dp. Android 17 (API 37.2) with WebView 149, unless another is named.
+
+| What | Result |
+|---|---|
+| Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 80 with the bar |
+| Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
+| Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
+| A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
+| Split screen, the settings below | The same page, 411 × 452 dp |
+| Back from a document, from "Me", from search and from the sheet for a new page | One step each. While the keyboard is up, the first back only puts the keyboard away; the next closes the sheet |
+| Back on home | The app goes to the background, and is on the same page when it is opened again |
+| `nav.back.state`, said by the check in the page's place | After yes, the event `nav.back` comes once. After no, and after a reload until the page has said something, the system leaves the app |
+| Started without a network | The interface opens and says that it cannot connect. The page knows it (`navigator.onLine`), and hears when the network goes and comes. Without the permission `ACCESS_NETWORK_STATE` it always reads as connected |
+| The page's process ended | The page is there again at the same address |
+| It ended three times, 12 s apart and more | The app says that the page could not be loaded; "Try again" opens the start page |
+| A page that posts a form each time it opens | The app says that the page could not be loaded |
+| Back while the page is busy for 0.9 s, once and twice | One step, both when it is asked and with `nav.back` |
+| Back while the page is busy for 6 s | The app goes to the background, and the page has not gone back afterwards |
+| The system's theme changed while the app was away | The new color from the first picture of the start on, both ways |
+| `/api` as a frame, an object, a form | Not shown. A posted form leads to a refused page, and the app opens the page before again |
+| Another site in the page's place, or in a new window | After a press it opens in the browser, the page stays. Without one, nothing opens |
+| A link to a file of the interface | Nothing opens, the page stays |
+| A link of ours to a new window | Opens in the page |
+| Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
+| The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
+| The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
+
+**Tablet:** 1280 × 800 dp, Android 17, WebView 149. Home and a document have the web's sidebar and no bar at the bottom.
+With the keyboard up the editing bar stays at the top, and the visual viewport is 424 px high.
+
+**Android 11,** 411 × 914 dp:
+
+| What | Result |
+|---|---|
+| WebView 147: home, dark, a document, the keyboard, split screen, everything of the table above under back, changes, starts, `/api` and new windows | As on Android 17. A language for one app alone does not exist there, so changing it was not tried |
+| WebView 140 (140.0.7339.0): home, a document, both also dark, the keyboard | The app keeps the bars free: the page is 874 px high and is told 0 at the top, and of 56 px for the bar on home. The editing bar stands on the keyboard. Lists have their markers |
+| WebView 139 (139.0.7258.0) | The page that asks for an update, light and dark |
+| No WebView | The page that asks for an update, light and dark. With one installed meanwhile, the interface opens when the app comes to the front again |
+| The page's process ended while the app was in the background (WebView 147) | None is started until the app comes to the front; then the page is there at the same address |
+
+The WebViews there are Chromium's own builds from the point where a version was branched, not Google's.
+
+**Not tried:** WebView 141 to 143, Android 12 to 16, a real fold with its hinge, a release build on a device, how long
+anything takes, a screen reader.
+
+**Why not WebView 139:** the one tried here (139.0.7258.0) draws no list markers: no bullets, no numbers, no text given as
+`list-style-type`, nor the triangle of `<details>`. It is so on a bare page too, and in Android's own app for testing
+WebViews. 140.0.7339.0 and 147 draw them all. So the app asks for 140.
+
+**Known in Core:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
+being repaired there.
+
+## Again
+
+```sh
+tools/dev-server/certs.sh                    # an authority for this computer alone
+npm run dev:mock:accounts -- --port 21510    # in Core's web folder: the sample data
+node tools/dev-server/server.mjs 21500 21510
+scripts/dev-server.sh 21500 tools/dev-server/certs/authority.crt   # then build and install a debug build
+adb reverse tcp:21500 tcp:21500
+OUT=<a folder outside the repository> node tools/checks/first.mjs phone
+```
+
+`first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `starts.mjs`, `lost.mjs`,
+`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs` and `split.sh`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
+what they found to `results.jsonl`, beside the pictures. `scripts/dev-server.sh off` ends the debug builds' talk to this
+computer.

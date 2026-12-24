@@ -1,0 +1,201 @@
+package app.petalbook.android
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.net.Uri
+import android.os.Bundle
+import android.os.Message
+import android.os.SystemClock
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import kotlin.math.roundToInt
+
+/** The window's one page: the web view, where it may go, and what happens when its process ends. */
+class WebPage(
+    private val activity: Activity,
+    private val origin: Origin,
+    private val bridge: Bridge,
+    private val outside: (String) -> Unit,
+    /** There is a new web view, to be shown in place of the one before. */
+    private val replaced: (WebView) -> Unit,
+    /** The page cannot be kept open. */
+    private val failed: () -> Unit,
+) {
+    private val carrier = Carrier(origin, activity.assets)
+    private val reopening = Reopening(origin.text)
+    private var waits = false
+    private var asked: WebView? = null
+
+    /** A page whose process ended while nobody saw it is opened when the app comes to the front, not before. */
+    var isSeen = true
+        set(value) {
+            field = value
+            if (value && waits) make().loadUrl(reopening.address)
+        }
+    var view: WebView? = null
+        private set
+
+    /** Opens the page the activity had before the system ended it, or [path]. */
+    fun open(state: Bundle?, path: String?) {
+        (path?.let { origin.text + it } ?: state?.getString(ADDRESS))?.let(::visited)
+        val view = make()
+        if (state == null || path != null || view.restoreState(state) == null) view.loadUrl(reopening.address)
+    }
+
+    /** The person tries again: the start page, as it may be the page before that cannot be kept open. */
+    fun openAgain() = make().loadUrl(reopening.retry())
+
+    private fun pathOf(url: String) = Uri.parse(url).path ?: "/"
+    private fun visited(url: String) {
+        if (origin.place(url) == Origin.Place.INSIDE) reopening.visited(url, pathOf(url))
+    }
+
+    fun save(state: Bundle) {
+        state.putString(ADDRESS, reopening.address)
+        val view = view ?: return
+        // Android ends an app whose state is too large.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) WebViewCompat.saveState(view, state, 200_000, false) else view.saveState(state)
+    }
+
+    fun close() {
+        view?.destroy()
+        view = null
+        asked?.destroy()
+        asked = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled") // The interface is a program, and nothing but it is shown here.
+    private fun make(): WebView {
+        val new = WebView(activity)
+        new.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
+            setSupportMultipleWindows(true)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(new, false)
+        new.webViewClient = Client()
+        new.webChromeClient = Chrome()
+        bridge.attach(new)
+        val old = view
+        view = new
+        waits = false
+        sizeText()
+        replaced(new)
+        old?.destroy()
+        return new
+    }
+
+    /** The system's text size, which a web view takes over only when it is made. */
+    fun sizeText() {
+        view?.settings?.textZoom = (activity.resources.configuration.fontScale * 100).roundToInt()
+    }
+
+    /** Where an address leads that the page wants to go to. True: it does not go there. Another app opens only for a [press]. */
+    private fun leads(url: String, mainFrame: Boolean, press: Boolean): Boolean = when (origin.place(url)) {
+        Origin.Place.INSIDE -> !Route.isInterface(pathOf(url))
+        Origin.Place.OUTSIDE -> {
+            if (mainFrame && press) outside(url)
+            true
+        }
+        Origin.Place.NOWHERE -> true
+    }
+
+    private fun reopen(open: () -> Unit) = open(reopening.lost(SystemClock.elapsedRealtime()), open)
+    private fun open(isWorthIt: Boolean, open: () -> Unit) {
+        if (isWorthIt) return open()
+        close()
+        failed()
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = carrier.answer(request)
+
+        // Not asked for a form that is posted, nor for what the page's script does with its history: the carrier is.
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = leads(request.url.toString(), request.isForMainFrame, request.hasGesture())
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, reload: Boolean) = visited(url)
+
+        // Every page of the app is in the package. What fails in the page's place was refused, a posted form for one.
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) = lost(view, request)
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) = lost(view, request)
+
+        private fun lost(view: WebView, request: WebResourceRequest) {
+            if (!request.isForMainFrame) return
+            view.post {
+                if (view !== this@WebPage.view) return@post
+                // What was refused is not the page itself, and says nothing about whether that can be kept open.
+                val refused = origin.place(request.url.toString()) != Origin.Place.INSIDE || !Route.isInterface(request.url.path ?: "/") || request.method != "GET"
+                if (refused) open(reopening.refused(SystemClock.elapsedRealtime())) { view.loadUrl(reopening.address) }
+                else reopen { view.loadUrl(reopening.address) }
+            }
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== this@WebPage.view) return true
+            if (isSeen) reopen { make().loadUrl(reopening.address) }
+            else {
+                // The system took the memory. It is not asked for again before the page is needed.
+                waits = true
+                (view.parent as? ViewGroup)?.removeView(view)
+                close()
+            }
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        private fun done(view: WebView) {
+            if (asked !== view) return
+            asked = null
+            view.destroy()
+        }
+
+        /** A link to a new window. There is only one: ours opens in it, another site in the browser. */
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
+            // The address is learned by a web view that is never shown and loads nothing.
+            asked?.destroy()
+            val asked = WebView(activity)
+            this@WebPage.asked = asked
+            asked.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url.toString()
+                    if (!leads(url, true, isUserGesture)) this@WebPage.view?.loadUrl(url)
+                    // Not at once: the web view is in the middle of asking. And not by the view itself, which is in no window.
+                    activity.mainExecutor.execute { done(view) }
+                    return true
+                }
+
+                // Android ends the app where nobody answers for this.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    done(view)
+                    return true
+                }
+
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                    WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+            }
+            (result.obj as WebView.WebViewTransport).webView = asked
+            result.sendToTarget()
+            return true
+        }
+    }
+
+    private companion object {
+        const val ADDRESS = "address"
+    }
+}

@@ -1,0 +1,77 @@
+package app.petalbook.android
+
+/** What the web says of the bar at the bottom: `nav.bar`, Core's docs/design/apps.md §7.6. */
+data class NavBar(
+    val active: String = "home",
+    val visible: Boolean = false,
+    val unread: Int = 0,
+    val canCreate: Boolean = false,
+    /** Whether the page keeps the height of the bar free. Null: an interface that does not say it. */
+    val room: Boolean? = null,
+)
+
+/** A call that was refused or failed, with the contract's word for it. */
+class Refusal(val code: String) : Exception(code) {
+    companion object {
+        fun unsupported() = Refusal("unsupported")
+        fun denied() = Refusal("denied")
+        fun failed() = Refusal("failed")
+    }
+}
+
+/** What the page asks for, checked: nothing of it is used as it came. Core's docs/design/apps.md §7.2. */
+sealed interface Call {
+    data object Info : Call
+    data class OpenOutside(val url: String) : Call
+    data class SetTheme(val theme: Theme) : Call
+    data object Ready : Call
+    data class Bar(val bar: NavBar) : Call
+    data class BackState(val canGoBack: Boolean) : Call
+
+    /** Of the app's own script, not of the contract: a new document is there. */
+    data object Starts : Call
+
+    /** Of the app's own script: the color of the page's ground. */
+    data class Painted(val ground: Ground) : Call
+
+    /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
+    data class WentBack(val press: Int) : Call
+
+    companion object {
+        /** What the page is told it may call. */
+        val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.back.state")
+        val events = listOf("nav.select", "insets", "nav.back")
+
+        /** [entries]: the ids of the bar's entries. */
+        fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
+            "shell.info" -> Info
+            "app.ready" -> Ready
+            "document.starts" -> Starts
+            "link.openExternal" -> OpenOutside(payload["url"] as? String ?: throw Refusal.denied())
+            "theme.set" -> SetTheme(Theme.of(payload["mode"]) ?: throw Refusal.denied())
+            "nav.back.state" -> BackState(payload["canGoBack"] as? Boolean ?: throw Refusal.denied())
+            "nav.bar" -> Bar(bar(payload, entries))
+            "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
+            "document.painted" -> Painted(ground(payload))
+            else -> throw Refusal.unsupported()
+        }
+
+        private fun bar(payload: Map<String, Any?>, entries: Set<String>): NavBar {
+            val room = payload["room"]
+            if (room != null && room !is Boolean) throw Refusal.denied()
+            return NavBar(
+                active = (payload["active"] as? String)?.takeIf { it in entries } ?: throw Refusal.denied(),
+                visible = payload["visible"] as? Boolean ?: throw Refusal.denied(),
+                unread = (payload["unread"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied(),
+                canCreate = payload["canCreate"] as? Boolean ?: throw Refusal.denied(),
+                room = room as Boolean?,
+            )
+        }
+
+        private fun ground(payload: Map<String, Any?>): Ground {
+            val (red, green, blue) = listOf("r", "g", "b").map { (payload[it] as? Int)?.takeIf { v -> v in 0..255 } ?: throw Refusal.denied() }
+            // Which of the two it is goes by how bright it is: the icons of the status bar have to be seen on it.
+            return Ground((0xFF shl 24) or (red shl 16) or (green shl 8) or blue, red * 0.299 + green * 0.587 + blue * 0.114 < 128)
+        }
+    }
+}

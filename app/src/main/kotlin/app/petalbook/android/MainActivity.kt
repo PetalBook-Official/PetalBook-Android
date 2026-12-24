@@ -1,0 +1,135 @@
+package app.petalbook.android
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+
+/** The app's one window: the interface, or a page that says what is missing for it. */
+class MainActivity : Activity() {
+    private lateinit var root: FrameLayout
+    private var shell: Shell? = null
+    private var asksForUpdate = false
+    private var onBack: OnBackInvokedCallback? = null
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        root = FrameLayout(this)
+        setContentView(root)
+        // The page reaches every edge of the window, and nothing of the system's lies between it and the bars' icons.
+        window.isNavigationBarContrastEnforced = false
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        if (Build.VERSION.SDK_INT < 35) @Suppress("DEPRECATION") {
+            // From Android 15 on the system does these three by itself.
+            window.setDecorFitsSystemWindows(false)
+            window.statusBarColor = 0
+            window.navigationBarColor = 0
+        }
+        start(state)
+    }
+
+    private fun start(state: Bundle?) {
+        if (!WebViewVersion.isEnough(WebViewVersion.installed?.versionName) || !Bridge.isSupported) return askForUpdate()
+        root.removeAllViews()
+        Dev.prepare(this) {
+            if (isDestroyed) return@prepare
+            shell = Shell(this, root, ::backChanged).also { it.open(state, Dev.path(intent)) }
+            backChanged()
+        }
+    }
+
+    /** In place of the interface, which an older web view would show wrongly. */
+    private fun askForUpdate() {
+        asksForUpdate = true
+        val ground = Ground.plain(isNight())
+        Shell.paint(this, ground)
+        root.removeAllViews()
+        root.addView(Notice(this, ground, R.string.update_title, R.string.update_text, R.string.update_action) {
+            val name = WebViewVersion.installed?.packageName ?: "com.google.android.webview"
+            for (address in listOf("market://details?id=$name", "https://play.google.com/store/apps/details?id=$name")) {
+                try {
+                    return@Notice startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+                } catch (_: ActivityNotFoundException) {
+                    // No store on this device: its page in the browser.
+                } catch (_: SecurityException) {
+                    // One that does not let itself be opened from here.
+                }
+            }
+        })
+        root.requestApplyInsets()
+    }
+
+    private fun isNight() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    override fun onStart() {
+        super.onStart()
+        shell?.seen(true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the store, with a web view that is new enough.
+        if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
+    }
+
+    override fun onConfigurationChanged(configuration: Configuration) {
+        super.onConfigurationChanged(configuration)
+        if (asksForUpdate) askForUpdate() else shell?.configured()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Coming back from the home screen is no new start.
+        Dev.path(intent)?.let { shell?.open(null, it) }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        shell?.seen(false)
+        // The sign-in must not be lost when the system ends the app a moment later.
+        if (shell != null) android.webkit.CookieManager.getInstance().flush()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        shell?.save(state)
+    }
+
+    override fun onDestroy() {
+        shell?.close()
+        shell = null
+        super.onDestroy()
+    }
+
+    // ---- Back
+
+    /** The callback is there only while back is ours: without it the system shows where back leads, and goes there. */
+    private fun backChanged() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val isOurs = shell?.back?.isOurs == true
+        val registered = onBack
+        if (isOurs && registered == null) {
+            onBack = OnBackInvokedCallback { shell?.goBack(::leave) }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
+        } else if (!isOurs && registered != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(registered)
+            onBack = null
+        }
+    }
+
+    @SuppressLint("GestureBackNavigation") // Android 13 and later have the callback above.
+    @Deprecated("Up to Android 12")
+    override fun onBackPressed() = shell?.goBack(::leave) ?: leave()
+
+    /** As the system does it from Android 12 on: the app goes to the back, and is as it was when it comes to the front. */
+    private fun leave() {
+        moveTaskToBack(true)
+    }
+}

@@ -35,13 +35,14 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleDebug
 ```
 
 必须是 https、小写的主机名，端口不是 443 时加上端口；其他写法会让构建停止，并且不显示收到的内容。**这样的地址不能写进本仓库的任何文件。**
-这样的构建在 `shell.info` 里是 `test`，调试版是 `development`；只有使用 `server.json` 中地址的才是 `release`。
+这样的构建在 `shell.info` 里是 `test`，调试版是 `development`；只有使用 `server.json` 中地址的才是 `release`。给测试者的构建见 [`test-build.zh-CN.md`](test-build.zh-CN.md)。
 
 协议、主机和端口在所有地方都要完全一致。
 
 ## 会拒绝什么
 
 - **把 `/api` 的回答当作页面或框架显示**，不论通过链接、表单、框架还是对象：返回 403。
+  指向页面中某个文件的链接，则改为[保存](shell.zh-CN.md#保存文件)。
 - **在页面的位置显示其他网站**：指向其他网站的链接在浏览器中打开；绕过这一步的，返回 403。
 - **同一主机的其他端口，或不加密的地址**，图片也一样：Cookie 不区分端口，会一起发出去。返回 403。
   **但其他网站把图片重定向到那里时，App 拦不住**：App 不知道有重定向，页面的策略也允许来自任何 https 地址的图片。与浏览器里一样，

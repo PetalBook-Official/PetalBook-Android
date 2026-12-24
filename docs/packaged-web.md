@@ -37,13 +37,14 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleDebug
 
 https, a host in small letters, and a port if it is not 443; anything else ends the build, which does not print what it was given. **Such an address
 belongs in no file of this repository.** `shell.info` calls such a build `test`, and a debug build `development`; only one with the address of
-`server.json` is a `release`.
+`server.json` is a `release`. The build for testers is in [`test-build.md`](test-build.md).
 
 Scheme, host and port are compared exactly, everywhere.
 
 ## What is refused
 
 - **An answer of `/api` as a page or in a frame,** however it was asked for: a link, a form, a frame, an object. 403.
+  A link to a file of a page is [saved](shell.md#saving-files) instead.
 - **Any other site in the page's place.** Links to them open in the browser; what gets past that is answered with 403.
 - **Our host at another port, or without encryption,** also for a picture: a cookie knows no port, so it would be sent along. 403.
   **Not when another site redirects a picture there:** the app does not hear of redirects, and the page's policy lets pictures come from any https

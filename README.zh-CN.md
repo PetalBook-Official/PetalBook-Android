@@ -6,14 +6,14 @@
 
 Android 手机、平板和折叠屏上的 PetalBook。
 
-**状态：App 内置网页界面，有底部栏，接上了系统返回，可以用密码或邮件验证码登录。还不连接官方服务器，也没有可以安装的版本。**
+**状态：App 内置网页界面，有底部栏，接上了系统返回，可以用密码或邮件验证码登录，能选择、保存和分享文件。还不连接官方服务器，也没有可以安装的版本。**
 
 ## 本仓库的内容
 
 一层薄的原生外壳，内容使用 PetalBook 自己的网页界面。界面来自
 [PetalBook Core](https://github.com/PetalBook-Official/PetalBook-Core)，随 App 一起打包，只有数据来自服务器。
 
-- **原生**：窄窗口的底部栏、返回、窗口边缘、页面周围的深浅色。以后还有：经过其他网站登录、通行密钥、系统分享、文件、通知、快速记录。
+- **原生**：窄窗口的底部栏、返回、窗口边缘、页面周围的深浅色，选择、保存和分享文件。以后还有：经过其他网站登录、通行密钥、通知、快速记录。
 - **网页版**：其余全部。新功能只在网页版写一次，所有平台都能使用。
 
 设计见 Core 的
@@ -23,6 +23,7 @@ App 与网页内容之间的约定。写这个 App 之前的测量结果见
 
 - [`docs/shell.zh-CN.md`](docs/shell.zh-CN.md)：外壳的行为
 - [`docs/packaged-web.zh-CN.md`](docs/packaged-web.zh-CN.md)：包内的界面，以及哪些请求可以通过
+- [`docs/test-build.zh-CN.md`](docs/test-build.zh-CN.md)：测试版的构建，以及 Google Play 需要什么
 - [`docs/checks.zh-CN.md`](docs/checks.zh-CN.md)：检查了什么、在什么设备上、怎样重做
 
 ## 系统要求

@@ -30,6 +30,8 @@ frame again, and `Call` checks every payload before anything is done with it.
 | Listed | What it does here |
 |---|---|
 | `shell.info` | `{app, bridge, os, channel}` |
+| `share.send` | [Sharing](#sharing) |
+| `downloads.state`, `downloads.show`, event `downloads.changed` | [Saving files](#saving-files) |
 | `link.openExternal` | http, https and mailto, in the browser or the mail app. Never the app's own address |
 | `theme.set` | [Light and dark](#light-and-dark) |
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
@@ -43,7 +45,8 @@ bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the k
 
 The app's own script uses the same channel for a few things that are not in the contract: `document.starts`, so that a new
 document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`
-or `back.missed`, whether the page got the event `nav.back` in time. Where the web does not say `index` in `nav.page`, the place of the entry
+or `back.missed`, whether the page got the event `nav.back` in time; `file.fetch`, `file.begin`, `file.part` and `file.end`,
+and the event `file.wanted`, for [files to be saved](#saving-files). Where the web does not say `index` in `nav.page`, the place of the entry
 in the history, the script adds it from `history.state.idx`. Without it the app could not tell a step on from a step back, or
 know which picture is the one before.
 
@@ -239,6 +242,9 @@ If the same cookie is still there after 20 s, or after a start, the answer was l
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
 who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
+Cleared are also the list of [downloads](#saving-files) with what is still coming, and the copies of [chosen files](#choosing-files). **Files that were saved stay** in the
+phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.
+
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.
 
@@ -247,9 +253,53 @@ keeps these on the device without asking at a sign-out and shows them to their o
 
 **A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.
 
+## Choosing files
+
+A file input opens the system's chooser, which needs no permission (`Choosing`). It is asked for the types the page names; for endings that it knows no type
+for, such as `.md`, for every file, and the page checks. Where all that is asked for is pictures, the camera is offered beside it: the system's camera app
+takes one picture, into a file of the app's. Every way out answers the input, also back, cancel and an app that fails, so that it can be pressed again.
+
+**An upload is whole or does not begin.** The web view believes the size that another app names. So the app compares it with the file itself, and
+where the two differ, or there is none, as with a file that is still in a cloud, it copies the file first, and says so after half a second, with
+"Cancel". A stream that breaks off, or a phone without room, gives no file and a message. The copies are in the app's cache until another page is loaded, the
+app starts or the person signs out.
+
+Another app cannot name a file of ours: its answer must be a `content:` address of another app's (`Picking.isAllowed`).
+
+## Saving files
+
+The web view saves nothing itself. What the person saves goes into the phone's Downloads, without a permission (`Downloads`, `Saved`).
+
+| Where the file comes from | How |
+|---|---|
+| The server: a link with `download` to `/api`, or one that opens a file of a page | The app fetches it, with the session |
+| The page: `blob:` and `data:` | `bridge.js` hands it over in parts. The page's policy forbids to read a `blob:` address, so the script remembers what the page made one for |
+
+- **The session goes to our own address alone.** The address is compared as everywhere, no redirect is followed, and steps of a sign-in are not fetched.
+- **Half a file is never seen as a whole one.** The system keeps a file hidden from everybody until the app says that it is complete, and that is said only when
+  the size is right and all is on the disk. What fails or is cancelled is deleted at once; what is left after the app was ended, at the next start.
+  Where the server names no size, only a break of the connection can be noticed.
+- **A download lives as long as the app does.** In the background Android may end the app; the list then says that it was stopped, and "Try again" begins anew.
+  Going on by itself would need a permission for notifications and a service, and is left for later.
+- The name comes from the server, else from the link; without a path, control characters or marks that turn the direction of the text, and no longer than
+  200 bytes (`FileName`). The system adds a number to a name that is there already.
+- After 30 s without a byte the app gives up. The list then says why: no connection, no room, signed out, not there any more, or refused.
+
+A message over the page says that a download begins, is done or has failed, and leads to the list. The list is the app's own, at the lower edge
+(`DownloadsSheet`): cancel, try again, open, share, clear. `downloads.show` opens it, and closes it where it is open. It holds the last 50, without what is
+in the files. Another app gets the right to read a file only as the person opens or shares it.
+
+**Known in Core:** in a narrow window the icon in the top bar does not appear with the first download, only after the page is loaded anew. The message is
+there in any case.
+
+## Sharing
+
+`share.send` `{text?, url?}` opens the system's share sheet, with the address on a line of its own; only http and https. A file is shared from the list of
+downloads. Core's web does not call `share.send` yet.
+
 ## Other apps
 
-A link to another site opens in the browser, and only after a press. The page itself can ask for it with
+A link to another site opens in the browser, and only after a press; in the same window `bridge.js` sends it there, before the web view tries it. The page itself can ask for it with
 `link.openExternal`. A link to a file of the interface, or to what a phone does not have, leads nowhere.
 
 ## Before a release
@@ -259,5 +309,5 @@ A link to another site opens in the browser, and only after a press. The page it
 
 ## Not here yet
 
-The official server, signing in over another site or with a passkey, the share sheet, choosing files, downloads, notifications, updates of the
-interface. A link to a file of the server does nothing for now.
+The official server, signing in over another site or with a passkey, receiving what other apps share (Core's web has no part for it yet),
+downloads that go on without the app, notifications, updates of the interface.

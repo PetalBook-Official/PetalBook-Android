@@ -9,14 +9,14 @@ these; the measures under [With the finger](#with-the-finger) and the rest with 
 
 ## The build
 
-`./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`, with Gradle 9.9.4 and JDK 21 on Linux:
+`./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`, and for the testers' build `lintInternal assembleInternal bundleInternal`, with Gradle 9.9.4 and JDK 21 on Linux:
 
 | What | Result |
 |---|---|
-| Unit tests | 180, all passed |
-| Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 9.4 MB (9,398,118 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.6 MB (5,644,885 bytes), unsigned; nothing of the test server is in it |
+| Unit tests | 199, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
+| Debug package | 9.6 MB (9,634,369 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.7 MB (5,684,550 bytes), unsigned; nothing of the test server is in it |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -85,6 +85,48 @@ Against PetalBook's own server on the same computer, with made-up accounts; its 
 | The stream of events; an upload of 3 MB ¹ | Open; stored |
 
 Providers and single sign-on were tried with made-up steps, not with a real one. Not tried: moving to another phone.
+
+### Files
+
+The same server and accounts, Android 17 with WebView 149 and Android 11 with WebView 147, the same on both unless said otherwise. A small app of its own
+(`tools/files-app`) was the only one to answer for files, so that what it gave was known. "Whole" is by SHA-256.
+
+| Choosing | Result |
+|---|---|
+| A file of 200 kB and one of 100 MB, the size said, not said, and said wrongly (200 kB only) | Whole at the server. What had no right size was copied first; 100 MB took 5 s, with the upload |
+| No name, no size; a file that takes 6 s to come | Whole; "Reading the file…" with "Cancel" |
+| Three at once: `会议 记录 #1.pdf`, `b%20c.txt`, `😀.png` | Whole, with these names |
+| Cancelled; an answer without a file; a file that breaks off, with its size said and not | The input gets nothing, and opens again |
+| A name with `../` in it | Its last part alone |
+| Another app names a file of ours, as `content:`, for another user, as `file:`; or a provider that does not exist | Not taken |
+| Endings only (`.md`); one file; pictures | Every kind of file; one alone; the camera beside the files |
+| A picture by the camera; left without one | Whole; nothing, and no empty file |
+| Another app asks for the picture just taken, and for the app's settings by a path with `..` | Refused |
+
+| Saving | Result |
+|---|---|
+| From the server: Chinese name, the same again, `../../up.txt`, `.hidden`, a mark that turns the text, 120 characters, no size, empty, 100 MB in 6 to 7 s | Whole each time; the second one is `… (1).pdf`; `up.txt`, `hidden`, without the mark, shortened with its ending |
+| Made by the page: a table of 200 kB, one whose link is in no document, `data:` | Saved; the one in no document is called `download.csv` |
+| The connection breaks, with and without a size; nothing more comes for 30 s; no network; 401; 404; a page instead of the file | Nothing is left, and the list says why |
+| A redirect to another site, to another port, and within the server | Refused; nothing reached the other addresses |
+| A link with `download` to another site or port, to a step of a sign-in, to a file of the interface | Not fetched |
+| "Try again" after a break | Whole |
+| Cancelled in the middle | Nothing is left, nor in the list |
+| The app ended in the middle | The hidden part is gone after the next start, and the list says that it was stopped |
+| The page loaded anew in the middle | It goes on, and is whole |
+| 60 MB of room: a download and a chosen file of 200 MB | "No room", nothing is left |
+| Opened, and shared, with another app | It gets the file whole. Taken away from Downloads meanwhile: a message |
+| `share.send` with a text and an address, with an address; empty, `javascript:`, `content:` | Shared; refused |
+| Signed out with one saved, one on its way and a copied file | The list, the one on its way and the copy are gone; the saved file is there |
+| The session ended on the server; then somebody else signs in | The list stays; then it is empty |
+| The message and the list, light and dark (dark on Android 17 only) | As drawn |
+
+### The build for testers
+
+Android 11 with WebView 147. Without an address the build stops. Installed: "PetalBook 测试版", the icon with the band, version `0.1.0-test`; Android refuses `run-as`.
+Against the server on the same computer, at an address with a port: signed in with a password, still so after the app was ended, a picture and a file of 100 MB saved.
+**For this the package had the test authority added to it, and nothing else changed;** as it is built, it refused that server's certificate, as it should. It was not
+tried with a server on the internet, nor uploaded to Google.
 
 ### The keyboard's motion
 
@@ -302,7 +344,8 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…`; the script says what it is given. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
+`signin.mjs <check>…`; the script says what it is given. For files `tools/files-app/build.sh` makes the app that gives them, and
+`files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,
 `slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs` and `split.sh`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write

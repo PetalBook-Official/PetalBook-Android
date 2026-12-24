@@ -73,6 +73,16 @@ class PicturesTest {
         assertEquals("further", before())
     }
 
+    @Test fun aPageThatScrollsInABoxOfItsOwnSaysItselfWhereItStands() {
+        assertEquals(0, pictures.standsAt(null))
+        at(0, scroll = 349)
+        assertEquals(349, pictures.standsAt(null))
+        assertEquals(0, pictures.standsAt(0))
+        shoot("document", pictures.standsAt(null))
+        at(1)
+        assertEquals("document", before())
+    }
+
     @Test fun aPictureThatComesLateIsNotKept() {
         at(0)
         val ticket = ask()!!

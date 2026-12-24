@@ -9,6 +9,8 @@ data class KeyboardMove(
     /** In milliseconds. 0: it is there at once. */
     val duration: Int = 0,
     val curve: Curve? = null,
+    /** When the system began to move it, in milliseconds since 1970: the page's clock too. Null: nothing moves. */
+    val began: Long? = null,
 )
 
 /** The four numbers of a cubic Bézier. The system does not name its curve, it only says where it is at a time. */
@@ -55,9 +57,12 @@ class KeyboardMotion(private val after: (Long, () -> Unit) -> () -> Unit, privat
         if (moving.isEmpty()) settle()
     }
 
-    /** [duration] below 0: a finger leads it, and nobody knows where it ends. What it comes to is told then. */
-    fun starts(duration: Long, curve: Curve?) {
-        if (duration >= 0) say(KeyboardMove(height, duration.toInt(), curve.takeIf { duration > 0 }))
+    /**
+     * [now]: in milliseconds since 1970. [duration] below 0: a finger leads it, and nobody knows where it ends. What it comes
+     * to is told then.
+     */
+    fun starts(duration: Long, curve: Curve?, now: Long) {
+        if (duration >= 0) say(if (duration > 0) KeyboardMove(height, duration.toInt(), curve, now) else KeyboardMove(height))
     }
 
     fun ends(movement: Any) {

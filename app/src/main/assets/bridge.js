@@ -44,7 +44,10 @@
       handlers.get(name).add(handler)
       // Who starts to listen hears what covers the page now.
       if (name === 'insets' && insets) handler(insets)
-      if (name === 'keyboard' && keyboard?.height) handler({ ...keyboard, duration: 0 })
+      if (name === 'keyboard' && keyboard?.height) {
+        const { began, ...there } = keyboard
+        handler({ ...there, duration: 0 })
+      }
       return () => void handlers.get(name).delete(handler)
     },
   }

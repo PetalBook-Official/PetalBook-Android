@@ -51,11 +51,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private val motion = KeyboardMotion(Ticker(root)::after) { bridge.send("keyboard", said(it)) }
 
-    private fun said(move: KeyboardMove) = mapOf(
+    private fun said(move: KeyboardMove) = listOfNotNull(
         "height" to (move.height / activity.resources.displayMetrics.density).roundToInt(),
         "duration" to move.duration,
         "curve" to (move.curve?.run { listOf(x1, y1, x2, y2) } ?: "system"),
-    )
+        move.began?.let { "began" to it },
+    ).toMap()
 
     /** How much slower or faster than usual the person has set the system's animations. 0: there are none. */
     private fun animationScale() = Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -115,7 +116,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 if (isKeyboard(animation)) motion.comes(animation)
             }
             override fun onStart(animation: WindowInsetsAnimation, bounds: WindowInsetsAnimation.Bounds): WindowInsetsAnimation.Bounds {
-                if (isKeyboard(animation)) motion.starts((animation.durationMillis * animationScale()).toLong(), animation.interpolator?.let { Curve.of(it::getInterpolation) })
+                if (isKeyboard(animation)) motion.starts((animation.durationMillis * animationScale()).toLong(), animation.interpolator?.let { Curve.of(it::getInterpolation) }, System.currentTimeMillis())
                 return bounds
             }
             override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>) = insets
@@ -334,7 +335,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         bridge.goBack(press.number, press.until, began)
     }
 
-    private fun scrollNow() = ((page.view?.scrollY ?: 0) / activity.resources.displayMetrics.density).roundToInt()
+    private fun scrollNow() = page.view?.takeIf { it.canScrollVertically(1) || it.canScrollVertically(-1) }.let { view ->
+        pictures.standsAt(view?.run { (scrollY / resources.displayMetrics.density).roundToInt() })
+    }
 
     /** A touch anywhere in the window, before anything has it. */
     fun touched(event: MotionEvent) {

@@ -98,6 +98,8 @@ that gives it less, Android cuts it off.
 The web view tells the page of the keyboard only when that has arrived. `keyboard` says it before anything moves, so that
 the page can move along: the height it will have, how long it takes, and the curve. The form is in Core's
 `docs/design/apps.md` §7.8. The app changes nothing for it: the web view keeps its size, and nothing is pushed or scrolled.
+`began` is the time at which the system started the movement. The message needs a while to the page, and the page makes up
+for it on the way down.
 
 | What the system does | What the page is told |
 |---|---|

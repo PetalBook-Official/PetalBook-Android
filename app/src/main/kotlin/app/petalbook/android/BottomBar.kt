@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -20,6 +21,7 @@ import android.widget.TextView
  * The bar at the bottom of a narrow window. The web says what it shows (`nav.bar`) and what a press does; the app draws it
  * and reports every press (`nav.select`). It never selects an entry by itself.
  */
+@SuppressLint("ViewConstructor") // Made in code only, never from a layout.
 class BottomBar(context: Context, private val entries: List<NavEntry>, private val pressed: (NavEntry) -> Unit) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Number) = (value.toFloat() * density + 0.5f).toInt()
@@ -118,7 +120,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             addView(icon, LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(8) })
             addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(35); leftMargin = dp(2); rightMargin = dp(2) })
             // Its left edge a little right of the icon's middle, however wide the number is.
-            addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.LEFT).apply { topMargin = dp(4) })
+            addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.START).apply { topMargin = dp(4) })
             for (part in listOf(icon, label, count)) part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             isFocusable = true
             tag = entry.id

@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
@@ -9,6 +10,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 /** Carries calls and events between the page and the app. What a call means is the [answer]'s part. */
+@SuppressLint("RequiresFeature") // MainActivity asks isSupported before there is a bridge.
 class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null

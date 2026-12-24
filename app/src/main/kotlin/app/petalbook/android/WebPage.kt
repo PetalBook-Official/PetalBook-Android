@@ -74,7 +74,7 @@ class WebPage(
         asked = null
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled") // The interface is a program, and nothing but it is shown here.
     private fun make(): WebView {
         val new = WebView(activity)
         new.settings.apply {

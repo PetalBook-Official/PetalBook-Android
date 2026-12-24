@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- The drawn name beside the mark, taken over unchanged. -->
+    <issue id="VectorPath">
+        <ignore path="src/main/res/drawable/logo_dark.xml" />
+        <ignore path="src/main/res/drawable/logo_light.xml" />
+    </issue>
+</lint>

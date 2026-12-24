@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** A page of the app's own, in place of the interface: only for what the interface cannot say itself. */
+@SuppressLint("ViewConstructor") // Made in code only, never from a layout.
 class Notice(context: Context, ground: Ground, title: Int, text: Int, action: Int, act: () -> Unit) : ScrollView(context) {
     init {
         val look = Look.of(ground.dark)

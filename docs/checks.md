@@ -165,6 +165,86 @@ WebViews. 140.0.7339.0 and 147 draw them all. So the app asks for 140.
 **Known in Core:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
 being repaired there.
 
+## The engine, before it is in the app
+
+The app has no engine yet. Core's Go engine with SQLite was tried as a library, bound with gomobile, in a test app of its own:
+Android 14 (API 34, x86_64) on an emulator with 2 cores and 3 GB, made-up pages, on a computer with other work, so that times are rough. Core `a95d5fda`, built with
+Go 1.27.5, unless another commit is named. The index had Core's limit for phones (`filestore.PhoneIndex`), and pages came in batches of 40 files.
+Memory is what the process holds beyond files (`RssAnon` and swap), above the start of the measurement; the target is 60 MB. A save is to wait less than 1 s.
+
+**What to know first:** the library is to be built with [Go's memory setting](#gos-memory-setting). Without it, 9 of 30 first intakes were over the target.
+
+| First intake, three rounds each | Longest wait of a save | Memory as built | With the setting |
+|---|---|---|---|
+| 10,000 pages, empty store | 0.46 to 0.90 s | 41 to 69 MB | 40 to 43 MB |
+| 10,000 pages, a page of one's own there | 0.52 to 0.83 s | 51 to 65 MB | 39 to 42 MB |
+| 20,000 pages, empty store | 0.49 to 0.58 s | 55 to 63 MB | 51 to 55 MB |
+| 20,000 pages, a page of one's own there | 0.47 to 0.52 s | 59 to 70 MB | 50 to 52 MB |
+
+The 30 are the 12 of this table and 18 more, which looked for the cause of the memory. In one of the 18 a save waited 1.04 s; why is not known.
+
+The index, with the commits before it (two or three rounds each):
+
+| | Pages | `63639603` | `25e59ea1` | `0d738738` | `a95d5fda` |
+|---|---|---|---|---|---|
+| First index, memory | 10,000 | 81 to 90 MB | 41 to 49 MB | 42 to 50 MB | Not measured |
+| First index, memory | 20,000 | 114 to 126 MB | 48 to 61 MB | 51 to 59 MB | 51 and 61 MB |
+| Index built again, memory | 20,000 | 97 to 98 MB | 33 to 34 MB | 34 to 37 MB | 32 to 33 MB |
+| Longest wait of a save meanwhile | 20,000 | 21.9 to 30.3 s | 21.3 to 56.8 s | 0.17, 0.37 and 1.59 s | 0.10 to 0.12 s |
+
+| What | Result |
+|---|---|
+| The process killed in a first intake, 20 times: 8 while it is planned, 8 while files are placed, 4 after its end | None of 11,737 answered saves was lost, and each intake went on and ended whole |
+| Killed while pages were saved, 7 times around the first index, of which 4 surely while it was built, and 7 times while it was built again and again (`0d738738`) | None of 1,861 answered saves was lost |
+| A part received, then no network: a first copy, a later set with an unsent edit, one with an open draft | Taking in ends after 1 to 77 ms, and the processor is idle afterwards (4 to 16 ms in 70 s). With the network back all of it came, and what was not sent stayed so |
+| A folder of 200 pages renamed or moved (`0d738738`) | 0.31 to 1.12 s |
+
+### Go's memory setting
+
+On Linux, Go gives memory back to the system at once. On Android it only marks it (`MADV_FREE`), and the system goes on counting it until
+it needs it: 17 to 37 MB at the peak of an intake. `madvdontneed=1` makes Go give it back at once there too. The ways to set it, in Go 1.27.5:
+
+| Way | Works | Why |
+|---|---|---|
+| `GODEBUG`, documented, set by the app with `Os.setenv` before the library is loaded | No: tried 3 times, and in one intake | On Android, Go starts a library with an empty list of environment variables of its own (`rt0_android_arm64.s`, `rt0_android_amd64.s`). It does not see the app's |
+| `os.Setenv("GODEBUG", …)` in Go | No: tried 3 times | This setting is read only once, as Go starts |
+| `//go:debug` in the main package, or `godebug` in `go.mod`, documented | No: the build stops | Only the settings listed in Go's `internal/godebugs` are allowed, and this one is not among them |
+| `-ldflags "-X runtime.godebugDefault=…"` | **Yes:** tried 3 times, and in 15 intakes | The value is in the library before Go starts |
+
+So the library is built with
+
+```sh
+gomobile bind -ldflags="-s -w -X runtime.godebugDefault=madvdontneed=1" …
+```
+
+This is the variable in which `go build` itself puts the defaults of `//go:debug`, but setting it by hand is not documented. Two things follow:
+
+- **It takes the place of those defaults.** If the library ever has `//go:debug` lines, or a `go.mod` that asks for the defaults of an older Go, they
+  are lost without a message. Then all of them belong in the one value, with commas between them (`go list -f '{{.DefaultGODEBUG}}'` shows them).
+- **It can stop working without a message.** The linker says nothing about a variable that does not exist, and looking for the text in the library proves
+  nothing: it can be there without any effect. Only the behaviour tells.
+
+The check, for a test on a device or an emulator that runs with each new Go version, in Go, inside the app's process, before the engine is opened:
+
+1. `debug.FreeOSMemory()`, then read `RssAnon` in `/proc/self/status` and `LazyFree` in `/proc/self/smaps_rollup`.
+2. Take 32 MB, write one byte to each 4 KB, and read `RssAnon` again: it must have grown by more than 16 MB, or the check says nothing.
+3. Let go of the block, `debug.FreeOSMemory()`, and read both again. The setting is in force when each is less than 16 MB above its first value.
+   `RssAnon` is the one that decides; `LazyFree` only catches marked memory that the system has begun to take back.
+
+Tried in the test app's process, 3 times for each way, 0.2 to 0.7 s each:
+
+| | `RssAnon` still higher afterwards | `LazyFree` higher | The check says |
+|---|---|---|---|
+| As built | 39 to 43 MB | 34 MB | Not in force |
+| `GODEBUG` set by the app before | 39 to 43 MB | 31 MB, once 0 | Not in force |
+| `os.Setenv` in Go | 39 to 44 MB | 31 to 34 MB | Not in force |
+| Built in with `-ldflags` | 2 to 6 MB | 0 | In force |
+
+### Not verified
+
+No phone, no arm64, no f2fs, and for these numbers only Android 14. Whether Android ends an app sooner for memory that is only marked. The setting
+together with kills or a lost network. How the app asks the server again: Core has no code for that yet, the test app had its own.
+
 ## Again
 
 ```sh

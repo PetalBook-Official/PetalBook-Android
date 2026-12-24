@@ -7,6 +7,7 @@
   const waiting = new Map()
   const handlers = new Map()
   let insets = null
+  let keyboard = null
   let last = 0
   const ask = (name, payload) =>
     new Promise((resolve, reject) => {
@@ -16,6 +17,7 @@
     })
   const emit = (name, payload) => {
     if (name === 'insets') insets = payload
+    if (name === 'keyboard') keyboard = payload
     for (const handler of [...(handlers.get(name) ?? [])]) handler(payload)
   }
   port.onmessage = ({ data }) => {
@@ -42,6 +44,10 @@
       handlers.get(name).add(handler)
       // Who starts to listen hears what covers the page now.
       if (name === 'insets' && insets) handler(insets)
+      if (name === 'keyboard' && keyboard?.height) {
+        const { began, ...there } = keyboard
+        handler({ ...there, duration: 0 })
+      }
       return () => void handlers.get(name).delete(handler)
     },
   }

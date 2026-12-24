@@ -15,7 +15,7 @@ class EdgesTest {
 
     @Test fun theBarCountsWithWhatIsUnderIt() {
         val edges = edges(phone(), shown)
-        assertEquals(Edges(Sides.NONE, true, 48, Insets(52, 0, 88, 0)), edges)
+        assertEquals(Edges(Sides.NONE, true, 48, Insets(52, 0, 88, 0), 0), edges)
     }
 
     @Test fun aDocumentKeepsOnlyTheSystemsBarClear() {
@@ -41,6 +41,7 @@ class EdgesTest {
         val edges = edges(phone(keyboard = 600), shown)
         assertFalse(edges.showsBar)
         assertEquals(0, edges.insets.bottom)
+        assertEquals(600, edges.keyboard)
     }
 
     @Test fun theStripOfAKeyboardOnTheDeskLiesUnderTheBar() {
@@ -56,8 +57,15 @@ class EdgesTest {
         // The page ends above the system's bar already.
         assertEquals(Insets(0, 0, 64, 0), edges.insets)
         assertEquals(Insets(0, 0, 0, 0), edges(phone(clears = false), document).insets)
-        // The web view counts the keyboard from the window's lower edge.
-        assertEquals(Sides(0, 104, 0, 0), edges(phone(keyboard = 600, clears = false), shown).padding)
+        // The page keeps its size when the keyboard comes, and ends above the lower end of that.
+        val typing = edges(phone(keyboard = 600, clears = false), shown)
+        assertEquals(edges.padding, typing.padding)
+        assertEquals(0, typing.insets.bottom)
+        assertEquals(552, typing.keyboard)
+        // Of the strip of a keyboard on the desk, too, only what is over the page.
+        val strip = edges(phone(keyboard = 96, clears = false), shown)
+        assertEquals(24, strip.keyboard / 2)
+        assertEquals(24 + 64, strip.insets.bottom)
     }
 
     @Test fun aWideWindowHasNoBar() {

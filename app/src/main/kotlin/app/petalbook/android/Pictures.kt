@@ -3,7 +3,7 @@ package app.petalbook.android
 /** Which entry of the history is on the screen: `nav.page`, Core's docs/design/apps.md §7.6. */
 data class PageEntry(
     val key: String,
-    /** How far the window is scrolled, in CSS pixels. */
+    /** How far the page is scrolled, in the window or in a box of its own, in CSS pixels. */
     val scroll: Int,
     /** Changes with whatever makes older pictures wrong: the person, the space, the colors, the language. */
     val scope: String,
@@ -60,6 +60,12 @@ class Pictures<B : Any> {
         if (isOther || page.isPrivate) epoch++
         return isOther
     }
+
+    /**
+     * How far the page is scrolled. [window]: how far the window is; null where it has nothing to scroll. The page then
+     * scrolls in a box of its own, as a document does, and only it knows how far.
+     */
+    fun standsAt(window: Int?) = window ?: current?.scroll ?: 0
 
     /** [scroll]: where the page is seen to stand; the page itself says so only once it has come to rest. Null: no picture is to be taken now. */
     fun ask(scroll: Int, size: Size, hasBar: Boolean): Ticket? {

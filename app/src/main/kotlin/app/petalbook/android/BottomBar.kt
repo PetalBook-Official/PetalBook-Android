@@ -36,6 +36,8 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private var look = Look.of(false)
     private var shown = false
     val isUp get() = shown
+    /** Still to be seen, until the keyboard has covered it. */
+    private var stands = false
 
     /** Of the entries, without what is under them. */
     val entriesHeight = dp(HEIGHT)
@@ -75,12 +77,14 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         if (layoutParams.height != height) layoutParams = layoutParams.apply { this.height = height }
     }
 
-    fun show(show: Boolean, animated: Boolean) {
+    fun show(show: Boolean, move: BarMove) {
         if (show == shown) return
         shown = show
         animate().cancel()
         val away = (entriesHeight + paddingBottom).toFloat()
-        if (!animated) {
+        stands = move == BarMove.UNDER_KEYBOARD && !show
+        if (stands) return
+        if (move != BarMove.SLIDES) {
             translationY = if (show) 0f else away
             visibility = if (show) VISIBLE else INVISIBLE
             return
@@ -88,6 +92,13 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         if (show && visibility != VISIBLE) translationY = away
         visibility = VISIBLE
         animate().translationY(if (show) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
+    }
+
+    /** The keyboard has arrived. */
+    fun covered() {
+        if (!stands) return
+        stands = false
+        visibility = INVISIBLE
     }
 
     private fun draw() = items.forEach { it.draw() }

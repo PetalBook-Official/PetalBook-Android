@@ -138,8 +138,8 @@ Only the page knows what back would do. `WebView.canGoBack` leaves out steps tha
   over a new document. The page answers each with `nav.back.done` `{result, n}`, in order. An answer to any other number than
   those that are waited for changes nothing. A web that knows no numbers gives one answer for all that wait.
 - From Android 13 on this is a callback that is registered only while back is the app's; before, the back key.
-- **A page that is busy** has a second to go back; after that the press is no longer its own, and half a second later the
-  app goes to the background. While it takes none, further presses are
+- **A page that is busy** has a second to go back; after that the press is no longer its own, and if the page says nothing for
+  half a second more, the app goes to the background. While it takes none, further presses are
   sent too, and have no longer than the first. Once it took one, the next has a second of its own.
 - With the keyboard up, the first back only puts the keyboard away. That is the system's, and nothing is registered anew
   meanwhile: it would take that back away from the keyboard.
@@ -169,8 +169,9 @@ first led to another page, the picture is lifted all the same: what was left doe
 did not get in time is not waited for. A second back never leaves the app: where nothing is before any more, it does nothing.
 
 Once the picture, or the plain ground, has faded, the app sends `nav.back.gone` `{n}` with the number of the back that
-the picture was for, so that the page may scroll and move again. It is sent once, and not after `stayed` or `asking`. If the app went to the background meanwhile, it is
-sent when it comes back. A web that does not know the event ignores it.
+the picture was for, so that the page may scroll and move again. It is sent once, and not
+after `stayed` or `asking`. If the app went to the background meanwhile, it is sent when it comes back. After a back for something
+in the page it is sent at once: the page may take it for one to another page by then, and would wait for a picture's end. A web that does not know the event ignores it.
 
 Where nothing is drawn there is no such time: of two quick presses on the second page, the second leaves the app.
 

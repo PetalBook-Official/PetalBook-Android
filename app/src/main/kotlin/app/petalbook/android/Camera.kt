@@ -23,7 +23,7 @@ class Camera(
     /** The page has come just now, and is still on its way or shows the one before. */
     private var isNew = false
     private var visit = 0L
-    /** Until then something is still on its way out over the page. */
+    /** Until then the page itself is on its way in, or something is on its way out over it. */
     private var clearFrom = 0L
     private val soon = Runnable {
         page()?.postVisualStateCallback(visit, object : WebView.VisualStateCallback() {
@@ -35,22 +35,28 @@ class Camera(
         })
     }
 
-    fun isElsewhere(other: Boolean) {
+    /** [slides]: the page may draw its own way in. Under a picture of ours it does not. */
+    fun isElsewhere(other: Boolean, slides: Boolean) {
         if (other) {
             isNew = true
             visit++
+            isClearIn(if (slides) COMES else FADES)
         }
         shootLater()
     }
 
-    fun shootLater(milliseconds: Long = if (isNew) COMES else RESTS) {
+    private fun isClearIn(milliseconds: Long) {
+        clearFrom = maxOf(clearFrom, SystemClock.uptimeMillis() + milliseconds)
+    }
+
+    fun shootLater() {
         root.removeCallbacks(soon)
-        root.postDelayed(soon, maxOf(milliseconds, clearFrom - SystemClock.uptimeMillis()))
+        root.postDelayed(soon, maxOf(RESTS, clearFrom - SystemClock.uptimeMillis()))
     }
 
     /** What lay over the page was closed, and still fades. */
     fun layerGoes() {
-        clearFrom = SystemClock.uptimeMillis() + FADES
+        isClearIn(FADES)
         shootLater()
     }
 

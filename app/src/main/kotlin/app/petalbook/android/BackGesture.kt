@@ -170,9 +170,17 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
             // Two backs that come at once never lead out of the app.
             BackState.Does.NONE -> if (!isPast(now.finger) && !isWaiting) page.leaveApp()
             // The touch itself may have closed what this back was for: the page can only tell by when it began.
-            BackState.Does.WEB -> send(now.finger?.at)
+            BackState.Does.WEB -> {
+                val began = now.finger?.at
+                val number = send(began)
+                // The page may know better by now, that it leads to another page, and take it that a picture lies over it.
+                if (began != null) page.gone(number)
+            }
             BackState.Does.SHELL -> {
-                if (!now.isDrawn) return send(null)
+                if (!now.isDrawn) {
+                    send(null)
+                    return
+                }
                 val number = page.back(now.finger?.at ?: clock.now())
                 sent++
                 owesGone = number
@@ -183,11 +191,12 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         }
     }
 
-    private fun send(began: Long?) {
+    private fun send(began: Long?): Int {
         sent++
         val number = page.back(began)
         // The picture stays until this one has its answer too, but no longer than its own time.
         cover?.open?.add(number)
+        return number
     }
 
     /** The system tells the end of a gesture late: the next finger may be down by then, and is another. */

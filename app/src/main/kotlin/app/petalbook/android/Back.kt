@@ -84,6 +84,11 @@ class Back(private var sent: Int = 0) {
         moves++
     }
 
+    /** The page was too busy to get the press of this number in time. It is alive again: the app is not left for it. */
+    fun missed(number: Int) {
+        if (number in settled + 1..sent) settled = number
+    }
+
     /** The time of [press] is over. True: the page has taken nothing since, and the app does not wait for it any longer. */
     fun isStuck(press: Press): Boolean {
         if (press.number <= settled || press.moves != moves) return false

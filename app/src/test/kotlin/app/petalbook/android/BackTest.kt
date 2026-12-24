@@ -124,6 +124,20 @@ class BackTest {
         }
     }
 
+    @Test fun aPageThatIsAliveAgainIsNotLeftForAPressItMissed() {
+        val back = Back()
+        val first = back.press(0)
+        val second = back.press(300)
+        back.took(first.number)
+        back.missed(second.number)
+        assertFalse(back.isStuck(second))
+        // The next has a time of its own.
+        assertEquals(5_000 + Back.PAGE, back.press(5_000).until)
+        // One that was missed after the app was left, or never sent, is none.
+        back.missed(9)
+        assertEquals(4, back.press(5_000).number)
+    }
+
     @Test fun everyPressHasTheNextNumberWhateverHappens() {
         val back = Back()
         assertEquals(1, back.press(0).number)

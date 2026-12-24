@@ -261,12 +261,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             is Call.Page -> {
                 barWish.isOn(call.page.key)
-                camera.isElsewhere(pictures.page(call.page))
+                camera.isElsewhere(pictures.page(call.page), slides = !gesture.isWaiting)
                 hides(call.page.isPrivate)
             }
             is Call.BackDone -> gesture.answered(call.number, call.arrived)
             is Call.WentBack -> back.took(call.press)
-            is Call.MissedBack -> gesture.lost(call.press)
+            is Call.MissedBack -> {
+                back.missed(call.press)
+                gesture.lost(call.press)
+            }
             is Call.Bar -> {
                 val first = !barWasShown
                 bar = call.bar

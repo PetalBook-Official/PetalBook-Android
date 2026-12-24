@@ -83,14 +83,28 @@ class BackGestureTest {
         assertEquals(listOf("put back"), drain())
     }
 
+    @Test fun aBackThatNothingWasDrawnForSaysAtOnceThatNoPictureLiesThere() {
+        // The page had come to another state than the app knew of: for it, this one is for a page.
+        does(BackState.Does.WEB)
+        gesture.down()
+        gesture.taken()
+        gesture.invoked()
+        assertEquals(listOf("back 0", "gone 1"), drain())
+        // A key moves nothing in the page's eyes either.
+        gesture.invoked()
+        assertEquals(listOf("back null"), drain())
+    }
+
     @Test fun aPageThatNeverAnswersIsSeenAfterFourSeconds() {
         swipe()
         gesture.invoked()
         drain()
         pass(3_999)
         assertEquals(emptyList<String>(), drain())
+        assertEquals(0, frees)
         pass(1)
         assertEquals(listOf("lift"), drain())
+        assertEquals(1, frees)
         gesture.answered(last, true)
         assertEquals(emptyList<String>(), drain())
     }
@@ -115,7 +129,7 @@ class BackGestureTest {
         does(BackState.Does.WEB)
         swipe(Edge.LEFT, 0f, 0.1f, 0.3f)
         gesture.invoked()
-        assertEquals(listOf("backing begin 0.1 LEFT", "backing move 0.3 LEFT", "back 0"), drain())
+        assertEquals(listOf("backing begin 0.1 LEFT", "backing move 0.3 LEFT", "back 0", "gone 1"), drain())
         assertFalse(gesture.isWaiting)
         pass(5_000)
         assertEquals(emptyList<String>(), drain())
@@ -145,7 +159,7 @@ class BackGestureTest {
         gesture.progressed(0.2f)
         does(BackState.Does.NONE)
         gesture.invoked()
-        assertEquals(listOf("backing begin 0.2 LEFT", "back 0"), drain())
+        assertEquals(listOf("backing begin 0.2 LEFT", "back 0", "gone 1"), drain())
     }
 
     @Test fun withoutProgressAFingerThatClosedAMenuIsStillTold() {
@@ -156,7 +170,7 @@ class BackGestureTest {
         does(BackState.Does.SHELL)
         pass(400)
         gesture.invoked()
-        assertEquals(listOf("back 0"), drain())
+        assertEquals(listOf("back 0", "gone 1"), drain())
         // And the next one, by a key, is for the page.
         gesture.invoked()
         assertEquals(listOf("back null"), drain())
@@ -218,8 +232,9 @@ class BackGestureTest {
         repeat(2) { gesture.invoked() }
         drain()
         gesture.answered(2, true)
-        gesture.answered(1, false)
         assertEquals(listOf("lift"), drain())
+        gesture.answered(1, false)
+        assertEquals(emptyList<String>(), drain())
     }
 
     @Test fun anAnswerToAnotherBackChangesNothing() {
@@ -461,7 +476,7 @@ class BackGestureTest {
             gesture.started(Edge.LEFT)
             gesture.progressed(0.2f)
             gesture.invoked()
-            assertEquals(listOf("backing begin 0.2 LEFT", "back $from"), drain())
+            assertEquals(listOf("backing begin 0.2 LEFT", "back $from", "gone $last"), drain())
         }
     }
 

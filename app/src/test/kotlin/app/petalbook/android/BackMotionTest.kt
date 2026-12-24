@@ -26,4 +26,16 @@ class BackMotionTest {
     @Test fun thePageBeforeEndsInItsPlace() {
         for (motion in BackMotion.entries) assertEquals(0f to 0f, motion.gone.run { before to shade })
     }
+
+    @Test fun nothingBlankSlidesOut() {
+        for (motion in listOf(BackMotion.SLIDE, BackMotion.NUDGE, BackMotion.FADE)) {
+            assertEquals(BackGesture.Hold.YES, motion.holds(hasPicture = true, isTaken = false))
+            assertEquals(BackGesture.Hold.YES, motion.holds(hasPicture = true, isTaken = true))
+            assertEquals(BackGesture.Hold.SOON, motion.holds(hasPicture = false, isTaken = true))
+            assertEquals(BackGesture.Hold.NO, motion.holds(hasPicture = false, isTaken = false))
+        }
+        // It only gives way a little, and needs none.
+        assertEquals(BackGesture.Hold.YES, BackMotion.LITTLE.holds(hasPicture = false, isTaken = false))
+        assertEquals(BackGesture.Hold.NO, BackMotion.STILL.holds(hasPicture = true, isTaken = false))
+    }
 }

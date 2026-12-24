@@ -1,6 +1,7 @@
 package app.petalbook.android
 
 import app.petalbook.android.BackGesture.Edge
+import app.petalbook.android.BackGesture.Hold
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +11,7 @@ import org.junit.Test
 class BackGestureTest {
     private var time = 1_000_000L
     private var state = BackState(BackState.Does.SHELL, false)
-    private var animates = true
+    private var hold = Hold.YES
     private var frees = 0
     /** The number of the last back that was sent. */
     private var last = 0
@@ -19,7 +20,7 @@ class BackGestureTest {
     private fun drain() = log.toList().also { log.clear() }
 
     private val stage = object : BackGesture.Stage {
-        override fun begin(edge: Edge, asks: Boolean): Boolean { if (animates) log += "begin $edge${if (asks) " asks" else ""}"; return animates }
+        override fun begin(edge: Edge, asks: Boolean): Hold { if (hold == Hold.YES) log += "begin $edge${if (asks) " asks" else ""}"; return hold }
         override fun move(progress: Float) { log += "move $progress" }
         override fun giveUp() { log += "give up" }
         override fun leave() { log += "leave" }
@@ -511,11 +512,41 @@ class BackGestureTest {
     }
 
     @Test fun withLessMotionNothingIsDrawnAndNoTimeIsSaid() {
-        animates = false
+        hold = Hold.NO
         swipe(Edge.LEFT, 0.2f, 0.4f)
         gesture.invoked()
         assertEquals(listOf("back null"), drain())
         assertFalse(gesture.isWaiting)
+    }
+
+    @Test fun aPageThatHasNoPictureYetIsTakenHoldOfOnceItIsThere() {
+        hold = Hold.SOON
+        swipe(Edge.LEFT, 0.1f, 0.2f)
+        assertEquals(emptyList<String>(), drain())
+        hold = Hold.YES
+        gesture.progressed(0.3f)
+        gesture.invoked()
+        assertEquals(listOf("begin LEFT", "move 0.3", "back 0", "leave"), drain())
+    }
+
+    @Test fun aPageWhosePictureNeverCameGoesBackByItself() {
+        hold = Hold.SOON
+        swipe(Edge.LEFT, 0.1f, 0.2f)
+        gesture.invoked()
+        assertEquals(listOf("back null"), drain())
+        assertFalse(gesture.isWaiting)
+    }
+
+    @Test fun aPageThatWasNotTakenHoldOfIsNotTakenInTheMiddle() {
+        hold = Hold.NO
+        swipe(Edge.LEFT, 0.1f)
+        // Its picture is there by now: it would jump to the finger.
+        hold = Hold.YES
+        gesture.progressed(0.6f)
+        gesture.cancelled()
+        assertEquals(emptyList<String>(), drain())
+        swipe()
+        assertEquals(listOf("begin LEFT", "move 0.5"), drain())
     }
 
     @Test fun aPageThatAsksIsToldSoAndMayComeBack() {

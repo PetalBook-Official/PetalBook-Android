@@ -33,6 +33,17 @@ enum class BackMotion {
         FADE -> Look(0f, 0f, 0f, 0f)
     }
 
+    /**
+     * Once let go, what goes on out of the window is a picture of the page. Without one it would be blank: such a page is not
+     * taken hold of. That is so for one that has just been opened, and may still slide in, and for one that shows a secret.
+     */
+    fun holds(hasPicture: Boolean, isTaken: Boolean) = when {
+        this == STILL -> BackGesture.Hold.NO
+        this == LITTLE || hasPicture -> BackGesture.Hold.YES
+        isTaken -> BackGesture.Hold.SOON
+        else -> BackGesture.Hold.NO
+    }
+
     companion object {
         val REST = Look(0f, 1f, 0f, 0f)
         private const val BEHIND = 0.25f

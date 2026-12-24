@@ -28,6 +28,8 @@ class BackStage(
     private val color: () -> Int,
     /** Where the page stands, in CSS pixels. */
     private val scroll: () -> Int,
+    /** A picture of the page is being taken. */
+    private val isTaken: () -> Boolean,
     /** Nothing lies over the page or beside it any more. */
     private val isEmpty: () -> Unit,
 ) : BackGesture.Stage {
@@ -55,6 +57,8 @@ class BackStage(
     private var isThere = false
     /** Of the page before. Null: the plain ground stands for it. */
     private var picture: Bitmap? = null
+    /** Of the page that is held, as it was taken hold of. */
+    private var own: Bitmap? = null
 
     /** Something is moved, or lies over the page: no picture of the window is one of the page. */
     val isBusy get() = motion != BackMotion.STILL
@@ -74,12 +78,17 @@ class BackStage(
         visibility = View.VISIBLE
     }
 
-    override fun begin(edge: BackGesture.Edge, asks: Boolean): Boolean {
-        clear()
+    override fun begin(edge: BackGesture.Edge, asks: Boolean): BackGesture.Hold {
         val before = pictures.before(size())
         val isWide = root.width >= Edges.WIDE * activity.resources.displayMetrics.density
-        motion = BackMotion.of(isWide, ValueAnimator.areAnimatorsEnabled(), asks, before != Pictures.Before.Unknown)
-        if (motion == BackMotion.STILL) return false
+        val next = BackMotion.of(isWide, ValueAnimator.areAnimatorsEnabled(), asks, before != Pictures.Before.Unknown)
+        val image = pictures.ofCurrent(size(), scroll())?.image
+        val hold = next.holds(image != null, isTaken())
+        if (hold == BackGesture.Hold.SOON) return hold
+        clear()
+        if (hold == BackGesture.Hold.NO) return hold
+        motion = next
+        own = image
         side = if (edge == BackGesture.Edge.LEFT) 1 else -1
         val shot = (before as? Pictures.Before.Picture)?.shot
         picture = shot?.image
@@ -89,7 +98,7 @@ class BackStage(
             shade.visibility = View.VISIBLE
         }
         draw(BackMotion.REST)
-        return true
+        return hold
     }
 
     override fun move(progress: Float) = draw(motion.held(progress, LITTLE * activity.resources.displayMetrics.density / root.width.coerceAtLeast(1)))
@@ -129,11 +138,10 @@ class BackStage(
 
     override fun leave() {
         if (motion == BackMotion.LITTLE) return giveUp()
-        val left = pictures.ofCurrent(size(), scroll())?.image
         val now = look
         over.show(picture)
         overShade.visibility = View.VISIBLE
-        leaving.show(left)
+        leaving.show(own)
         if (barGoes) bar().alpha = 0f
         holder.translationX = 0f
         holder.alpha = 1f
@@ -179,6 +187,7 @@ class BackStage(
         animator?.cancel()
         animator = null
         picture = null
+        own = null
         for (view in layers) {
             view.visibility = View.GONE
             view.translationX = 0f

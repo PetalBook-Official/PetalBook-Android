@@ -7,10 +7,19 @@ package app.petalbook.android
 class BackGesture(private val stage: Stage, private val page: Page, private val clock: Clock, private val state: () -> BackState) {
     enum class Edge { LEFT, RIGHT }
 
+    /** Whether the page goes with the finger. */
+    enum class Hold {
+        YES,
+        /** Not without a picture of it, which is being taken. */
+        SOON,
+        /** Nothing is to move, and nothing of the rest is called. The page draws its own way. */
+        NO,
+    }
+
     /** What is seen. */
     interface Stage {
-        /** The page is taken hold of. False: nothing is to move (less motion), and then nothing of the rest is called. */
-        fun begin(edge: Edge, asks: Boolean): Boolean
+        /** The page is to be taken hold of. */
+        fun begin(edge: Edge, asks: Boolean): Hold
         /** [progress]: how far across the window the finger is, 0 to 1. */
         fun move(progress: Float)
         /** Given up: the page goes back to its place. */
@@ -126,11 +135,10 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
                 // A picture still lies over the page: the back counts, and is not drawn before that is gone.
                 if (!now.isDrawn && (progress <= 0f || now.isStill || isWaiting)) return
                 if (!now.isDrawn) {
-                    if (!stage.begin(now.edge, now.state.asks)) {
-                        now.isStill = true
-                        return
-                    }
-                    now.isDrawn = true
+                    val hold = stage.begin(now.edge, now.state.asks)
+                    now.isStill = hold == Hold.NO
+                    now.isDrawn = hold == Hold.YES
+                    if (!now.isDrawn) return
                 }
                 stage.move(now.progress)
             }

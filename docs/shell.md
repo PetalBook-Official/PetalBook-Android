@@ -155,7 +155,8 @@ What counts is what the page had said when the finger came down: a touch can clo
 |---|---|
 | `web` | The page's own layer. The app sends `nav.backing`, and the last progress again every 300 ms while the finger rests |
 | `shell` | The page, off a picture of the page before. The finger's own place is used; the system's progress comes some 150 ms after it |
-| `shell`, no picture known | The page, a small part of the way, over a plain ground |
+| `shell`, no picture of the page before | The page, a small part of the way, over a plain ground |
+| `shell`, no picture of the page itself | Nothing: it would be blank once the finger lets go. So it is in the first 0.65 s of a page, which may still slide in, and for one that shows a secret. `nav.back` goes without `began`, and the page draws its own way back |
 | `shell`, `asks` | The page, 16 dp at most, and back to its place |
 
 From 768 dp on nothing goes sideways: the page fades. With the system's animations off nothing is drawn at all, and

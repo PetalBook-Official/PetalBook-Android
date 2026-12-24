@@ -87,7 +87,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     init {
         root.addView(holder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addBar()
-        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow) {
+        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow, { camera.isTaking }) {
             gesture.uncovered()
             camera.shootLater()
         }

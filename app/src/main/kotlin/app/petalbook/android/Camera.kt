@@ -25,6 +25,8 @@ class Camera(
     private var visit = 0L
     /** Until then the page itself is on its way in, or something is on its way out over it. */
     private var clearFrom = 0L
+    private var taking = 0
+    val isTaking get() = taking > 0
     private val soon = Runnable {
         page()?.postVisualStateCallback(visit, object : WebView.VisualStateCallback() {
             override fun onComplete(id: Long) {
@@ -69,8 +71,12 @@ class Camera(
         val image = Bitmap.createBitmap(maxOf(1, root.width / PART), maxOf(1, root.height / PART), Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(activity.window, Rect(at[0], at[1], at[0] + root.width, at[1] + root.height), image, { result ->
-                root.post { if (result == PixelCopy.SUCCESS && page() === view) pictures.take(ticket, image) }
+                root.post {
+                    taking--
+                    if (result == PixelCopy.SUCCESS && page() === view) pictures.take(ticket, image)
+                }
             }, worker)
+            taking++
         } catch (_: IllegalArgumentException) {
             // The window has no surface (yet, or any more).
         }

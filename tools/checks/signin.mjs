@@ -1,13 +1,16 @@
 // Signing in and out, against PetalBook's own server on this computer (docs/checks.md): signin.mjs <check>…
 // ACCOUNTS: a JSON file {name: {email, password}} of made-up accounts there. MAIL: a file with a line of JSON {to, code} for each mail
-// that the server sent, which goes nowhere. PLACE: {space, page} that both accounts may write in. PERSON: whose account. Nothing of either file is printed.
+// that the server sent, which goes nowhere. PLACE: {space, page} that both accounts may write in. END_SESSIONS: a command that ends
+// the sessions of `ann` there, given her password. PERSON: whose account. Nothing of either file is printed.
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { adb, APP, note, page, sh, shot, sleep, start, stop } from './lib.mjs'
 
 const port = process.env.SERVER_PORT ?? 21500
 const accounts = JSON.parse(readFileSync(process.env.ACCOUNTS, 'utf8'))
-let { email, password } = accounts[process.env.PERSON ?? 'ann']
-const as = (name) => ({ email, password } = accounts[name])
+let username = process.env.PERSON ?? 'ann'
+let { email, password } = accounts[username]
+const as = (name) => { username = name; ({ email, password } = accounts[name]) }
 const place = process.env.PLACE ? JSON.parse(readFileSync(process.env.PLACE, 'utf8')) : null
 const mails = () => { try { return readFileSync(process.env.MAIL, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((m) => m.to === email) } catch { return [] } }
 let p
@@ -17,23 +20,32 @@ const press = async (name, ms = 20_000) => {
   const at = await p.until(name, `() => { const e = [...document.querySelectorAll('button,a,[role=menuitem],[role=button]')].filter((e) => e.getClientRects().length && !e.disabled && new RegExp(${JSON.stringify(name)}, 'i').test((e.getAttribute('aria-label') ?? '') + '|' + e.textContent)).at(-1); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }`, ms)
   await p.tap(...at); await sleep(700)
 }
-const type = async (text) => { sh(`input text '${text}'`); await sleep(500) }
-const field = async (selector) => { await p.until(selector, `() => { const e = document.querySelector(${JSON.stringify(selector)}); e?.focus(); return !!e }`); await p.run(`() => { document.activeElement.select?.() }`); sh('input keyevent 67'); await sleep(300) }
+/** Not by `input text`: a slow emulator loses letters of it. */
+const type = async (text) => { await p.send('Input.insertText', { text }); await sleep(500) }
+const field = async (selector) => { await p.until(selector, `() => { const e = document.querySelector(${JSON.stringify(selector)}); e?.focus(); return !!e }`); await p.run(() => document.activeElement.select?.()) }
+/** The page has either asked for the password at once, or first offers a code by email. */
+const usePassword = async () => { await p.until('the next step', `() => !!document.querySelector('input[type=password]') || [...document.querySelectorAll('button,a')].some((e) => /Use a password/i.test(e.textContent))`); if (!(await p.run(() => !!document.querySelector('input[type=password]')))) await press('Use a password') }
+/** Of a page that may be gone: signing out replaces it. */
+const ifThere = (f) => Promise.race([p.run(f), sleep(2500).then(() => null)])
 const words = () => p.run(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 400))
 const session = () => p.run(async () => { const s = await (await fetch('/api/session')).json(); return { user: !!s.user, why: s.endedReason } })
 const kept = () => p.run(() => Object.keys(localStorage).map((k) => k.replace(/\/.*/, '/…')).sort())
 const cookies = async () => (await p.send('Network.getAllCookies')).cookies.map(({ name, httpOnly, secure, sameSite, domain, path, expires }) => ({ name, httpOnly, secure, sameSite, ownHostOnly: !domain.startsWith('.'), path, days: Math.round((expires - Date.now() / 1000) / 86400) }))
-const step = () => sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`).match(/>(\w+)<\/string>/)?.[1] ?? 'none'
+const step = () => sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`).match(/"signing-out">(\w+)</)?.[1] ?? 'none'
 const server = (what) => p.run(`() => fetch('/api/check/${what}').then((r) => r.status)`)
 const away = (on) => { sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`); adb('reverse', ...(on ? ['--remove', `tcp:${port}`] : [`tcp:${port}`, `tcp:${port}`])) }
 
-const signIn = async (at = '/login') => {
-  await open(at)
-  await field('input[type=email], input[name=username], input[autocomplete*=username]'); await type(email); await press('^\\|?Continue')
-  await press('password'); await field('input[type=password]'); await type(password)
+const signIn = async () => {
+  await open('/login')
+  if ((await session()).user) { await checks.out(); await open('/login') }
+  await field('input[type=email], input[name=username], input[autocomplete*=username]'); await type(username); await press('^\\|?Continue')
+  await usePassword(); await field('input[type=password]'); await type(password)
   sh('input keyevent 66')
   await p.until('home', () => location.pathname !== '/login')
+  await noTour()
 }
+/** The web shows a new account around: once, and not here. */
+const noTour = async () => { await sleep(2500); if (await p.run(() => /Step 1 of/.test(document.body.innerText))) { await press('^\\|?Skip'); await sleep(1500) } }
 
 const checks = {
   async fresh() { sh(`pm clear ${APP}`); sh(`cmd locale set-app-locales ${APP} --locales en-US || true`); await open(); shot('signin-first'); note('first', { at: await p.run(() => location.pathname), text: await words() }) },
@@ -42,7 +54,7 @@ const checks = {
     shot('signin-offline'); note('no network', { text: await words() }); away(false); await sleep(8000); note('network back', { text: await words() })
   },
   async wrong() {
-    await open('/login'); await field('input'); await type(email); await press('^\\|?Continue'); await press('password')
+    await open('/login'); await field('input'); await type(username); await press('^\\|?Continue'); await usePassword()
     for (let i = 0; i < 12; i++) {
       await field('input[type=password]'); await type('wrong-' + i); sh('input keyevent 66'); await sleep(2500)
       const text = await p.run(() => [...document.querySelectorAll('[role=alert],[aria-live]')].map((e) => e.innerText).filter(Boolean).join(' / '))
@@ -70,9 +82,97 @@ const checks = {
   },
   async out() {
     await open('/me'); await press('Sign out|Log out'); await sleep(1500)
-    if (await p.run(() => !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Sign out|Log out)') }
+    if (await ifThere(() => /Step 1 of/.test(document.body.innerText))) { await noTour(); await press('Sign out|Log out'); await sleep(1500) }
+    if (await ifThere(() => location.pathname !== '/login' && !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Sign out|Log out)') }
     await sleep(5000); p.close(); p = await page(); await p.until('sign-in', () => location.pathname === '/login')
     shot('signin-out'); note('signed out', { ...(await session()), step: step(), cookies: (await cookies()).map((c) => c.name), kept: await kept(), tab: await p.run(() => sessionStorage.length), entries: await p.run(() => history.length) })
+  },
+  /** The web asks before a sign-out where text would be lost: here the server takes none, and the page's store is full. Cancelled, nothing goes. */
+  async cancel() {
+    await signIn(); sh('wm user-rotation lock 1'); await sleep(4000); await open(`/s/${place.space}/p/${place.page}`)
+    await p.until('the editor', () => !!document.querySelector('.ProseMirror[contenteditable=true]')); await server('drafts?hold=yes')
+    await p.run(() => { for (let n = 1e6; n >= 1; n = Math.floor(n / 2)) try { for (let i = 0; ; i++) localStorage.setItem(`fill.${n}.${i}`, 'x'.repeat(n)) } catch {} })
+    await p.run(() => document.querySelector('.ProseMirror').focus()); await type('giraffe'); await sleep(6000)
+    const names = async () => (await kept()).filter((k) => !k.startsWith('fill')), before = JSON.stringify(await names())
+    await press('Show or hide the sidebar'); await press('Account menu'); await press('Sign out|Log out'); await sleep(1500); shot('signin-cancel')
+    const asks = await p.until('the question', () => document.querySelector('[role=alertdialog]')?.innerText)
+    await press('^\\|?(Cancel|Stay|Keep)'); await sleep(8000)
+    note('cancelled', { asks, ...(await session()), step: step(), same: JSON.stringify(await names()) === before, text: await p.run(() => document.body.innerText.includes('giraffe')) })
+    await server('drafts?hold=no'); await p.run(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('fill')) localStorage.removeItem(k) }); await sleep(3000)
+    sh('wm user-rotation lock 0')
+  },
+  /** The app is ended while the server has the request, before it is heard of (`before`) or after it was done (`after`). */
+  async cut() {
+    for (const hold of ['before', 'after']) for (const wait of [300, 26_000]) {
+      await signIn(); await p.run(() => localStorage.setItem('pb.left-behind', 'x')); await sleep(6000); await open('/me'); await server(`logout?hold=${hold}`)
+      await press('Sign out|Log out'); await sleep(wait)
+      const at = step()
+      sh(`run-as ${APP} kill -9 $(pidof ${APP}) || true`); await sleep(1500)
+      const seen = step(); await open(); await sleep(9000); p.close(); p = await page()
+      note('cut off', { hold, wait, at, seen, then: step(), ...(await session()), kept: await kept(), cookies: (await cookies()).length })
+      await server('logout?hold=no'); if ((await session()).user) await checks.out()
+    }
+  },
+  /** Ended in the middle of clearing, at several moments after the press. */
+  async clearing() {
+    for (const wait of [0, 150, 400, 900, 2000]) {
+      await signIn(); await p.run(() => localStorage.setItem('pb.left-behind', 'x')); await sleep(6000); await open('/me')
+      await press('Sign out|Log out').catch(() => {}); await sleep(wait); const at = step()
+      sh(`run-as ${APP} kill -9 $(pidof ${APP}) || true`); await sleep(1000); const seen = step()
+      await open(); await sleep(6000); p.close(); p = await page()
+      note('ended while clearing', { wait, at, seen, then: step(), ...(await session()), kept: await kept(), cookies: (await cookies()).length })
+      if ((await session()).user) await checks.out()
+    }
+  },
+  /** An account that signs out on another device: the session ends on the server, and what is here stays. */
+  async ended() {
+    // What a sign-out before has cleared is on the disk after 30 s.
+    await signIn(); await sleep(32_000); await p.run(() => localStorage.setItem('pb.left-behind', 'x'))
+    execFileSync('sh', ['-c', process.env.END_SESSIONS], { input: password + '\n', stdio: 'pipe' })
+    await press('Inbox'); await sleep(12_000); shot('signin-ended')
+    note('ended on the server', { at: await p.run(() => location.pathname), text: await words(), ...(await session()), step: step(), kept: await kept() })
+  },
+  /** Left for the home screen as the sign-out goes on, ended by Android, and opened again: nothing that it had saved comes back. */
+  async saved() {
+    await signIn(); await open(`/s/${place.space}/p/${place.page}`); await sleep(2000); await open('/me')
+    await press('Sign out|Log out').catch(() => {}); sh('input keyevent 3'); await sleep(8000); sh(`am kill ${APP}`); await sleep(1500)
+    const ended = sh(`pidof ${APP} || true`) === ''; start(); await sleep(4000); p.close(); p = await page(); await sleep(3000)
+    note('opened from what was saved', { ended, at: await p.run(() => location.pathname), entries: await p.run(() => history.length), ...(await session()), step: step() })
+  },
+  /** The server has done it, but its answer is lost, and somebody else signs in at once: they stay signed in. */
+  async other() {
+    await signIn(); await p.run(() => localStorage.setItem('pb.left-behind', 'x')); await open('/me'); await server('logout?hold=after')
+    await press('Sign out|Log out'); await sleep(1000); await p.run(() => location.assign('/login')); await sleep(2500); p.close(); p = await page()
+    as('bob'); await field('input'); await type(username); await press('^\\|?Continue'); await usePassword(); await field('input[type=password]'); await type(password); sh('input keyevent 66')
+    await sleep(9000); p.close(); p = await page(); await sleep(2000)
+    note('somebody else meanwhile', { bob: await p.run(async () => (await (await fetch('/api/session')).json()).user?.username), at: await p.run(() => location.pathname), kept: await kept(), step: step() })
+    await server('logout?hold=no'); await checks.out(); as('ann')
+  },
+  /** Requests to another address, redirects to one, and the other port. The proxy prints what reached elsewhere. */
+  async elsewhere() {
+    await signIn(); const host = new URL(await p.run(() => location.origin)).hostname
+    const get = (u, o = {}) => p.run(`() => fetch(${JSON.stringify(u)}, ${JSON.stringify(o)}).then((r) => r.status, (e) => String(e))`)
+    const picture = (u) => p.run(`() => new Promise((r) => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('refused'); i.src = ${JSON.stringify(u)} })`)
+    const to = (u) => `/api/check/redirect?to=${encodeURIComponent(u)}`
+    note('elsewhere', {
+      fetch: await get(`https://elsewhere.${host}/fetch`), redirected: await get(to(`https://elsewhere.${host}/redirected`), { method: 'POST', body: 'x' }),
+      picture: await picture(`https://elsewhere.${host}/picture`), otherPort: await picture(`https://${host}:8443/port`), plain: await picture(`http://${host}/plain`),
+      pictureRedirected: await picture(to(`https://${host}:8443/redirected-picture`)),
+    })
+  },
+  /** The ways over another site: a step to one, and an answer that names one. */
+  async ways() {
+    await signIn(); const box = () => { sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1'); return /does not support this way of signing in/.test(sh('cat /sdcard/ui.xml')) }
+    await p.touched(() => { location.assign('/api/auth/oidc/company/start') }); await sleep(4000); shot('signin-way'); note('provider', { told: box(), at: await p.run(() => location.pathname), front: /petalbook/.test(sh('dumpsys activity activities | grep ResumedActivity')) })
+    sh('input keyevent 4'); await sleep(1500)
+    await p.touched(() => { fetch('/api/account/links/github/start', { method: 'POST' }).catch(() => {}).then(() => location.assign('https://elsewhere.example/authorize')) }); await sleep(2500)
+    note('link an account', { told: box(), front: /petalbook/.test(sh('dumpsys activity activities | grep ResumedActivity')) }); sh('input keyevent 4')
+  },
+  /** An upload and the stream of events, which the web view sends itself. */
+  async long() {
+    await signIn()
+    note('events', { got: await p.run(() => new Promise((r) => { const e = new EventSource('/api/drop/events'); e.onopen = () => { r('open'); e.close() }; setTimeout(r, 8000, 'nothing') })) })
+    note('upload', await p.run(`async () => { const png = new Uint8Array(3_000_000); png.set([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]); const r = await fetch('/api/spaces/${place.space}/pages/${place.page}/assets?name=large.png', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: png }); return { status: r.status, body: (await r.text()).slice(0, 200) } }`))
   },
   /** Text of one account that never reached the server, and another account on the same phone, in the same space and page. */
   async two() {
@@ -98,6 +198,6 @@ const checks = {
 }
 export { adb, checks, cookies, kept, note, open, page, press, server, session, sh, shot, sleep, step, type, words }
 if (process.argv[1].endsWith('signin.mjs')) {
-  for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message }); shot(`failed-${name}`); break }
+  for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300)) }); shot(`failed-${name}`); break }
   process.exit(0)
 }

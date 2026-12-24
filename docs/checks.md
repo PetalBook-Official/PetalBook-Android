@@ -13,7 +13,7 @@ these; the measures under [With the finger](#with-the-finger) and the rest with 
 
 | What | Result |
 |---|---|
-| Unit tests | 158, all passed |
+| Unit tests | 177, all passed |
 | Lint, debug and release | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.1 MB (9,055,630 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.6 MB (5,632,662 bytes), unsigned; nothing of the test server is in it |
@@ -57,6 +57,31 @@ changes lint asked for.
 | A tap in the text while the page slides in | A page read before shows its text by then: the keyboard comes and stays, five times of six; the sixth tap came as the slide began. One that shows its placeholder takes no tap, which is Core's way. At rest it comes each time |
 | The lists of tags and sources, with the keyboard | Five whole rows clear of it, two with the phone on its side |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
+
+### Signing in and out
+
+Against PetalBook's own server on the same computer, with made-up accounts; its mail went to a file. Android 17 with WebView 149.
+
+| What | Result |
+|---|---|
+| A code by email; a password | Signed in |
+| The session's cookie | `HttpOnly`, `Secure`, `SameSite=Lax`, for the one host; `document.cookie` is empty |
+| The app ended (`kill -9`) as soon as the page shows that it is signed in, three times | Still signed in each time |
+| Too many attempts; no network at sign-in | The page says how many seconds to wait; that it is not connected. It works again once the network is back |
+| Signing out | No cookie, an empty store but for unsent text, one entry in the history, the sign-in page |
+| Signing out and cancelled at the web's question (the server took no text, and the page's store was full) | Still signed in, the same store, the text is there |
+| The app ended 0, 0.15, 0.4, 0.9 and 2 s after the sign-out was done or on its way | All cleared at the next start, each time |
+| The answer to a sign-out lost, the server had not done it: the app ended at once; or left running for 26 s | Still signed in, nothing cleared |
+| The same, the server had done it | Cleared, both ways |
+| The session ended from another device | The page says so, and nothing is cleared |
+| Text of one account that the server refused, then signed out, and another account in the same space and on the same page | The second sees nothing of it and sends nothing. The first has it again after signing in, and it then reaches the server |
+| A step to a provider; an answer that names another site for linking an account | The app's message; no browser opens |
+| A fetch from another site, also by a redirect of the server; a picture at another port of the host, or without encryption | Refused |
+| A picture from another site | Loaded without cookies. The request names the app (`X-Requested-With`), which the web view adds and the app cannot turn off |
+| A picture that is redirected to another port of the host | **Loaded, and the session's cookie goes along** ([why](packaged-web.md#what-is-refused)) |
+| The stream of events; an upload of 3 MB | Open; stored |
+
+Providers and single sign-on were tried with made-up steps, not with a real one. Not tried: moving to another phone.
 
 ### The keyboard's motion
 
@@ -272,6 +297,9 @@ scripts/dev-server.sh 21500 tools/dev-server/certs/authority.crt   # then build 
 adb reverse tcp:21500 tcp:21500
 OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
+
+For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
+`signin.mjs <check>…`; the script says what it is given. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,
 `slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs` and `split.sh`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write

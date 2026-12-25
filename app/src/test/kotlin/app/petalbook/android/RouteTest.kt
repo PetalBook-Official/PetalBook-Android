@@ -21,6 +21,14 @@ class RouteTest {
         for ((_, paths) in Route.signIns) for (path in paths) assertEquals(path, Route.Server, Route.of(path))
     }
 
+    /** The server's `heldAlways` and `heldForPassword`: what a sign-in still reaches that waits for a new password. */
+    @Test fun aSignInThatWaitsForAPassword() {
+        val held = listOf("GET /api/session", "GET /api/meta", "GET /api/auth/providers", "GET /api/account", "POST /api/logout", "POST /api/account/password", "GET /api/session/reverify", "POST /api/session/reverify/password",
+            "POST /api/session/reverify/passkey/begin", "POST /api/session/reverify/passkey/finish", "POST /api/session/reverify/email/begin", "POST /api/session/reverify/email/finish", "POST /api/session/reverify/signin/start")
+        for (route in held) assertTrue(route, route.split(' ').let { (method, path) -> Route.isSignIn(method, path) })
+        for (path in listOf("/api/session/reverify", "/api/session/reverify/x", "/api/session/verify/passkey/begin", "/api/session/emergency/begin")) assertFalse(path, Route.isSignIn("POST", path))
+    }
+
     @Test fun pagesAreTheInterfacesOwn() {
         for (path in listOf("/", "", "/me", "/s/default/p/01F", "/s/default/f/a.b", "/p/x.y", "/apis")) assertEquals(Route.File("index.html"), Route.of(path))
     }

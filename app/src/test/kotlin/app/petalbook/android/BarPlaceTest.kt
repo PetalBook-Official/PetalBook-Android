@@ -21,6 +21,16 @@ class BarPlaceTest {
         assertEquals(48..1032, BarPlace.across(1080, 3f, Sides.NONE, 72, Corner.NONE, Corner.NONE))
     }
 
+    /** The third of the five entries is the capsule's middle: it is the screen's too, whatever the screen is alike on both sides. */
+    @Test fun itsMiddleIsTheWindowsOnPhonesOfAllWidths() {
+        for (density in listOf(1f, 2f, 2.625f, 2.75f, 3f, 3.5f)) for (dp in 320..480) for (radius in listOf(0, 40, 80)) {
+            val width = (dp * density).toInt()
+            val corner = Corner((radius * density).toInt(), (radius * density).toInt(), (radius * density).toInt())
+            val at = BarPlace.across(width, density, Sides.NONE, (24 * density).toInt(), corner, corner)
+            assertEquals("$dp dp at $density, corner $radius", width / 2.0, (at.first + at.last) / 2.0, 0.5)
+        }
+    }
+
     @Test fun itKeepsClearOfWhatTheSystemHasAtOneSide() {
         assertEquals(106..396, across(412, Sides(90, 0, 0, 0)))
         assertEquals(16..306, across(412, Sides(0, 0, 90, 0)))

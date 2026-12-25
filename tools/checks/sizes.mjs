@@ -98,13 +98,18 @@ const drag = (x, y, dx, dy, steps = 12) => sh([`input motionevent DOWN ${x} ${y}
 const display = () => { const m = /cur=(\d+)x(\d+)/.exec(sh('dumpsys window displays | grep -m1 cur=')); return [+m[1], +m[2]] }
 const whole = () => { sh('input keyevent 3'); start(); }
 
+// Before Android 12 the two halves of a split are always there, and a task is put into one.
+const halves = () => [...sh('am stack list').matchAll(/Stack id=(\d+) bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/g)].map((m) => m.slice(1).map(Number)).filter(([, l, t, r, b]) => { const [w, h] = display(); return r - l < w || b - t < h }).sort((a, b) => a[1] + a[2] - b[1] - b[2]).map(([id]) => id)
+const OLD = Number(sh('getprop ro.build.version.sdk')) < 31
 const checks = {
   /** The other app is the system's settings; the app is above (or left), then below. */
   async split() {
     for (const [side, position] of [['first', 1], ['second', 0]]) {
       let before = await write(); await say(`split ${side}: whole window`, before)
       sh('am start -a android.settings.SETTINGS >/dev/null 2>&1'); await sleep(2500); start(); await sleep(2500)
-      sh(`dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage ${task('com.android.settings')} ${position} >/dev/null`); await sleep(5000)
+      if (OLD) { const [above, below] = halves(); sh(`am stack move-task ${task(APP)} ${side === 'first' ? above : below} true; am stack move-task ${task('com.android.settings')} ${side === 'first' ? below : above} true`) }
+      else sh(`dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage ${task('com.android.settings')} ${position} >/dev/null`)
+      await sleep(5000)
       before = { ...before, keyboard: false }
       await say(`split ${side}: beside another app`, before, { window: bounds() })
       const at = await p.run(() => { const s = getSelection(), r = document.createRange(); if (!s.focusNode) return null; r.setStart(s.focusNode, s.focusOffset); const c = r.getClientRects()[0]; return c && [c.left + 2, c.top + 8] })
@@ -120,7 +125,8 @@ const checks = {
         if (!sh(`pidof ${APP} || true`)) break
         await say(`split ${side}: the divider by ${part}`, { ...typing, keyboard: false }, { window: bounds(), divider: divider() })
       }
-      sh('dumpsys activity service SystemUIService WMShell splitscreen exitSplitScreen ' + task(APP) + ' >/dev/null'); await sleep(3500); start(); await sleep(3000)
+      if (OLD) sh('am force-stop com.android.settings')
+      else sh('dumpsys activity service SystemUIService WMShell splitscreen exitSplitScreen ' + task(APP) + ' >/dev/null'); await sleep(3500); start(); await sleep(3000)
       await say(`split ${side}: whole again`, { ...typing, keyboard: false })
     }
   },
@@ -163,12 +169,12 @@ const checks = {
   /** Turned, with the keyboard up and down. */
   async turned() {
     const before = await write(); await say('turned: as it was', before)
-    for (const turn of [1, 0, 1, 0]) { sh(`wm user-rotation lock ${turn}`); await sleep(4500); await say(`turned: ${turn}`, before) }
-    sh('input keyevent 4'); await sleep(2000); for (const turn of [1, 0]) { sh(`wm user-rotation lock ${turn}`); await sleep(4000); await say(`turned without the keyboard: ${turn}`, { ...before, keyboard: false }) }
+    for (const turn of [1, 0, 1, 0]) { sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${turn}`); await sleep(4500); await say(`turned: ${turn}`, before) }
+    sh('input keyevent 4'); await sleep(2000); for (const turn of [1, 0]) { sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${turn}`); await sleep(4000); await say(`turned without the keyboard: ${turn}`, { ...before, keyboard: false }) }
   },
   /** The lists of tags and sources on a phone that lies on its side: what room the keyboard leaves them. */
   async lists() {
-    sh('wm user-rotation lock 1'); await sleep(2500)
+    sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); await sleep(2500)
     for (const label of ['添加标签|Add tag', '添加来源|Add source']) {
       stop(); start(DOCUMENT); p = await page(); await inEditor(p); await sleep(4000)
       await p.run(() => { window.__told = {}; for (const n of ['insets', 'keyboard']) petalbookShell.on(n, (what) => (window.__told[n] = what)) })
@@ -180,15 +186,15 @@ const checks = {
         return { clientHeight: document.documentElement.clientHeight, inner: innerHeight, view, told: window.__told, room: view - top, field: box(document.activeElement), lists: [...document.querySelectorAll('[role=listbox]')].map((e) => ({ at: box(e), rows: [...e.querySelectorAll('[role=option]')].map(box).filter(([a, b]) => a >= box(e)[0] - 1 && b <= box(e)[1] + 1).length, row: box(e.querySelector('[role=option]')) })) }
       }) }); shot(`sizes-lists-${label.slice(-6).trim()}`)
     }
-    sh('wm user-rotation lock 0')
+    sh('settings put system accelerometer_rotation 0; settings put system user_rotation 0')
   },
   /** Ended in the background in one size, and opened in another. */
   async ended() {
     const before = await write(); await sleep(500)
     sh('input keyevent 3'); await sleep(2500); sh(`am kill ${APP}`); await sleep(1500); const gone = !sh(`pidof ${APP} || true`)
-    sh(process.env.RESIZE ?? 'wm user-rotation lock 1'); await sleep(2500); start(); p = await page(); await inEditor(p); await sleep(4000); await listen()
+    sh(process.env.RESIZE ?? 'settings put system accelerometer_rotation 0; settings put system user_rotation 1'); await sleep(2500); start(); p = await page(); await inEditor(p); await sleep(4000); await listen()
     const now = await look(); note('ended and opened in another size', { gone, wrong: [...!now.word ? ['the text is gone'] : [], ...now.sideways > 0 ? ['too wide'] : []], ...now }); shot('sizes-ended')
-    sh(process.env.RESIZE_BACK ?? 'wm user-rotation lock 0'); await sleep(3000)
+    sh(process.env.RESIZE_BACK ?? 'settings put system accelerometer_rotation 0; settings put system user_rotation 0'); await sleep(3000)
   },
   /** A keyboard and a mouse on the desk. */
   async desk() {

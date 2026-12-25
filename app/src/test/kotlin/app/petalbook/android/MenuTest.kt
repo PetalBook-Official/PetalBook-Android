@@ -1,0 +1,134 @@
+package app.petalbook.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MenuTest {
+    private val ids = setOf("home", "search", "new", "notifications", "me")
+    private fun one(id: String, vararg more: Pair<String, Any?>) =
+        mapOf("id" to id, "label" to "A $id", "detail" to "into it", "icon" to mapOf("ios" to "doc", "android" to "note_add"), "disabled" to false) + more
+    private fun read(choices: Any?, entry: Any? = "new") = (Call.read("menu.choose", mapOf("entry" to entry, "choices" to choices), ids) as Call.Choose).choices
+    private fun isRefused(choices: Any?, entry: Any? = "new") = (runCatching { read(choices, entry) }.exceptionOrNull() as? Refusal)?.code == "denied"
+
+    @Test fun theChoicesAreReadInTheirOrder() {
+        assertEquals(
+            Call.Choose("new", listOf(MenuChoice("z", "A z", "into it", "note_add", true), MenuChoice("a", "A a", "into it", "note_add", false))),
+            Call.read("menu.choose", mapOf("entry" to "new", "choices" to listOf(one("z"), one("a", "disabled" to true))), ids),
+        )
+    }
+
+    @Test fun whatIsNotNeededMayBeMissing() {
+        assertEquals(listOf(MenuChoice("a", "A", null, null, true)), read(listOf(mapOf("id" to "a", "label" to "A"))))
+        assertEquals(listOf(MenuChoice("a", "A", null, null, true)), read(listOf(mapOf("id" to "a", "label" to "A", "detail" to " ", "icon" to null, "disabled" to null))))
+    }
+
+    @Test fun anIconThatIsNoneIsLeftOut() {
+        for (icon in listOf(null, "note_add", 1, emptyMap<String, Any>(), mapOf("ios" to "doc"), mapOf("android" to 3)))
+            assertEquals(null, read(listOf(one("a", "icon" to icon))).single().icon)
+        // The name is of a picture that a later app may have.
+        assertEquals("rocket", read(listOf(one("a", "icon" to mapOf("android" to "rocket")))).single().icon)
+    }
+
+    @Test fun whatIsNotRightIsRefused() {
+        for (wrong in listOf(null, "page", emptyList<Any>(), listOf("page"), listOf(null), listOf(one("a"), one("a")), List(MenuChoice.MOST + 1) { one("$it") })) assertTrue("$wrong", isRefused(wrong))
+        for (wrong in listOf("id" to null, "id" to "", "id" to 1, "id" to "x".repeat(201), "label" to null, "label" to 1, "label" to " \n", "detail" to 1, "disabled" to "true", "disabled" to 1))
+            assertTrue("$wrong", isRefused(listOf(one("a", wrong))))
+        for (entry in listOf(null, 1, "", "calendar")) assertTrue("$entry", isRefused(listOf(one("a")), entry))
+    }
+
+    @Test fun longWordsAreCutAndStayOnTheirLine() {
+        val choice = read(listOf(one("a", "label" to "new\n\tpage\u2028now", "detail" to "x".repeat(5000)))).single()
+        assertEquals("new page now", choice.label)
+        assertEquals(MenuChoice.LONGEST, choice.detail!!.length)
+        // Not in the middle of a character that takes two.
+        assertEquals("x".repeat(MenuChoice.LONGEST - 1), read(listOf(one("a", "label" to "x".repeat(MenuChoice.LONGEST - 1) + "\uD83C\uDF38"))).single().label)
+    }
+
+    private val answers = mutableListOf<String>()
+    private fun MenuTurn.asks(name: String) = begins { answers += "$name:$it" }
+
+    @Test fun everyCallGetsOneAnswer() {
+        val turn = MenuTurn()
+        turn.ends("nobody asked")
+        turn.asks("a")
+        assertTrue(turn.isOpen)
+        turn.ends("page")
+        assertFalse(turn.isOpen)
+        // The menu that goes says so as well.
+        turn.ends(null)
+        turn.asks("b")
+        turn.ends(null)
+        turn.ends("page")
+        assertEquals(listOf("a:page", "b:null"), answers)
+    }
+
+    @Test fun askedAgainWhileItIsOpenTheFirstIsAnsweredNull() {
+        val turn = MenuTurn()
+        turn.asks("a")
+        turn.asks("b")
+        assertEquals(listOf("a:null"), answers)
+        turn.ends("page")
+        assertEquals(listOf("a:null", "b:page"), answers)
+    }
+
+    @Test fun anAnswerThatLeadsToTheNextMenuDoesNotEndThat() {
+        val turn = MenuTurn()
+        turn.begins { turn.asks("b") }
+        turn.ends("more")
+        assertTrue(turn.isOpen)
+        assertEquals(emptyList<String>(), answers)
+    }
+
+    @Test fun aSecondPressWaitsForTheMenuOfTheFirst() {
+        val turn = MenuTurn()
+        assertTrue(turn.presses(true, 1000))
+        // To the page it would be the one that closes what is not there yet.
+        assertFalse(turn.presses(true, 1100))
+        assertFalse(turn.presses(true, 1000 + MenuTurn.WAITS - 1))
+        assertTrue(turn.presses(true, 1000 + MenuTurn.WAITS))
+        turn.asks("a")
+        turn.ends(null)
+        // It came: the next press is a new one.
+        assertTrue(turn.presses(true, 1000 + MenuTurn.WAITS + 10))
+    }
+
+    @Test fun otherPressesDoNotWait() {
+        val turn = MenuTurn()
+        assertTrue(turn.presses(true, 1000))
+        assertTrue(turn.presses(false, 1100))
+        assertTrue(turn.presses(false, 1110))
+        assertTrue(turn.presses(true, 1200))
+        turn.forget()
+        assertTrue(turn.presses(true, 1210))
+    }
+
+    @Test fun whereThePageDrawsItsOwnEveryPressIsSent() {
+        val turn = MenuTurn()
+        turn.failed()
+        assertTrue(turn.presses(true, 1000))
+        assertTrue(turn.presses(true, 1100))
+        // Another document asks for the app's again.
+        turn.forget()
+        assertTrue(turn.presses(true, 1200))
+        assertFalse(turn.presses(true, 1300))
+    }
+
+    /** A phone of 411 × 914 at three pixels to the dp; New is in the middle of its bar. */
+    private fun place(wide: Int = 720, tall: Int = 400, from: Int = 540, to: Int = 700, top: Int = 2480) = MenuPlace.over(from, to, top, Box(0, 72, 1233, 2742), wide, tall, 24, 36)
+
+    @Test fun itStandsOverTheMiddleOfItsEntry() = assertEquals(Box(260, 2056, 980, 2456), place())
+
+    @Test fun itKeepsClearOfTheEdges() {
+        assertEquals(36, place(from = 0, to = 200).left)
+        assertEquals(1233 - 36, place(from = 1033, to = 1233).right)
+        // Too tall, it ends under the status bar, and scrolls.
+        assertEquals(72 + 24, place(tall = 9000).top)
+        assertEquals(2456, place(tall = 9000).bottom)
+        // Too wide for the window: from edge to edge.
+        assertEquals(Box(36, 2056, 1197, 2456), place(wide = 3000))
+    }
+
+    @Test fun withoutRoomThereIsNone() = assertEquals(0, place(top = 90).run { bottom - top })
+}

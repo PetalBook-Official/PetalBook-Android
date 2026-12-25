@@ -41,6 +41,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
+    private var menu: ChoiceMenu? = null
+    private val menuTurn = MenuTurn()
     private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
@@ -170,6 +172,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close()
+        closeMenu()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
             downloads.begins = {}
@@ -190,6 +193,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.cameBack()
             return camera.shootLater()
         }
+        closeMenu()
         // It must not be lost when the system ends the app a moment later.
         signIn.keep()
         back.forget()
@@ -202,6 +206,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun makeRoom() = pictures.drop()
 
     private fun resized() {
+        closeMenu()
         gesture.resized()
         bottomBar.settle()
         pictures.drop()
@@ -250,6 +255,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         pictures.clear()
         choosing.pageGone()
         downloads.pageGone()
+        menuTurn.forget()
+        closeMenu()
         hides(false)
         backChanged()
     }
@@ -274,6 +281,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
     private fun signedOut() {
         pictures.drop()
+        closeMenu()
         sheet?.close()
         message.hide()
         downloads.clear()
@@ -347,6 +355,37 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun say(words: Int) = Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
 
+    // ---- The menu of an entry of the bar
+
+    /** Under a bar that is not there nothing can stand, and the page draws its own. */
+    private fun choose(call: Call.Choose): Any {
+        if (!isSeen) return mapOf("id" to null)
+        val anchor = bottomBar.entry(call.entry)?.takeIf { bottomBar.isUp } ?: throw menuFailed()
+        closeMenu()
+        lateinit var new: ChoiceMenu
+        new = ChoiceMenu(activity, ground, anchor.contentDescription, call.choices, anchor, { choice ->
+            // The window goes first: the page may want the keyboard, which only the window in front gets.
+            menu = null
+            bottomBar.holds(null)
+            new.close()
+            menuTurn.ends(choice.id)
+        }) {
+            if (menu === new) {
+                menu = null
+                bottomBar.holds(null)
+                menuTurn.ends(null)
+            }
+        }
+        if (!new.show()) throw menuFailed()
+        menu = new
+        bottomBar.holds(call.entry)
+        return Later { answer -> menuTurn.begins { answer(mapOf("id" to it)) } }
+    }
+
+    private fun menuFailed() = Refusal.failed().also { menuTurn.failed() }
+
+    private fun closeMenu() { menu?.close() }
+
     // ---- What the page asks for
 
     private fun answer(call: Call): Any? {
@@ -393,6 +432,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Page -> {
                 barWish.isOn(call.page.key)
                 val isOther = pictures.page(call.page)
+                if (isOther) closeMenu()
                 camera.isElsewhere(isOther, slides = !gesture.isWaiting)
                 // Under a picture of ours no page slides.
                 if (isOther) step = call.slide?.takeIf { !stage.isBusy }?.let {
@@ -402,6 +442,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 }
                 hides(call.page.isPrivate)
             }
+            is Call.Choose -> return choose(call)
             is Call.BackDone -> gesture.answered(call.number, call.arrived)
             is Call.WentBack -> back.took(call.press)
             is Call.MissedBack -> {
@@ -425,6 +466,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     // ---- The edges and the bar
 
     private fun makeBar() = BottomBar(activity, entries) {
+        if (!menuTurn.presses(it.id == "new" && bar.canCreate, SystemClock.uptimeMillis())) return@BottomBar
         gesture.pressed()
         bridge.send("nav.select", mapOf("id" to it.id))
     }
@@ -444,6 +486,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
         message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar) bottomBar.entriesHeight else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
+        if (!bottomBar.isUp) closeMenu()
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
     }

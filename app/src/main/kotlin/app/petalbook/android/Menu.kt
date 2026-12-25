@@ -1,0 +1,102 @@
+package app.petalbook.android
+
+/** One line of a menu that the page asks for: `menu.choose`, Core's docs/design/apps.md §7.6. [icon]: a name of Material Symbols. */
+data class MenuChoice(val id: String, val label: String, val detail: String?, val icon: String?, val isEnabled: Boolean) {
+    companion object {
+        /** More are no menu any more: the page may show them as it likes. */
+        const val MOST = 20
+        /** No line shows more than that. */
+        const val LONGEST = 200
+
+        /** All of them or a refusal, as the page then draws them itself: none is left out unseen. */
+        fun read(list: Any?): List<MenuChoice> {
+            val all = (list as? List<*>)?.takeIf { it.size in 1..MOST } ?: throw Refusal.denied()
+            return all.map(::one).also { if (it.distinctBy(MenuChoice::id).size < it.size) throw Refusal.denied() }
+        }
+
+        private fun one(said: Any?): MenuChoice {
+            val one = said as? Map<*, *> ?: throw Refusal.denied()
+            val disabled = one["disabled"] ?: false
+            return MenuChoice(
+                id = (one["id"] as? String)?.takeIf { it.length in 1..LONGEST } ?: throw Refusal.denied(),
+                label = line(one["label"]) ?: throw Refusal.denied(),
+                detail = line(one["detail"]),
+                icon = (one["icon"] as? Map<*, *>)?.get("android") as? String,
+                isEnabled = !(disabled as? Boolean ?: throw Refusal.denied()),
+            )
+        }
+
+        private fun line(said: Any?): String? {
+            val text = (said ?: return null) as? String ?: throw Refusal.denied()
+            val cut = text.take(LONGEST * 2).replace(Regex("[\\s\\p{Cc}\u2028\u2029]+"), " ").trim().take(LONGEST)
+            return cut.dropLastWhile(Char::isHighSurrogate).ifEmpty { null }
+        }
+    }
+}
+
+/** Sees to it that every call has exactly one answer, whatever becomes of the menu, and that a press and its menu stay together. */
+class MenuTurn {
+    private var answer: ((String?) -> Unit)? = null
+    private var pressed: Long? = null
+    private var hasFailed = false
+
+    val isOpen get() = answer != null
+
+    /** The page asks. A call that still waits is answered: nothing was chosen. */
+    fun begins(answer: (String?) -> Unit) {
+        pressed = null
+        val before = this.answer
+        this.answer = answer
+        before?.invoke(null)
+    }
+
+    /** Chosen, or gone without. */
+    fun ends(id: String?) {
+        val answer = answer ?: return
+        this.answer = null
+        answer(id)
+    }
+
+    /** The menu cannot be shown: the page draws its own from now on, and wants to hear every press. */
+    fun failed() {
+        pressed = null
+        hasFailed = true
+    }
+
+    /**
+     * An entry of the bar is pressed; [asks]: the page asks for a menu then. False: the page is not told, as it has not answered the press before
+     * yet. It would take the second one for the wish to close, and the menu of the first would come up with nobody waiting for it.
+     */
+    fun presses(asks: Boolean, now: Long): Boolean {
+        val before = pressed
+        if (asks && !hasFailed && before != null && now - before in 0 until WAITS) return false
+        pressed = now.takeIf { asks }
+        return true
+    }
+
+    /** Another document is there. */
+    fun forget() {
+        pressed = null
+        hasFailed = false
+        ends(null)
+    }
+
+    companion object {
+        /** How long a page may take to ask for the menu, in milliseconds. */
+        const val WAITS = 1500L
+    }
+}
+
+data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+object MenuPlace {
+    /** Over the entry from [from] to [to], whose bar begins at [top], inside what is [free]. [gap]: to the bar and to what is above; [side]: to the sides. */
+    fun over(from: Int, to: Int, top: Int, free: Box, wide: Int, tall: Int, gap: Int, side: Int): Box {
+        val room = free.left + side to free.right - side
+        val width = wide.coerceIn(0, maxOf(0, room.second - room.first))
+        val left = ((from + to - width) / 2).coerceIn(room.first, maxOf(room.first, room.second - width))
+        val bottom = top - gap
+        val height = tall.coerceIn(0, maxOf(0, bottom - free.top - gap))
+        return Box(left, bottom - height, left + width, bottom)
+    }
+}

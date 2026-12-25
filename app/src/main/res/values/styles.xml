@@ -8,10 +8,6 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="App" parent="App.Base" />
-    <!-- The menu grows out of its entry by itself, and fades as it goes. -->
-    <style name="Menu">
-        <item name="android:windowExitAnimation">@anim/menu_goes</item>
-    </style>
     <!-- A sheet comes up from under the window's lower edge, and goes back there. -->
     <style name="Sheet">
         <item name="android:windowEnterAnimation">@anim/sheet_comes</item>

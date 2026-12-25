@@ -44,6 +44,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
     private var menu: ChoiceMenu? = null
+    /** The menu that was last made, which may still be on its way out. */
+    private var lastMenu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
     private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
@@ -185,7 +187,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close(atOnce = true)
-        closeMenu()
+        dropMenu()
         message.drop()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
@@ -207,7 +209,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.cameBack()
             return camera.shootLater()
         }
-        closeMenu()
+        dropMenu()
         fieldWait.forget()
         // It must not be lost when the system ends the app a moment later.
         signIn.keep()
@@ -221,7 +223,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun makeRoom() = pictures.drop()
 
     private fun resized() {
-        closeMenu()
+        dropMenu()
         gesture.resized()
         bottomBar.settle()
         pictures.drop()
@@ -297,7 +299,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
     private fun signedOut() {
         pictures.drop()
-        closeMenu()
+        dropMenu()
         sheet?.close(atOnce = true)
         message.drop()
         downloads.clear()
@@ -397,6 +399,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         }
         if (!new.show()) throw menuFailed()
         menu = new
+        lastMenu = new
         bottomBar.holds(call.entry)
         return Later { answer -> menuTurn.begins { answer(mapOf("id" to it)) } }
     }
@@ -416,6 +419,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     private fun closeMenu() { menu?.close() }
+    private fun dropMenu() {
+        closeMenu()
+        lastMenu?.drop()
+        lastMenu = null
+    }
 
     // ---- What the page asks for
 

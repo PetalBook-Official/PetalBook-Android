@@ -119,7 +119,7 @@ line for what a choice does, and its ground, corners and place are the device's,
 | A choice | 56 dp high at least; label 16 sp, detail 13 sp, each on two lines at most |
 | Icon | 24 dp, with large text as much larger as the label, 1.5 times at most. Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
 | Disabled | 38 % of the color, and cannot be pressed or reached by the keys |
-| Opens, closes | Grows out of the entry in 200 ms, fades in 100 ms; at once with the system's animations off |
+| Opens, closes | As the web's menus on a phone. It grows out of the entry from 60 % in 320 ms (`cubic-bezier(0.32, 0.72, 0, 1)`) and fades in; it draws back to 85 % and fades out in 200 ms (`ease-out`). On its way out it takes no press or key and a screen reader does not find it. With the system's animations off, and where the window is turned or the app left, it is there or gone at once |
 
 - **One answer to each call** (`MenuTurn`). `null` where it closes without a choice: a press beside it or on the entry, back, Escape, the app
   left, the window turned or of another size, another theme, another page, a dialog that hides the bar, New no longer allowed (`canCreate`), a new document, a page that asks again.

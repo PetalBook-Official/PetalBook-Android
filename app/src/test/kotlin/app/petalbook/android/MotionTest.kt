@@ -42,6 +42,12 @@ class MotionTest {
         }
     }
 
+    @Test fun aMenuIsThatOfTheWebOnAPhone() {
+        assertEquals(Timing(320, move), Moving.MENU_COMES.takes(true))
+        assertEquals(Timing(200, out), Moving.MENU_GOES.takes(true))
+        assertEquals(listOf(0.6f, 0.85f), listOf(Motion.MENU_FROM, Motion.MENU_TO))
+    }
+
     @Test fun withoutAnimationsNothingTakesTime() {
         for (moving in Moving.entries) assertNull(moving.name, moving.takes(false))
     }

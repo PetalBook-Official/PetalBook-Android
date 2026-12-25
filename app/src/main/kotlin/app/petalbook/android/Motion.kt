@@ -26,6 +26,10 @@ object Motion {
     /** Fades: CSS's `ease-out`. */
     val OUT = Curve(0.0, 0.0, 0.58, 1.0)
 
+    /** A menu grows from so much of its size, and shrinks to so much as it goes. */
+    const val MENU_FROM = 0.6f
+    const val MENU_TO = 0.85f
+
     /** The way that what arrives travels, in dp. */
     const val SHIFT = 8
 
@@ -45,7 +49,9 @@ enum class Moving(private val timing: Timing) {
     SHEET_COMES(Timing(Motion.RISE, Motion.MOVE)),
     SHEET_GOES(Timing(Motion.SINK, Motion.MOVE)),
     /** A row of a list comes or goes, and its room with it. */
-    ROW(Timing(Motion.BASE, Motion.MOVE));
+    ROW(Timing(Motion.BASE, Motion.MOVE)),
+    MENU_COMES(Timing(Motion.RISE, Motion.MOVE)),
+    MENU_GOES(Timing(Motion.BASE, Motion.OUT));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

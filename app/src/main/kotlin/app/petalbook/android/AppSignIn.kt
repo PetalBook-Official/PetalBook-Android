@@ -127,12 +127,14 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
 
     /**
      * Sends a request of the page's that makes or needs a session of the sign-in, with the secret, which the page is not told.
-     * Null: it is none of the app's business, and the web view sends it as any other.
+     * Null: it is none of the app's business, and the web view sends it as any other. Never one that makes a session: without the
+     * secret that would be a browser's, which belongs to no device. The page then begins once more, as it does when the server says this.
      */
     fun answer(method: String, path: String, query: String?, headers: Map<String, String>, body: ByteArray?): AppServer.Answer? {
-        val attempt = attempt ?: return null
+        if (!Route.isSignIn(method, path)) return null
+        val attempt = attempt
         val isRead = method == "GET"
-        if (!Route.isSignIn(method, path) || !isRead && body == null) return null
+        if (attempt == null || !isRead && body == null) return if (isRead || isPlain || path !in Route.makesSession) null else expired()
         val sent = headers.filterKeys { it.lowercase() !in own } + mapOf("Origin" to server.origin, SECRET to attempt.secret) + jar.session?.let { mapOf("Cookie" to "${Cookie.SESSION}=$it") }.orEmpty()
         val turn = account.turn
         val answer = server.send(method, path + query?.let { "?$it" }.orEmpty(), sent, body)
@@ -156,6 +158,11 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         }
         if (answer.cookies.isNotEmpty()) jar.keep()
         return answer
+    }
+
+    private fun expired(): AppServer.Answer {
+        val json = mapOf("error" to "signin_expired")
+        return AppServer.Answer(409, json, headers = mapOf("Content-Type" to "application/json"), body = server.write(json).toByteArray())
     }
 
     private fun forget(attempt: Attempt) = synchronized(account.lock) { if (this.attempt === attempt && !attempt.isAdopted) drop() }

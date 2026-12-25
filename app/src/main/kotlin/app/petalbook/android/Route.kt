@@ -38,10 +38,12 @@ sealed interface Route {
          */
         fun isSignIn(method: String, path: String) = path in signIns[method].orEmpty()
 
+        /** What makes a session: the same as Core's `MAKES_SESSION`. */
+        val makesSession = setOf("/api/setup", "/api/login", "/api/register/confirm", "/api/invites/accept", "/api/auth/passkey/finish", "/api/auth/email/finish", "/api/auth/email/signup")
+
         val signIns = mapOf(
             "GET" to setOf("/api/session", "/api/meta", "/api/auth/providers", "/api/account", "/api/account/passkeys"),
-            "POST" to setOf(
-                "/api/setup", "/api/login", "/api/register/confirm", "/api/invites/accept", "/api/auth/passkey/finish", "/api/auth/email/finish", "/api/auth/email/signup",
+            "POST" to makesSession + setOf(
                 "/api/account/terms", "/api/account/password", "/api/account/passkeys/begin", "/api/account/passkeys/finish", "/api/logout",
             ),
         )

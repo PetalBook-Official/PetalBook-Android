@@ -200,7 +200,6 @@ class SignIn(
 
     /** For the web view's threads: the page's request, where the app has to send it. */
     fun answer(method: String, path: String, query: String?, headers: Map<String, String>): AppServer.Answer? {
-        if (app.attempt == null) return null
         val body = headers.entries.firstOrNull { it.key.equals(AppSignIn.BODY, ignoreCase = true) }?.let { bridge().body(it.value) }
         return app.answer(method, path, query, headers, body?.toByteArray())
     }

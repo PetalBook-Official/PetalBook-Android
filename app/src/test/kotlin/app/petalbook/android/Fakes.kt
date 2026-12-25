@@ -38,7 +38,7 @@ class Memory(var bytes: ByteArray? = null) : Sealed {
 }
 
 class Request(val method: String, val path: String, val headers: Map<String, String>, val body: String) {
-    fun field(name: String) = body.split('&').firstOrNull { it.startsWith("$name=") }?.substringAfter('=')?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+    fun field(name: String) = Regex("\"$name\":\"([^\"]*)\"").find(body)?.groupValues?.get(1) ?: body.split('&').firstOrNull { it.startsWith("$name=") }?.substringAfter('=')?.let { java.net.URLDecoder.decode(it, "UTF-8") }
 }
 
 /** Answers as it is told, and notes what it was asked. */
@@ -53,7 +53,7 @@ class FakeServer : AppServer {
     fun off(path: String) = apply { answers.remove(path) }
     fun to(path: String) = asked.filter { it.path.substringBefore('?') == path }
 
-    override fun write(body: Map<String, String>) = body.entries.joinToString("&") { "${it.key}=${it.value}" }
+    override fun write(body: Map<String, String>) = body.entries.joinToString(",", "{", "}") { "\"${it.key}\":\"${it.value}\"" }
     override fun send(method: String, path: String, headers: Map<String, String>, body: ByteArray?): AppServer.Answer {
         val request = Request(method, path, headers, body?.decodeToString().orEmpty())
         asked += request

@@ -187,7 +187,7 @@ class AppSignInTest {
         server.works()
         assertEquals("ok", app.renew())
         assertNull(app.attempt)
-        assertNull(login())
+        assertEquals("signin_expired", login()?.error)
         // The page had not heard of it, and asks once more.
         assertEquals(mapOf("result" to "done"), app.finish())
     }
@@ -216,7 +216,6 @@ class AppSignInTest {
     // ---- The page's requests
 
     @Test fun theSecretGoesWithTheCallsOfASignInAloneAndThePageDoesNotSeeIt() {
-        assertNull(login())
         app.begin(false)
         val answer = login(mapOf("PetalBook-Signin" to "pbs_forged", "cookie" to "a=b", "Authorization" to "Bearer x", "Origin" to "https://evil.test", "PetalBook-Body" to "1", "PetalBook-Client" to "android/1"))!!
         val sent = server.to("/api/login").single().headers
@@ -230,10 +229,30 @@ class AppSignInTest {
         for ((method, path) in listOf("PUT" to "/api/spaces/s/pages/p", "POST" to "/api/spaces/s/pages", "POST" to "/api/app/session", "POST" to "/api/app/signin/finish", "POST" to "/oauth/token", "POST" to "/api/login/", "POST" to "/api//login",
             "POST" to "/API/login", "DELETE" to "/api/account", "POST" to "/api/account/tokens", "GET" to "/api/spaces", "GET" to "/api/ping"))
             assertNull("$method $path", app.answer(method, path, null, emptyMap(), "{}".toByteArray()))
-        assertNull(app.answer("POST", "/api/login", null, emptyMap(), null))
         assertEquals(asked, server.asked.size)
-        app.finish()
-        assertNull(login())
+    }
+
+    @Test fun noSessionOfABrowserIsMadeInTheApp() {
+        val makes = listOf("/api/setup", "/api/login", "/api/register/confirm", "/api/invites/accept", "/api/auth/passkey/finish", "/api/auth/email/finish", "/api/auth/email/signup")
+        fun refused(body: ByteArray?) = makes.forEach { path ->
+            val answer = app.answer("POST", path, null, emptyMap(), body)
+            // What the page takes for: begin once more, and ask again.
+            assertEquals(path, listOf(409, "signin_expired", """{"error":"signin_expired"}"""), listOf(answer?.status, answer?.error, answer?.body?.decodeToString()))
+            assertEquals(path, "application/json", answer!!.headers["Content-Type"])
+        }
+        // Before there is a sign-in, and after it was dropped between its beginning and the request.
+        refused("{}".toByteArray())
+        app.begin(false)
+        server.off("/api/session").on("/api/session") { FakeServer.no(409, "signin_expired") }
+        app.answer("GET", "/api/session", null, emptyMap(), null)
+        refused("{}".toByteArray())
+        // The app was not handed what it carries.
+        app.begin(false)
+        val asked = server.asked.size
+        refused(null)
+        assertEquals(asked, server.asked.size)
+        // What makes none goes on without the secret, as before.
+        for (path in listOf("/api/account/password", "/api/logout")) assertNull(path, app.answer("POST", path, null, emptyMap(), null))
     }
 
     @Test fun aServerThatForgotTheSignIn() {

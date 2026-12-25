@@ -262,7 +262,8 @@ The page's session is made anew when the page asks for it (`account.renew`), and
 While a sign-in is open, the few requests that belong to it (`Route.signIns`) go with its secret in a header. A page must not have that, and the web view neither lets the app
 add it nor shows it what a request carries. So `bridge.js` hands the text of just these requests to the app, which sends them itself. The app
 decides again by itself: only while a sign-in is open, only for the listed method and path, each text for one request. A script that hands over something else, or names a text it did
-not hand over, gets what it would have got anyway: its request goes without the secret. Everything else, every write to a note among it, is the web view's as before.
+not hand over, gets what it would have got anyway: its request goes without the secret. One that would make a session never does: that would be a browser's session, which
+lasts longer and belongs to no device. The app answers in the server's words that the sign-in has expired, and the page begins once more. Everything else, every write to a note among it, is the web view's as before.
 
 ### Over another site
 

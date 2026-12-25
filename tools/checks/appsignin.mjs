@@ -93,6 +93,29 @@ const checks = {
       await before.out()
     }
   },
+  /** Somebody else signs in where the first one's sign-in has ended on the server, and the app is ended in the middle of it: what is still to be seen of the first. */
+  async next() {
+    const place = JSON.parse(readFileSync(process.env.PLACE)), saved = () => { const all = sh(`run-as ${APP} cat shared_prefs/downloads.xml 2>/dev/null || true`); return (all.match(/ann-saved/g) ?? []).length }
+    const switcher = () => { sh('input keyevent KEYCODE_APP_SWITCH') }
+    const look = async (name) => {
+      const text = await run(() => document.body.innerText)
+      const seen = { who: await who(), at: await at(), saved: saved(), list: await run(() => window.petalbookShell.call('downloads.state', {})), ann: /\bann\b/i.test(text), kept: await kept() }
+      switcher(); await sleep(2500); shot(`next-switcher-${name}`); sh('input keyevent 3'); await sleep(1000); note(name, seen)
+    }
+    const types = async () => { await field('input'); await type('bob'); await press('^\\|?(Continue|继续)'); await now().until('the next step', () => !!document.querySelector('input[type=password]') || /Use a password/.test(document.body.innerText)); if (!(await run(() => !!document.querySelector('input[type=password]')))) await press('Use a password'); await field('input[type=password]'); await type(JSON.parse(readFileSync(process.env.ACCOUNTS)).bob.password) }
+    for (const what of ['before', 'after']) {
+      as('ann'); await signIn(); await open(`/s/${place.space}/p/${place.page}`); await sleep(2500)
+      await now().touched(() => { const a = document.createElement('a'); a.href = '/api/check/file?size=20000&name=ann-saved.txt'; a.download = 'ann-saved.txt'; document.body.append(a); a.click(); a.remove() }); await sleep(4000)
+      await run(() => localStorage.setItem('pb.left-behind', 'x')); await sleep(6000); await look(`first ${what}`)
+      endSessions(); await sleep(1000); await open('/login'); await sleep(4000); note('ended', { who: await who(), at: await at(), saved: saved() })
+      await types(); await held('/api/app/signin/finish', `hold=${what}`); sh('input keyevent 66'); await sleep(4000); kill(); await held('/api/app/signin/finish', 'hold=no'); await sleep(1000)
+      switcher(); await sleep(2500); shot(`next-switcher-cut-${what}`); sh('input keyevent 3'); await sleep(800)
+      await open(); await sleep(4000); note('cut off', { what, who: await who(), at: await at(), saved: saved() }); shot(`next-cut-${what}`)
+      as('bob'); if ((await who()) !== 'bob') await signIn(); await sleep(5000); await open(); await sleep(4000); shot(`next-second-${what}`); await look(`second ${what}`)
+      await open('/me'); await before.out(); as('ann')
+    }
+    sh('rm -f /sdcard/Download/ann-saved*')
+  },
   /** Ended while the credential is renewed. A start asks for it when the page's session is missing. */
   async cutRenewal() {
     await signIn()

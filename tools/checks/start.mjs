@@ -1,0 +1,83 @@
+// Films of starts, from the press on the icon to the page, to be looked through picture by picture: start.mjs <check>…
+// It goes on from first.mjs. The app's icon is pressed in the launcher, as `am start` does not show what the launcher does.
+import path from 'node:path'
+import { adb, APP, atHome, HOME, inFront, note, page, sh, shot, sleep, start, stop } from './lib.mjs'
+const out = path.resolve(process.env.OUT ?? 'build/checks'), tag = process.env.TAG ?? '', port = process.env.SERVER_PORT ?? 21500
+const size = process.env.FILM_SIZE ?? '540x1200'
+const icon = () => {
+  sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
+  const node = [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => /text="PetalBook/.test(n) && /launcher/.test(n))
+  if (!node) return null
+  const [a, b, c, d] = /bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]/.exec(node).slice(1).map(Number)
+  return [(a + c) >> 1, (b + d) >> 1]
+}
+/** The list of all apps, with ours in it. */
+async function launcher() {
+  sh('input keyevent 3'); await sleep(1200)
+  const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').at(-1)).slice(1).map(Number)
+  sh(`input swipe ${w >> 1} ${Math.round(h * 0.75)} ${w >> 1} ${Math.round(h * 0.2)} 250`); await sleep(1500)
+  const at = icon()
+  if (!at) throw new Error('no icon in the launcher')
+  return at
+}
+async function film(name, seconds, act) {
+  sh(`rm -f /data/local/tmp/f.mp4; screenrecord --size ${size} --bit-rate 16000000 --time-limit ${seconds} /data/local/tmp/f.mp4 >/dev/null 2>&1 &`); await sleep(1200)
+  await act()
+  while (sh('pidof screenrecord || true').trim()) await sleep(300)
+  await sleep(500); adb('pull', '/data/local/tmp/f.mp4', path.join(out, `start-${tag}${name}.mp4`))
+}
+const press = ([x, y]) => sh(`input tap ${x} ${y}`)
+
+/** The test server's word for how late it answers is given by the page: it goes the way of all its requests. */
+let slowed = '0'
+async function server(ms) {
+  if (slowed === ms) return
+  start(HOME); const p = await page(); await sleep(1500); await p.run((ms) => { fetch(`/api/check/slow?ms=${ms}`).catch(() => {}) }, ms); await sleep(500); p.close(); slowed = ms
+}
+const cold = async (name, seconds = 7) => { stop(); await sleep(800); const at = await launcher(); await film(name, seconds, () => press(at)) }
+const up = () => /StartScreen/.test(sh('dumpsys activity top | grep StartScreen || true'))
+
+const checks = {
+  async cold() { for (let i = 1; i <= Number(process.env.TIMES ?? 5); i++) await cold(`cold-${i}`) },
+  async dark() { sh('cmd uimode night yes'); await sleep(1500); await cold('dark'); await cold('dark-2'); sh('cmd uimode night no'); await sleep(1000) },
+  async slow() { await server('2500'); await cold('slow', 12); await server('0') },
+  async never() { await server('never'); await cold('never', 16); slowed = 'never'; note('after 16 s', { up: up() }) },
+  async offline() {
+    stop(); sh('cmd connectivity airplane-mode enable'); adb('reverse', '--remove', `tcp:${port}`); await sleep(1500)
+    await cold('offline', 12)
+    sh('cmd connectivity airplane-mode disable'); adb('reverse', `tcp:${port}`, `tcp:${port}`); await sleep(3000)
+  },
+  async still() { sh('settings put global animator_duration_scale 0'); await cold('still'); sh('settings put global animator_duration_scale 1') },
+  /** Left by back in the middle, and opened again. */
+  async back() {
+    stop(); await sleep(800); const at = await launcher()
+    await film('back', 10, async () => { press(at); await sleep(1300); const was = up(); sh('input keyevent 4'); await sleep(1500); note('back during it', { was, inFront: inFront() }); press(at) })
+    note('and opened again', { inFront: inFront(), up: up() })
+  },
+  /** Pressed where the page has its first link, and where the bar has an entry, while the mark stands. */
+  async touch() {
+    stop(); await sleep(800); const at = await launcher()
+    await film('touch', 9, async () => { press(at); await sleep(900); for (let i = 0; i < 12; i++) { sh(`input tap ${540} ${i % 2 ? 2300 : 900 + i * 40}`); if (!up()) break } })
+    const p = await page(); note('pressed during it', { at: await p.run(() => location.pathname) }); p.close()
+  },
+  async away() {
+    start(HOME); const p = await page(); await atHome(p); await sleep(2500); const at = await launcher()
+    await film('away', 5, () => press(at)); note('back from the background', { same: await p.run(() => location.pathname), up: up() }); p.close()
+  },
+  /** Ended by the system in the background, opened again. */
+  async restored() {
+    start(HOME); const p = await page(); await atHome(p); await sleep(2500); p.close(); const at = await launcher()
+    sh(`am kill ${APP}`); await sleep(1000); note('ended', { gone: sh(`pidof ${APP} || true`) === '' }); await film('restored', 8, () => press(at))
+  },
+  async turned() {
+    stop(); await sleep(800); sh('settings put system accelerometer_rotation 0; settings put system user_rotation 0'); const at = await launcher()
+    await film('turned', 9, async () => { press(at); await sleep(700); sh('settings put system user_rotation 1'); await sleep(4000); shot(`start-${tag}turned`) })
+    stop(); await sleep(500); start(HOME); await sleep(300); shot(`start-${tag}side`); await sleep(3000); sh('settings put system user_rotation 0'); await sleep(1500)
+  },
+  async crash() {
+    await server('4000'); stop(); await sleep(500); start(HOME); const p = await page(); note('before', { up: up() }); p.send('Page.crash').catch(() => {}); await sleep(1800)
+    note('the page\'s process ended during it', { up: up() }); shot(`start-${tag}crash`); p.close(); await server('0')
+  },
+}
+for (const name of process.argv.slice(2)) { console.log(`-- ${name}`); await checks[name]() }
+process.exit(0)

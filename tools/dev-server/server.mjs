@@ -4,8 +4,9 @@
 //   tools/dev-server/certs.sh
 //   node tools/dev-server/server.mjs [port] [port of the server with the data]
 // For the checks: /api/check/logout?hold=before|after|no has the next sign-outs wait for ever, before the server hears of them or
-// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/redirect?to=… sends on to another address, and the site `elsewhere.<host>`, or another port of the
-// host, prints what reaches it. /api/check/file?size=… is a file to save: name, type, status; seconds, how long it takes; cut, the byte
+// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/slow?ms=… has every other answer
+// wait that long, and with ms=never for ever; /api/check/redirect?to=… sends on to another address, and the site
+// `elsewhere.<host>`, or another port of the host, prints what reaches it. /api/check/file?size=… is a file to save: name, type, status; seconds, how long it takes; cut, the byte
 // after which the line breaks, with once=yes the first time only, or with stalls=yes says nothing more; length=no, its size is not said. It prints whether the session came along.
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
@@ -39,8 +40,8 @@ async function give(req, res) {
   else res.end()
 }
 
-let hold = 'no', drafts = 'no'
-const site = createSecure(keys, (req, res) => {
+let hold = 'no', drafts = 'no', slow = '0'
+const site = createSecure(keys, async (req, res) => {
   // The interface is in the app: whatever else is asked for here is a fault of the app.
   if (!req.url.startsWith('/api/')) return res.writeHead(404).end()
   const to = req.url.startsWith('/api/check/redirect?') && new URL(req.url, 'https://x').searchParams.get('to')
@@ -54,6 +55,12 @@ const site = createSecure(keys, (req, res) => {
     drafts = req.url.split('=')[1]
     return res.writeHead(204).end()
   }
+  if (req.url.startsWith('/api/check/slow?ms=')) {
+    slow = req.url.split('=')[1]
+    return res.writeHead(204).end()
+  }
+  if (slow === 'never') return
+  if (slow !== '0') await new Promise((r) => setTimeout(r, Number(slow)))
   if (drafts === 'yes' && req.method === 'PUT' && /\/pages\/[^/]+(\/draft)?$/.test(req.url.split('?')[0])) return res.writeHead(503).end()
   const held = req.url === '/api/logout' ? hold : 'no'
   if (held === 'before') return

@@ -21,6 +21,31 @@ kept is always one that the interface draws, never a file or an answer of the se
 form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. When Android ends the app in the background, the history of the page comes
 back with it.
 
+## The start
+
+From the press on the icon to the first screen the app shows PetalBook's mark on the brand's magenta, never an empty page: Core's
+`docs/design/apps.md` §7.10. `Start` knows how long, without a view, and its tests; `StartScreen` draws it, over the page and the bar.
+
+| What is there | Who draws it |
+|---|---|
+| The ground alone, `#be185d` in light and dark | The system, while the app is not there yet: from Android 12 on its start screen, whose icon is an empty picture (without one it would take the app's); on Android 11 the window's background |
+| The bud grows, the leaves unfold: 0.73 s | `start_motion.xml`. The system moves it apart from the app's main thread, which makes the web view and loads the page meanwhile |
+| The mark stands | The same picture, as it has come to rest |
+| It fades with its ground and grows to 1.12, in 250 ms | `StartScreen`, over the page |
+
+- **It leaves** once its motion has ended and the page has said `app.shown`, and the web view has that on the screen
+  (`postVisualStateCallback`). Also after ten seconds, when the page's process ends, and where the app itself has something to say in the
+  page's place: that the page could not be loaded, or that the WebView is too old. Those two are under it, and it gives way to them.
+- **The system's start screen is taken away at once** (`setOnExitAnimationListener`). By itself it would go with a motion of its own that
+  shifts the window under it. The mark sets out only then. Where a start has no such screen it does not wait for one.
+- **When:** each time the app has to load its page into a new window: at a cold start, also where Android had ended the app in the
+  background. Not on coming back to a window that is there, on turning, folding or another theme, nor where the page is loaded again. If the
+  system makes the window anew in the middle of it, the mark stands there at rest.
+- **With the system's animations off** the whole mark is there from the first picture on, and only fades.
+- A touch does not reach the page, also not a finger that stays down after the mark has gone. Back leaves the app. A screen reader does not find
+  the mark. Dialogs, the app's, the page's and the system's, are over it.
+- The icons of the system's bars are light on it, and follow the page's ground from the moment it leaves.
+
 ## The bridge
 
 `bridge.js` runs before any script of the page and offers `window.petalbookShell`. It speaks through the web view's own
@@ -35,6 +60,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `link.openExternal` | http, https and mailto, in the browser or the mail app. Never the app's own address |
 | `theme.set` | [Light and dark](#light-and-dark) |
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
+| `app.shown` | [The start](#the-start) |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
 | event `keyboard` | [The keyboard](#the-keyboard) |
@@ -139,7 +165,7 @@ The system gives its curve as a function without a name. `Curve.of` compares it 
 
 ## Light and dark
 
-`theme.set` is kept, and from Android 12 on the system is told as well, so that the start screen has it too. What the app
+`theme.set` is kept, and from Android 12 on the system is told as well, so that the app has it from its next start on. What the app
 draws, and the icons of the status bar, follow the color the page really has.
 
 Behind the page is the page's own color: at a start before it is drawn, and at an edge being dragged. The last one is

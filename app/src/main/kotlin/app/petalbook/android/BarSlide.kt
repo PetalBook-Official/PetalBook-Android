@@ -63,27 +63,13 @@ class PageStep(val opens: Boolean, began: Long, private val said: Long, val pace
     /** When the web asked for it, and once it is seen, since when. (Whoever sets the clock moves nothing.) */
     var began = began.coerceIn(said - pace.longest, said)
         private set
-    /** When the web view had its last picture. */
-    private var last: Long? = null
+    private var isSeen = false
 
-    /**
-     * The web view has a new picture [now]. Answers how far the slide is in it. The first one shows the page where it starts, 30 ms
-     * after it was asked for or 300. One that comes after a gap was begun when the gap did, and shows the page as it was then: the
-     * slide's own clock is far ahead of what is seen.
-     */
-    fun pictured(now: Long): Long {
-        val before = last ?: now.also { began = maxOf(began, now) }
-        last = now
-        return minOf(now, before + LATE) - began
+    /** The web view has a new picture. The first one shows the page where it starts, 30 ms after it was asked for or 300. */
+    fun pictured(now: Long) {
+        if (!isSeen) began = maxOf(began, now)
+        isSeen = true
     }
-
-    /** Nothing more comes: the web view has drawn no picture for as long as the web lets a slide last. */
-    fun isStill(now: Long) = now - (last ?: said) > pace.longest
 
     fun isOver(now: Long) = now - said > pace.longest
-
-    private companion object {
-        /** Two pictures of a screen that shows 60 in a second. */
-        const val LATE = 34
-    }
 }

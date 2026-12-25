@@ -86,7 +86,7 @@ third of the width, 10 % darker, and is seen as far as that page does not cover 
 of a page that comes in over a document moves the whole width with it. Turned round halfway it goes on from where it is. Between
 two pages that both have it, it stays. `nav.page` says which way a page goes and when it began (`how`, `began`); where it says neither,
 nothing goes with the page. The motion is seen later than it began, by 30 ms or by 300 where the page is
-slow: the bar starts with the web view's first new picture after it, and moves only in frames in which there is another one. A picture that comes after a gap shows the page as it was when the gap began, however far the slide's clock is by then, so the bar counts no further than that either (`PageStep`). By the finger, the bar is part of the page's
+slow: the bar starts with the web view's first new picture after it, and moves only in frames in which there is another one (`PageStep`). By the finger, the bar is part of the page's
 [picture](#back) and follows it.
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or

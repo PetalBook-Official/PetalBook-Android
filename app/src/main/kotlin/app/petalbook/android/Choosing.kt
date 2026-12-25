@@ -1,7 +1,6 @@
 package app.petalbook.android
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -12,10 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.view.Gravity
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
-import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
@@ -28,7 +25,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
 /** The page's file inputs: the system's own chooser, and the camera for a picture. Neither needs a permission. */
-class Choosing(private val activity: Activity) {
+class Choosing(private val activity: Activity, private val ground: () -> Ground) {
     private val folder = File(activity.cacheDir, FOLDER)
     /** A thread for each, as one may wait for another app for ever. */
     private val copying = Executors.newCachedThreadPool()
@@ -36,7 +33,7 @@ class Choosing(private val activity: Activity) {
     /** The one input that waits. It takes no other press until it has an answer. */
     private var asked: Asked? = null
     private var numbers = 0
-    private var waiting: AlertDialog? = null
+    private var waiting: Card? = null
 
     private class Asked(val number: Int, val answer: ValueCallback<Array<Uri>>, val photo: File?) {
         @Volatile var isOver = false
@@ -145,10 +142,12 @@ class Choosing(private val activity: Activity) {
     }
 
     private fun sayWaiting() {
-        val space = (24 * activity.resources.displayMetrics.density).toInt()
-        waiting = AlertDialog.Builder(activity).setMessage(R.string.reading_file)
-            .setView(ProgressBar(activity).apply { setPadding(space, space, space, 0); foregroundGravity = Gravity.CENTER })
-            .setNegativeButton(android.R.string.cancel) { _, _ -> finish(null) }.setOnCancelListener { finish(null) }.show()
+        val asked = asked
+        waiting = Card(activity, ground(), R.string.reading_file, true, android.R.string.cancel) { if (this.asked === asked) finish(null) }.apply {
+            // Not by a press beside it, as the file would have to be looked for again.
+            setCanceledOnTouchOutside(false)
+            show()
+        }
     }
 
     /** Every input gets an answer, also "nothing": without one the page could never open a chooser again. */

@@ -122,7 +122,7 @@ The same server and accounts, Android 17 with WebView 149 and Android 11 with We
 | `share.send` with a text and an address, with an address; empty, `javascript:`, `content:` | Shared; refused |
 | Signed out with one saved, one on its way and a copied file | The list, the one on its way and the copy are gone; the saved file is there |
 | The session ended on the server; then somebody else signs in | The list stays; then it is empty |
-| The message and the list, light and dark (dark on Android 17 only) | As drawn |
+| The message, the list and "Reading the file…", light and dark (dark on Android 17 only); on Android 17 also text at 200%, on its side, unfolded (841 × 701 dp) and with the edit bar | As drawn: nothing is cut off, and the bar, the edit bar and the system's bar stay free |
 
 ### The build for testers
 

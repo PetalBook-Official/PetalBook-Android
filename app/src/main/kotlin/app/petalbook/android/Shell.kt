@@ -1,7 +1,6 @@
 package app.petalbook.android
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -40,7 +39,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
-    private val choosing = Choosing(activity)
+    private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
     private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut)
@@ -281,12 +280,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         choosing.pageGone()
     }
 
-    private var unsupported: AlertDialog? = null
+    private var unsupported: Card? = null
 
     private fun sayUnsupported() {
         if (unsupported?.isShowing == true) return
-        unsupported = AlertDialog.Builder(activity).setMessage(R.string.sign_in_unsupported)
-            .setPositiveButton(android.R.string.ok, null).setOnDismissListener { page.stayed() }.show()
+        unsupported = Card(activity, ground, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
     }
 
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -328,7 +326,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     private fun sayDownload(words: Int, one: Download) {
-        if (isSeen && sheet == null) message.show(activity.getString(words, one.name), R.string.show, ground, ::showDownloads)
+        if (isSeen && sheet == null) message.show(words, one.name, R.string.show, ground, ::showDownloads)
     }
 
     private fun showDownloads() {

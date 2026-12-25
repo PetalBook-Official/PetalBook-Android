@@ -1,5 +1,7 @@
 package app.petalbook.android
 
+import kotlin.math.roundToInt
+
 /** Light, dark or the system's, as chosen in the web: `theme.set`. */
 enum class Theme {
     LIGHT, DARK, SYSTEM;
@@ -18,6 +20,21 @@ enum class Theme {
 
 /** The color behind the page: seen at a start before the page is drawn, and at an edge that is dragged or turned. */
 data class Ground(val color: Int, val dark: Boolean) {
+    /** What lies over the page, by Core's measures: on a dark page it is lighter, as a shadow lifts nothing there. A sheet (`--popover`), */
+    val sheet get() = if (dark) toText(0.054f) else color
+    /** what floats (`--bar-ground`), */
+    val floating get() = if (dark) toText(0.108f) else color
+    /** its hair line, a full color, as Android draws no shadow under what is seen through, */
+    val line get() = toText(if (dark) 0.25f else 0.12f)
+    /** and a button on a sheet (`--secondary`). */
+    val quiet get() = toText(if (dark) 0.117f else 0.041f)
+
+    private fun toText(share: Float): Int {
+        val text = Look.of(dark).text
+        fun part(shift: Int): Int { val from = color shr shift and 255; return (from + ((text shr shift and 255) - from) * share).roundToInt() shl shift }
+        return 0xFF shl 24 or part(16) or part(8) or part(0)
+    }
+
     companion object {
         /** Core's `--background` without a palette. */
         fun plain(dark: Boolean) = Ground(if (dark) 0xFF0A0A0A.toInt() else 0xFFFFFFFF.toInt(), dark)

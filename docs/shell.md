@@ -303,6 +303,10 @@ A message over the page says that a download begins, is done or has failed, and 
 (`DownloadsSheet`): cancel, try again, open, share, clear. `downloads.show` opens it, and closes it where it is open. It holds the last 50, without what is
 in the files. Another app gets the right to read a file only as the person opens or shares it.
 
+Message, list and the word that a file is being read (`Card`) take their look from Core: the grounds of what floats and of a sheet, corners of 20 and 14 dp, no
+lines. What can be pressed is 48 dp high, 16 dp from the sides and at least 12 dp from the next. A name that is too long is cut in its middle, so that its
+ending stays. With large text the button of the message stands under the words.
+
 **Known in Core:** in a narrow window the icon in the top bar does not appear with the first download, only after the page is loaded anew. The message is
 there in any case; for one that ended in the background, once the app is in front again.
 

@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,9 +35,9 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
         val view = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(64)
-            setPadding(dp(24), dp(4), dp(12), dp(4))
+            setPadding(dp(16), dp(4), dp(16), dp(4))
             val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(says) }
-            addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
         }
 
         fun fill(new: Download) {
@@ -60,26 +59,34 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
     }
 
     init {
-        val column = LinearLayout(activity).apply {
+        val column = object : LinearLayout(activity) {
+            /** With many downloads or large text it ends under the system's bar at the top, and the list scrolls. */
+            var under = 0
+                set(value) { if (field != value) { field = value; requestLayout() } }
+            override fun onMeasure(width: Int, height: Int) = super.onMeasure(width, if (MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED) height else MeasureSpec.makeMeasureSpec(maxOf(0, MeasureSpec.getSize(height) - under), MeasureSpec.AT_MOST))
+        }.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(20), 0, dp(12))
-            background = GradientDrawable().apply { setColor(ground.color); val r = dp(20).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-            addView(text(20f, look.text).apply {
+            background = GradientDrawable().apply { setColor(ground.sheet); val r = dp(14).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+            addView(text(18f, look.text).apply {
                 setText(R.string.downloads)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 isAccessibilityHeading = true
-                setPadding(dp(24), 0, dp(24), dp(8))
+                setPadding(dp(16), 0, dp(16), dp(8))
             })
             addView(ScrollView(activity).apply { addView(rows) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { height = WRAP_CONTENT })
             addView(LinearLayout(activity).apply {
                 gravity = Gravity.END
-                setPadding(dp(12), dp(8), dp(12), 0)
+                setPadding(dp(16), dp(8), dp(16), 0)
                 addView(clear)
-                addView(button(R.string.close, null) { dialog.dismiss() })
+                addView(button(R.string.close, null) { dialog.dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(12) })
             })
             setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.displayCutout())
-                view.setPadding(bars.left, dp(20), bars.right, dp(12) + bars.bottom)
+                val types = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
+                val own = insets.getInsets(types)
+                // A window of this size is not told of the system's bar that it lies on.
+                val all = activity.window.decorView.rootWindowInsets?.getInsets(types) ?: own
+                view.setPadding(own.left, dp(20), own.right, dp(12) + all.bottom)
+                under = all.top
                 insets
             }
         }
@@ -96,7 +103,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             if (Build.VERSION.SDK_INT < 35) @Suppress("DEPRECATION") { navigationBarColor = 0 }
             setLayout(minOf(activity.window.decorView.width, dp(560)), WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0.4f)
+            setDimAmount(Card.DIM)
             setTitle(activity.getString(R.string.downloads))
         }
         fill()
@@ -128,23 +135,11 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
         }
     }
 
-    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
+    private fun dp(value: Int) = activity.dp(value)
     private val ripple get() = look.text and 0x00FFFFFF or 0x1F000000
     private fun text(size: Float, color: Int) = TextView(activity).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(color) }
 
-    /** [of]: what it is for, for those who only hear it. */
-    private fun button(words: Int, of: String?, act: () -> Unit) = Button(activity).apply {
-        setText(words)
-        if (of != null) contentDescription = "${activity.getString(words)}, $of"
-        isAllCaps = false
-        stateListAnimator = null
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setTextColor(look.brand)
-        minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(48); minimumHeight = dp(48)
-        setPadding(dp(12), 0, dp(12), 0)
-        background = RippleDrawable(ColorStateList.valueOf(ripple), null, GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(-1) })
-        setOnClickListener { act() }
-    }
+    private fun button(words: Int, of: String?, act: () -> Unit) = quietButton(activity, ground, words, of, act)
 
     companion object {
         fun words(why: Download.Why?) = when (why) {

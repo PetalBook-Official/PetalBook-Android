@@ -65,7 +65,7 @@ export function entry(name) {
   const node = [...seen.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => n.includes('class="android.widget.Button"') && new RegExp(`content-desc="${name}`).test(n))
   if (!node) return null
   const [a, b, c, d] = /bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]/.exec(node).slice(1).map(Number)
-  return { x: (a + c) >> 1, y: (b + d) >> 1, top: b, bottom: d, selected: node.includes('selected="true"'), press: () => sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`) }
+  return { x: (a + c) >> 1, y: (b + d) >> 1, left: a, right: c, top: b, bottom: d, selected: node.includes('selected="true"'), press: () => sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`) }
 }
 
 export const HOME = '/s/default', DOCUMENT = process.env.DOCUMENT ?? '/s/default/p/01FX00000Z'

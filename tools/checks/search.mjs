@@ -5,7 +5,7 @@ import { HOME, atHome, entry, inFront, note, page, sh, shot, sleep, start, stop 
 const { SEARCH = 'Search', FIRST = 'Home', WORD = 'a' } = process.env
 const tag = process.argv[2] ?? 'search'
 const isUp = () => /mInputShown=true/.test(sh('dumpsys input_method | grep mInputShown || true'))
-const bar = () => { for (let i = 0; i < 4; i++) { try { const e = entry(SEARCH); return e && { top: e.top, bottom: e.bottom, selected: e.selected } } catch {} } return 'unread' }
+const bar = () => { try { const e = entry(SEARCH); return e && { top: e.top, bottom: e.bottom, selected: e.selected } } catch { return 'unread' } }
 const field = () => { const e = document.activeElement; return e?.matches('input, textarea, [contenteditable]') ? e.tagName : null }
 const open = () => !!document.querySelector('[data-slot="dialog-overlay"], [role=dialog]')
 async function begin() {

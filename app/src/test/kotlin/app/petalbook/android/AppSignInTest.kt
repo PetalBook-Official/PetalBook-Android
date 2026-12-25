@@ -1,0 +1,464 @@
+package app.petalbook.android
+
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppSignInTest {
+    private val server = FakeServer().works()
+    private val file = Memory()
+    private val vault = Vault(file)
+    private var now = 1_000_000L
+    private val jar = FakeJar()
+    private val made = FakeMade()
+    private val told = mutableListOf<String>()
+    private var app = start()
+
+    /** Another start of the app: what is on the disk is all that is left. */
+    private fun start() = AppSignIn(server, Account(server, vault) { now }, jar, made) { now }.also {
+        it.hearer = object : AppSignIn.Hearer {
+            override fun carries(carries: Boolean) { told += "carries $carries" }
+            override fun changed(user: String?) { told += "changed $user" }
+            override fun clears(whose: String) { told += "clears $whose" }
+            override fun replaced(old: String?, new: String) {}
+        }
+    }
+
+    private fun login(headers: Map<String, String> = emptyMap()) = app.answer("POST", "/api/login", null, headers, "{}".toByteArray())
+    private fun signIn() {
+        assertEquals("ok", app.begin(false)["result"])
+        login()
+        assertEquals(mapOf("result" to "done"), app.finish())
+    }
+    private val refresh get() = vault.read().refresh
+
+    // ---- A sign-in
+
+    @Test fun fromBeginToEnd() {
+        assertEquals(mapOf("result" to "ok"), app.begin(false))
+        val body = server.to("/api/app/signin").single()
+        assertNull(body.headers["Authorization"])
+        assertEquals("android", body.field("client"))
+        val secret = app.attempt!!.secret
+        login()
+        assertEquals("signin-u1", jar.session)
+        assertTrue(app.isBetween)
+        assertEquals(mapOf("result" to "done"), app.finish())
+        val end = server.to("/api/app/signin/finish").single()
+        assertEquals(listOf(secret, "${Cookie.SESSION}=signin-u1"), listOf(end.headers[AppSignIn.SECRET], end.headers["Cookie"]))
+        assertEquals("page-u1-1", jar.session)
+        assertEquals("pbr_0", refresh)
+        assertNull(app.attempt)
+        assertEquals("changed u1", told.last())
+        assertFalse(app.isBetween)
+    }
+
+    @Test fun anOpenOneIsKeptAndAnotherBegunOnlyWhenThePageSaysSo() {
+        app.begin(false)
+        val first = app.attempt
+        app.begin(false)
+        assertEquals(first, app.attempt)
+        app.begin(true)
+        assertFalse(first === app.attempt)
+        assertEquals(2, server.to("/api/app/signin").size)
+        now += 26 * 60_000
+        app.begin(false)
+        assertEquals(3, server.to("/api/app/signin").size)
+    }
+
+    @Test fun whatNoBeginningSays() {
+        for ((answer, said) in listOf(
+            AppServer.Answer(500) to mapOf("result" to "offline"), FakeServer.no(429, "rate_limited") to mapOf("result" to "offline"), AppServer.Answer(403) to mapOf("result" to "offline"), AppServer.Answer(302) to mapOf("result" to "offline"),
+            FakeServer.no(403, "app_refused") to mapOf("result" to "refused", "code" to "app_refused"),
+        )) {
+            server.off("/api/app/signin").on("/api/app/signin") { answer }
+            assertEquals(said, app.begin(false))
+            assertNull(app.attempt)
+        }
+        server.off("/api/app/signin")
+        assertEquals(mapOf("result" to "offline"), app.begin(false))
+    }
+
+    @Test fun aServerWithoutASignInForApps() {
+        server.off("/api/app/signin").on("/api/app/signin") { FakeServer.no(404, "not_found") }
+        assertEquals(mapOf("result" to "ended"), app.begin(false))
+        // The page signs in by itself, and the app has no hand in it.
+        assertNull(login())
+        jar.set(FakeServer.cookie("own"))
+        assertEquals(mapOf("result" to "done"), app.finish())
+        assertEquals("ended", app.renew())
+        assertEquals("own", jar.session)
+        assertEquals(null to "not_found", app.ask(AppSignIn.Way("acme")))
+        app.leave()
+        assertEquals(listOf("session:own"), vault.read().revoke)
+    }
+
+    @Test fun whatIsStillNeeded() {
+        app.begin(false)
+        login()
+        server.off("/api/app/signin/finish").on("/api/app/signin/finish") { FakeServer.no(409, "signin_unfinished", "needs" to "terms", "layer" to "site", "version" to "3", "termsUrl" to "https://t", "access_token" to "x", "message" to "m") }
+        assertEquals(mapOf("needs" to "terms", "layer" to "site", "termsUrl" to "https://t", "version" to "3"), app.finish())
+        server.works()
+        assertEquals(mapOf("result" to "done"), app.finish())
+    }
+
+    @Test fun whyThereIsNoEnd() {
+        for ((error, said) in listOf("device_limit" to "device_limit", "forbidden" to "different_account", "signin_expired" to "signin_expired")) {
+            app.begin(true)
+            login()
+            server.off("/api/app/signin/finish").on("/api/app/signin/finish") { FakeServer.no(409, error) }
+            assertEquals(mapOf("result" to "failed", "code" to said), app.finish())
+        }
+        assertFalse(app.account.isSignedIn)
+    }
+
+    @Test fun anAnswerThatWasLostIsAskedForAgain() {
+        app.begin(false)
+        login()
+        server.off("/api/app/signin/finish").on("/api/app/signin/finish") { throw IOException() }
+        assertEquals(mapOf("result" to "failed"), app.finish())
+        assertEquals("offline", app.renew())
+        server.works()
+        assertEquals(mapOf("result" to "done"), app.finish())
+        assertEquals("pbr_0", refresh)
+    }
+
+    @Test fun whatWasStoredBeforeIsNotTriedWhileTheAnswerIsOpen() {
+        signIn()
+        val asked = app.ask(AppSignIn.Way("acme", isAgain = true)).first!!
+        server.on("/api/app/signin/code") { AppServer.Answer(204, null, listOf(FakeServer.cookie("proof"))) }
+        server.off("/api/app/signin/finish").on("/api/app/signin/finish") { throw IOException() }
+        assertEquals(mapOf("result" to "failed"), app.back(asked, "c") { false })
+        val before = server.to("/oauth/token").size
+        assertEquals("offline", app.renew())
+        assertEquals(before, server.to("/oauth/token").size)
+        now += 56_000
+        assertEquals("ok", app.renew())
+    }
+
+    @Test fun aFinishThatCannotBeWrittenIsNotDone() {
+        app.begin(false)
+        login()
+        file.refusesWrites = true
+        assertEquals(mapOf("result" to "failed"), app.finish())
+        file.refusesWrites = false
+        assertEquals(mapOf("result" to "done"), app.finish())
+    }
+
+    // ---- The page's requests
+
+    @Test fun theSecretGoesWithTheCallsOfASignInAloneAndThePageDoesNotSeeIt() {
+        assertNull(login())
+        app.begin(false)
+        val answer = login(mapOf("PetalBook-Signin" to "pbs_forged", "cookie" to "a=b", "Authorization" to "Bearer x", "Origin" to "https://evil.test", "PetalBook-Body" to "1", "PetalBook-Client" to "android/1"))!!
+        val sent = server.to("/api/login").single().headers
+        assertEquals(app.attempt!!.secret, sent[AppSignIn.SECRET])
+        assertEquals(OURS, sent["Origin"])
+        assertEquals("android/1", sent["PetalBook-Client"])
+        assertEquals(setOf("Origin", AppSignIn.SECRET, "PetalBook-Client"), sent.keys)
+        assertFalse(answer.headers.keys.any { it.equals("Set-Cookie", ignoreCase = true) })
+        // Everything else is the web view's, whatever the page's script says or hands over.
+        val asked = server.asked.size
+        for ((method, path) in listOf("PUT" to "/api/spaces/s/pages/p", "POST" to "/api/spaces/s/pages", "POST" to "/api/app/session", "POST" to "/api/app/signin/finish", "POST" to "/oauth/token", "POST" to "/api/login/", "POST" to "/api//login",
+            "POST" to "/API/login", "DELETE" to "/api/account", "POST" to "/api/account/tokens", "GET" to "/api/spaces", "GET" to "/api/ping"))
+            assertNull("$method $path", app.answer(method, path, null, emptyMap(), "{}".toByteArray()))
+        assertNull(app.answer("POST", "/api/login", null, emptyMap(), null))
+        assertEquals(asked, server.asked.size)
+        app.finish()
+        assertNull(login())
+    }
+
+    @Test fun aServerThatForgotTheSignIn() {
+        app.begin(false)
+        server.off("/api/session").on("/api/session") { FakeServer.no(409, "signin_expired") }
+        assertNull(app.answer("GET", "/api/session", null, emptyMap(), null))
+        assertNull(app.attempt)
+        app.begin(false)
+        server.off("/api/login").on("/api/login") { FakeServer.no(409, "signin_expired") }
+        assertEquals("signin_expired", login()?.error)
+        assertNull(app.attempt)
+        server.works()
+        assertEquals("ok", app.begin(true)["result"])
+        assertNotNull(login())
+        // Another refusal is no end of it.
+        server.off("/api/login").on("/api/login") { FakeServer.no(401, "invalid_credentials") }
+        login()
+        assertNotNull(app.attempt)
+    }
+
+    @Test fun aRedirectIsNoAnswer() {
+        app.begin(false)
+        server.off("/api/login").on("/api/login") { AppServer.Answer(302, null, listOf(FakeServer.cookie("x"))) }
+        assertThrows(IOException::class.java) { login() }
+        assertNull(jar.session)
+    }
+
+    @Test fun aSignInThatWasLeftSignsNobodyIn() {
+        app.begin(false)
+        server.off("/api/login").on("/api/login") { app.leaveUnfinished {}; FakeServer.ok(set = "late") }
+        assertThrows(IOException::class.java) { login() }
+        assertNull(jar.session)
+        signedOutMeanwhile()
+    }
+
+    private fun signedOutMeanwhile() {
+        server.works()
+        app.begin(false)
+        login()
+        server.off("/api/app/signin/finish").on("/api/app/signin/finish") { app.leave(); FakeServer.tokens(9, "device" to mapOf("id" to "d9")) }
+        assertEquals(mapOf("result" to "failed", "code" to "signin_expired"), app.finish())
+        assertFalse(app.account.isSignedIn)
+        assertTrue("token:pbr_9" in vault.read().revoke)
+    }
+
+    // ---- Renewing
+
+    @Test fun renewing() {
+        assertEquals("ended", app.renew())
+        signIn()
+        assertEquals("ok", app.renew())
+        assertEquals("page-u1-2", jar.session)
+        server.off("/api/app/session")
+        assertEquals("offline", app.renew())
+        assertEquals("page-u1-2", jar.session)
+        server.works().off("/oauth/token").on("/oauth/token") { FakeServer.refused("device_signed_out") }
+        now += 3_600_000
+        assertEquals("ended", app.renew())
+        // Nothing is taken away for it.
+        assertEquals("page-u1-2", jar.session)
+        assertFalse(told.any { it.startsWith("clears") })
+    }
+
+    @Test fun beforeTheSessionIsTooOld() {
+        signIn()
+        val sessions = { server.to("/api/app/session").size }
+        assertFalse(app.renewIfDue())
+        now += 19 * 3_600_000L
+        app.renewIfDue()
+        assertEquals(1, sessions())
+        now += 2 * 3_600_000L
+        app.renewIfDue()
+        assertEquals(2, sessions())
+        // Another start goes by the clock on the wall, and rather once too often when that was set.
+        app = start()
+        app.renewIfDue()
+        assertEquals(2, sessions())
+        app = start()
+        made.at = System.currentTimeMillis() + 3_600_000
+        app.renewIfDue()
+        assertEquals(3, sessions())
+        app = start()
+        jar.session = null
+        app.renewIfDue()
+        assertEquals(4, sessions())
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("expired") }
+        now += 21 * 3_600_000L
+        assertTrue(app.renewIfDue())
+    }
+
+    @Test fun anotherStartIsStillSignedIn() {
+        signIn()
+        app = start()
+        assertEquals("ok", app.renew())
+        assertEquals("pbr_0", server.to("/oauth/token").first().field("refresh_token"))
+    }
+
+    // ---- Signing out
+
+    @Test fun signingOut() {
+        signIn()
+        app.leave()
+        assertFalse(app.account.isSignedIn)
+        assertEquals(listOf("token:pbr_0"), vault.read().revoke)
+        assertEquals("ended", app.renew())
+        // The server knows the device again, and nothing says whose it was.
+        assertEquals("d1", app.account.device)
+        assertNull(app.account.user)
+        app = start()
+        app.account.revokeWaiting()
+        assertEquals("pbr_0", server.to("/oauth/revoke").single().field("token"))
+    }
+
+    @Test fun aRenewalThatIsOnItsWay() {
+        signIn()
+        val isAsked = CountDownLatch(1)
+        val answers = CountDownLatch(1)
+        server.off("/api/app/session").on("/api/app/session") { isAsked.countDown(); answers.await(); AppServer.Answer(204, null, listOf(FakeServer.cookie("late"))) }
+        var said = ""
+        val asking = thread { said = app.renew() }
+        isAsked.await()
+        app.leaves(true)
+        app.leave()
+        jar.session = null
+        app.leaves(false)
+        answers.countDown()
+        asking.join()
+        assertEquals("ended", said)
+        assertNull(jar.session)
+    }
+
+    @Test fun anUnfinishedSignInIsLeftAlone() {
+        signIn()
+        app.begin(false)
+        server.works("u2", "d2")
+        login()
+        assertEquals("signin-u2", jar.session)
+        assertEquals("ended", app.renew())
+        assertEquals("signin-u2", jar.session)
+        app.leaveUnfinished { jar.session = null }()
+        assertEquals("${Cookie.SESSION}=signin-u2", server.to("/api/logout").single().headers["Cookie"])
+        assertNotNull(server.to("/api/logout").single().headers[AppSignIn.SECRET])
+        server.works()
+        assertEquals("ok", app.renew())
+        assertTrue(jar.session!!.startsWith("page-u1"))
+        assertTrue(vault.read().revoke.isEmpty())
+    }
+
+    // ---- Two people
+
+    @Test fun somebodyElseTakesThePlaceOnlyAtTheEnd() {
+        signIn()
+        server.works("u2", "d2")
+        app.begin(false)
+        login()
+        assertEquals("d1", app.account.device)
+        assertEquals(mapOf("result" to "done"), app.finish())
+        assertEquals("u2", app.account.user)
+        assertEquals(listOf("token:pbr_0"), vault.read().revoke)
+        assertTrue(told.toString(), told.containsAll(listOf("clears u1", "changed u2")))
+        // Until the web view has written it: an app that is ended before does it again.
+        app = start()
+        told.clear()
+        app.clearLeftover()
+        assertEquals(listOf("clears u1"), told)
+        app.account.cleared("u1")
+        told.clear()
+        app.clearLeftover()
+        assertTrue(told.isEmpty())
+    }
+
+    @Test fun theSamePersonKeepsWhatIsStored() {
+        signIn()
+        signIn()
+        assertFalse(told.any { it.startsWith("clears") })
+    }
+
+    // ---- From before the app had its own sign-in
+
+    @Test fun aSessionOfThePagesOwnGoesOn() {
+        jar.session = "own"
+        assertFalse(app.renewIfDue())
+        assertEquals("own", jar.session)
+        assertTrue(server.asked.isEmpty())
+        // The server has ended it: the page asks for a sign-in, and nothing was taken away.
+        assertEquals("ended", app.renew())
+        assertTrue(told.isEmpty())
+        signIn()
+        assertEquals(listOf("session:own"), vault.read().revoke)
+        assertTrue(jar.session!!.startsWith("page-u1"))
+    }
+
+    @Test fun leavingASignInGivesItBack() {
+        jar.session = "own"
+        app.begin(false)
+        login()
+        app.leaveUnfinished { jar.session = null }()
+        assertEquals("own", jar.session)
+        assertTrue(vault.read().revoke.isEmpty())
+    }
+
+    @Test fun aSessionAndACredential() {
+        signIn()
+        jar.session = "own"
+        now += 30 * 3_600_000L
+        // Whoever the page shows stays, until the server ends that.
+        assertFalse(app.renewIfDue())
+        assertEquals("own", jar.session)
+        // A sign-out ends both.
+        app.leave()
+        assertEquals(listOf("token:pbr_0", "session:own"), vault.read().revoke)
+    }
+
+    // ---- A provider
+
+    private fun answers(cookie: String? = "signin-u1") = server.off("/api/app/signin/code").on("/api/app/signin/code") { AppServer.Answer(204, null, listOfNotNull(cookie?.let(FakeServer::cookie))) }
+
+    @Test fun aProvider() {
+        val asked = app.ask(AppSignIn.Way("acme", address = "n@example.com")).first!!
+        assertTrue("attempt=${app.attempt!!.id}" in asked.request.url)
+        assertFalse(app.attempt!!.secret in asked.request.url)
+        answers()
+        assertEquals(mapOf("result" to "signedIn"), app.back(asked, "c1") { false })
+        val sent = server.to("/api/app/signin/code").single()
+        assertEquals(listOf("c1", asked.request.verifier, app.attempt!!.secret), listOf(sent.field("code"), sent.field("verifier"), sent.headers[AppSignIn.SECRET]))
+        assertEquals(mapOf("result" to "done"), app.finish())
+    }
+
+    @Test fun whyAProviderFails() {
+        for ((answer, said) in listOf(FakeServer.no(409, "signin_failed", "code" to "not_allowed") to "not_allowed", FakeServer.no(409, "signin_expired") to "expired", AppServer.Answer(500) to null)) {
+            val asked = app.ask(AppSignIn.Way("acme")).first!!
+            server.off("/api/app/signin/code").on("/api/app/signin/code") { answer }
+            assertEquals(AppSignIn.failed(said), app.back(asked, "c") { false })
+        }
+        assertNull(jar.session)
+    }
+
+    @Test fun oneThatWasLeftSignsNobodyIn() {
+        val asked = app.ask(AppSignIn.Way("acme")).first!!
+        answers()
+        assertEquals(mapOf("result" to "canceled"), app.back(asked, "c") { true })
+        assertNull(jar.session)
+        app.givesUp(asked)
+        assertNull(app.attempt)
+        val next = app.ask(AppSignIn.Way("acme")).first!!
+        app.leave()
+        assertEquals("failed", app.back(next, "c") { false }["result"])
+        assertNull(jar.session)
+    }
+
+    @Test fun provingLeavesTheSessionAsItIs() {
+        signIn()
+        val before = jar.session
+        for (way in listOf(AppSignIn.Way("acme", tenant = "acme", isAgain = true), AppSignIn.Way("acme", link = "ticket"))) {
+            val asked = app.ask(way).first!!
+            assertEquals("Bearer access-0", server.to("/api/app/signin").last().headers["Authorization"])
+            answers(null)
+            assertEquals(mapOf("result" to "signedIn"), app.back(asked, "c") { false })
+        }
+        assertEquals(before, jar.session)
+        assertNull(app.attempt)
+        // The same person again: new tokens for the same device, and the old ones are the server's to end.
+        server.off("/api/app/signin/finish").on("/api/app/signin/finish") { FakeServer.tokens(5, "device" to mapOf("id" to "d1")) }
+        val asked = app.ask(AppSignIn.Way("acme", isAgain = true)).first!!
+        answers("proof")
+        assertEquals(mapOf("result" to "signedIn"), app.back(asked, "c") { false })
+        assertEquals("pbr_5", refresh)
+        assertTrue(vault.read().revoke.isEmpty())
+        assertTrue(jar.session!!.startsWith("page-u1"))
+    }
+
+    @Test fun provingWithoutASignInForApps() {
+        jar.session = "own"
+        assertEquals(null to "unauthenticated", app.ask(AppSignIn.Way("acme", isAgain = true)))
+    }
+
+    // ---- What the page is told
+
+    @Test fun noAnswerHasACredential() {
+        val all = mutableListOf<Any?>(app.begin(false))
+        login()
+        all += app.finish()
+        all += app.renew()
+        val asked = app.ask(AppSignIn.Way("acme")).first!!
+        answers()
+        all += app.back(asked, "code") { false }
+        for (word in listOf("pbs_", "pbr_", "access-", "page-", "signin-", asked.request.verifier)) assertFalse(word, word in all.toString() + told)
+    }
+}

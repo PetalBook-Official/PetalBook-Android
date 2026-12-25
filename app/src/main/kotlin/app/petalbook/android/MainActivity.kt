@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        shell?.browser?.resumed()
         // Back from the store, with a web view that is new enough.
         if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
     }
@@ -97,6 +98,11 @@ class MainActivity : Activity() {
     @Deprecated("Its successor is in a library that the app does not need otherwise")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        shell?.browser?.paused()
     }
 
     override fun onStop() {

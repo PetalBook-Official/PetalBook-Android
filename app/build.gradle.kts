@@ -33,6 +33,9 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "ORIGIN", "\"$origin\"")
         buildConfigField("boolean", "OFFICIAL", "${origin == official}")
+        // Of the address that a provider's sign-in comes back to.
+        manifestPlaceholders["host"] = origin.removePrefix("https://").substringBefore(':')
+        manifestPlaceholders["port"] = origin.removePrefix("https://").substringAfter(':', "443")
     }
 
     buildTypes {

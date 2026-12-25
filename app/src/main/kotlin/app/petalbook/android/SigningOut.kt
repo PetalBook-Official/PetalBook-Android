@@ -18,13 +18,23 @@ class SigningOut(private val kept: Kept) {
         WRITING,
     }
 
+    /** What goes of what the page has stored: `account.signOut`, Core's docs/design/apps.md §7.2. */
+    enum class Takes {
+        /** `keep: true`: texts stay for the next sign-in here, and so all of it does. */
+        NOTHING,
+        /** `keep: false`: no text is there that no server has, or the person gave it up. */
+        ALL,
+        /** The page does not say: what it holds back of its texts stays. */
+        ALL_BUT_TEXTS,
+    }
+
     enum class Todo { NOTHING, CLEAR, ASK_SERVER }
 
     /**
      * [of]: which session, without being one. [deletes]: by deleting the account. [count]: of the sign-outs so far, to know
      * what was saved before one.
      */
-    data class State(val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0)
+    data class State(val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0, val takes: Takes = Takes.ALL_BUT_TEXTS)
 
     /** What is set is on the disk when the setter returns. */
     interface Kept { var state: State }
@@ -38,9 +48,22 @@ class SigningOut(private val kept: Kept) {
     /** The page sends the request now. [session]: what the web view holds of the sign-in. Called on a thread of the web view. */
     @Synchronized fun asked(session: String?, now: Long, deletes: Boolean = false) {
         if (step == Step.CLEARING) return
-        kept.state = kept.state.copy(step = Step.ASKED, of = markOf(session), deletes = deletes)
+        kept.state = kept.state.copy(step = Step.ASKED, of = markOf(session), deletes = deletes, takes = Takes.ALL_BUT_TEXTS)
         asksAt = now + if (deletes) LONGEST_DELETION else LONGEST
         hasAsked = false
+    }
+
+    /** The app itself signs out, now. [session]: what the web view holds. */
+    @Synchronized fun begins(session: String?, takes: Takes) {
+        kept.state = State(Step.CLEARING, markOf(session), count = count + 1, takes = takes)
+    }
+
+    /** It could not. */
+    @Synchronized fun givesUp() { kept.state = State(count = count) }
+
+    /** The app itself has put [new] in the place of [old], for the same person. */
+    @Synchronized fun renewed(old: String?, new: String) {
+        if (step == Step.ASKED && markOf(old) == kept.state.of) kept.state = kept.state.copy(of = markOf(new))
     }
 
     /** What the web view holds [now], and what follows from it. */
@@ -85,7 +108,8 @@ class SigningOut(private val kept: Kept) {
     }
 
     /** Whether a new document has to clear the page's store before anything else. */
-    val clearsPage get() = step == Step.CLEARING || step == Step.WRITING
+    val clearsPage get() = takes != Takes.NOTHING && (step == Step.CLEARING || step == Step.WRITING)
+    val takes get() = kept.state.takes
 
     companion object {
         /** The web gives up after 15 s. Before that the server may not have heard of it yet. */
@@ -95,7 +119,7 @@ class SigningOut(private val kept: Kept) {
         const val SOON = 2_000L
         const val AGAIN = 5_000L
 
-        private fun markOf(session: String?) = session?.let { text ->
+        fun markOf(session: String?) = session?.let { text ->
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
         }
     }

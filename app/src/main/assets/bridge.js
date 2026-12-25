@@ -9,6 +9,28 @@
   let insets = null
   let keyboard = null
   let last = 0
+  // While a sign-in is open the app itself sends the few requests that belong to it, with a secret that the page does not get. A web
+  // view does not show it what they carry, so that is handed over here: of these alone, and at no other time. The app looks again.
+  const SIGN_INS = new Set(__SIGN_INS__)
+  let carries = false
+  let isStarted = false
+  const fetchAsIs = window.fetch.bind(window)
+  window.fetch = (input, init) => {
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const isSignIn = typeof input === 'string' && SIGN_INS.has(`${method} ${input.split('?')[0]}`)
+    return isSignIn && (carries || !isStarted) ? carried(method, input, init) : fetchAsIs(input, init)
+  }
+  const carried = async (method, input, init) => {
+    await started
+    if (carries && method !== 'GET' && (init.body == null || typeof init.body === 'string')) {
+      const body = await ask('request.body', { text: init.body ?? '' }).catch(() => null)
+      if (body) init = { ...init, headers: { ...init.headers, 'PetalBook-Body': body } }
+    }
+    const answer = await fetchAsIs(input, init)
+    // It did not get there.
+    if (answer.headers.has('PetalBook-Failed')) throw new TypeError('Failed to fetch')
+    return answer
+  }
   const ask = (name, payload) =>
     new Promise((resolve, reject) => {
       const id = ++last
@@ -28,6 +50,7 @@
       ask(isLate ? 'back.missed' : 'back.went', { press: payload.n }).catch(() => {})
       if (isLate) return
     }
+    if (event === 'carries') return void (carries = payload.carries)
     if (event === 'file.wanted') return void save(payload.url, '')
     if (event) return emit(event, payload)
     const call = waiting.get(id)
@@ -55,7 +78,11 @@
   }
   Object.defineProperty(window, 'petalbookShell', { value: Object.freeze(shell) })
   // A new document: the bar goes until it is asked for, back is the system's again, and the page hears what covers it.
-  ask('document.starts').then((now) => emit('insets', now), () => {})
+  const started = ask('document.starts').then(({ insets, carries: now }) => {
+    isStarted = true
+    carries = now
+    emit('insets', insets)
+  }, () => {})
 
   // Files to save. The web view saves none: the app fetches the server's, with the session, and is given those that the page
   // made. Only the page can read these, and not by their address, which its policy forbids: so they are remembered here.

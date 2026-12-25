@@ -10,6 +10,17 @@ class RouteTest {
         for (path in listOf("/api", "/api/", "/api/meta", "//api/meta", "/api/a.html")) assertEquals(Route.Server, Route.of(path))
     }
 
+    @Test fun whatIsTheAppsIsNotThePages() {
+        for (path in listOf("/api/app", "/api/app/", "/api/app/session", "//api//app/signin", "/API/App/session", "/oauth/token", "/OAuth/authorize", "//oauth", "/oauth/clients/android")) assertEquals(path, Route.Nothing, Route.of(path))
+        for (path in listOf("/api/apps", "/api/spaces/app")) assertEquals(path, Route.Server, Route.of(path))
+    }
+
+    @Test fun onlyTheCallsOfASignInAreTheApps() {
+        for ((method, path) in listOf("POST" to "/api/login", "POST" to "/api/invites/accept", "GET" to "/api/session")) assertTrue(path, Route.isSignIn(method, path))
+        for ((method, path) in listOf("GET" to "/api/login", "PUT" to "/api/login", "POST" to "/api/login/x", "POST" to "/api/spaces", "POST" to "/api/app/session", "PUT" to "/api/spaces/s/pages/p", "post" to "/api/login")) assertFalse(path, Route.isSignIn(method, path))
+        for ((_, paths) in Route.signIns) for (path in paths) assertEquals(path, Route.Server, Route.of(path))
+    }
+
     @Test fun pagesAreTheInterfacesOwn() {
         for (path in listOf("/", "", "/me", "/s/default/p/01F", "/s/default/f/a.b", "/p/x.y", "/apis")) assertEquals(Route.File("index.html"), Route.of(path))
     }

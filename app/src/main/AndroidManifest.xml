@@ -9,6 +9,15 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- For a sign-in at a provider: the browsers, and which of them can lie over the app. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <application
@@ -35,6 +44,22 @@
             </intent-filter>
             <!-- No height: a split screen lower than that would cut off the page's end instead of fitting it. -->
             <layout android:minWidth="320dp" />
+        </activity>
+        <!-- The way back from a provider. An address of the server's, which the system gives to this app alone once the server vouches
+             for it (docs/shell.md). Whatever else comes in here is looked at and dropped. -->
+        <activity
+            android:name=".ReturnActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Return">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${host}" android:port="${port}" android:path="/app/callback/android" />
+            </intent-filter>
         </activity>
         <!-- Open to nobody but the app that is given the one file. -->
         <provider

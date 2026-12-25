@@ -35,14 +35,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     } catch (_: IOException) {
         emptyList()
     }
-    private val bridge = Bridge(activity, origin, entries, ::answer)
+    private val bridge = Bridge(activity, origin, entries, { signIn.carries }, ::answer)
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
-    private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut)
+    val browser = Browser(activity)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), browser, { bridge }, { page.clear() }, { page.askServer() }, downloads::clear) { page.clearOther(it) }
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -164,7 +165,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         return WindowInsets.Builder(insets).setInsets(WindowInsets.Type.ime(), android.graphics.Insets.NONE).build()
     }
 
-    fun open(state: Bundle?, path: String?) = page.open(state?.getBundle(STATE), path)
+    fun open(state: Bundle?, path: String?) {
+        // First: it may have to bring a sign-out to its end.
+        page.open(state?.getBundle(STATE), path)
+        signIn.starts()
+    }
     fun save(state: Bundle) = state.putBundle(STATE, Bundle().also(page::save))
     fun close() {
         unsupported?.setOnDismissListener(null)
@@ -177,6 +182,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             downloads.ended = {}
             choosing.pageGone()
         }
+        signIn.close()
         page.close()
     }
 
@@ -184,6 +190,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun seen(seen: Boolean) {
         isSeen = seen
         page.isSeen = seen
+        bridge.send("app.state", mapOf("active" to seen))
+        if (seen) signIn.seen() else signIn.left()
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
         if (seen) {
@@ -301,7 +309,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- Files
 
-    fun answered(request: Int, result: Int, data: Intent?) = choosing.answered(request, result, data)
+    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data) || choosing.answered(request, result, data)
 
     private fun save(url: String, name: String?) = try { files().fetch(url, name) } catch (_: Refusal) {}
 
@@ -368,6 +376,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.FileBegins -> return files().begin(call.name, call.type, call.size)
             is Call.FilePart -> files().part(call.file, call.bytes)
             is Call.FileEnds -> files().end(call.file, call.isWhole)
+            is Call.SignsIn -> return signIn.begin(call.again)
+            Call.Renew -> return signIn.renew()
+            Call.Finish -> return signIn.finish()
+            is Call.GoOutside -> return if (isSeen) signIn.goOutside(call.way) else throw Refusal.denied()
+            is Call.SignOut -> return signIn.signOut(call.keep, page::clearSoon)
+            // Nothing is taken away unasked: the page says with the sign-out what is to become of them.
+            is Call.Unsent -> {}
+            // The bridge keeps it itself.
+            is Call.Body -> throw Refusal.denied()
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
             Call.StorageCleared -> {

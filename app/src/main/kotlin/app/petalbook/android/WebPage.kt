@@ -39,9 +39,10 @@ class WebPage(
     private val saves: (String) -> Unit,
     /** The person has signed out: what the app itself has of them goes. */
     private val signedOut: () -> Unit,
+    private val later: (Long, () -> Unit) -> (() -> Unit),
 ) {
     private val elsewhere = Elsewhere()
-    private val carrier = Carrier(origin, activity.assets) { method, path ->
+    private val carrier = Carrier(origin, activity.assets, signIn::answer) { method, path ->
         elsewhere.sends(method, path, SystemClock.elapsedRealtime())
         signIn.sends(method, path)
     }
@@ -87,7 +88,35 @@ class WebPage(
             val new = make()
             new.clearCache(true)
             new.loadUrl(reopening.address)
+            // Nothing of what is stored goes, so nothing says that it has.
+            if (signIn.signingOut.takes == SigningOut.Takes.NOTHING) signIn.cleared()
         }
+    }
+
+    private var leaves: (() -> Unit)? = null
+
+    /** The person has signed out by the app. The page is not taken away before it has done its part: it goes to the sign-in by itself. */
+    fun clearSoon() {
+        leaves?.invoke()
+        leaves = later(PATIENCE) {
+            leaves = null
+            clear()
+        }
+        if (pathOf(view?.url.orEmpty()) == LOGIN) isAtSignIn()
+    }
+
+    private fun isAtSignIn() {
+        leaves?.invoke() ?: return
+        leaves = later(0) {
+            leaves = null
+            clear()
+        }
+    }
+
+    /** Somebody else is signed in now: what the one before has stored goes, and the page stays. */
+    fun clearOther(then: () -> Unit) {
+        val view = view ?: return
+        view.evaluateJavascript(bridge.script("signout.js").replace("__TAKES__", "IN_PLACE")) { if (it == "true") then() }
     }
 
     /** The page has cleared its own store. */
@@ -144,7 +173,7 @@ class WebPage(
         new.setDownloadListener { url, _, _, _, _ ->
             if (view === new) if (origin.place(url) == Origin.Place.INSIDE) saves(url) else if (url.startsWith("blob:") || url.startsWith("data:")) bridge.send("file.wanted", mapOf("url" to url))
         }
-        bridge.attach(new, signIn.signingOut.clearsPage)
+        bridge.attach(new, signIn.signingOut.clearsPage, signIn.signingOut.takes)
         val old = view
         view = new
         waits = false
@@ -190,6 +219,7 @@ class WebPage(
             if (view !== this@WebPage.view) return
             visited(url)
             signIn.looked()
+            if (pathOf(url) == LOGIN) isAtSignIn()
         }
 
         // Every page of the app is in the package. What fails in the page's place was refused, a posted form for one.
@@ -267,5 +297,8 @@ class WebPage(
         const val ADDRESS = "address"
         const val COUNT = "sign-outs"
         const val LOGIN = "/login"
+
+        /** For the page to go to its sign-in after a sign-out. */
+        const val PATIENCE = 3_000L
     }
 }

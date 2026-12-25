@@ -51,7 +51,10 @@ enum class Moving(private val timing: Timing) {
     /** A row of a list comes or goes, and its room with it. */
     ROW(Timing(Motion.BASE, Motion.MOVE)),
     MENU_COMES(Timing(Motion.RISE, Motion.MOVE)),
-    MENU_GOES(Timing(Motion.BASE, Motion.OUT));
+    MENU_GOES(Timing(Motion.BASE, Motion.OUT)),
+    /** The bar, where it does not go with its page: as a sheet. */
+    BAR_COMES(Timing(Motion.RISE, Motion.MOVE)),
+    BAR_GOES(Timing(Motion.SINK, Motion.MOVE));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

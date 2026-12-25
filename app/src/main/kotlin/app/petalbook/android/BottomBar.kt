@@ -61,9 +61,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         set(value) {
             if (field == value) return
             field = value
-            importantForAccessibility = if (value) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
-            descendantFocusability = if (value) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
+            reach()
         }
+
+    /** Nobody finds it under the keyboard, nor once it is on its way out. */
+    private fun reach() {
+        val isOut = isCovered || !shown
+        importantForAccessibility = if (isOut) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
+        descendantFocusability = if (isOut) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
+    }
 
     /** What the page keeps free for it, without what is under the bar. */
     val room = dp(BarPlace.ROOM)
@@ -192,6 +198,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     fun show(show: Boolean, move: BarMove, step: PageStep? = null, isPageNew: () -> Boolean = { false }) {
         if (show == shown) return
         shown = show
+        reach()
         animate().cancel()
         if (move == BarMove.WITH_PAGE && step != null && ValueAnimator.areAnimatorsEnabled()) return goWith(step, isPageNew)
         settle()
@@ -209,9 +216,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     /** Over the window's lower edge, in or out. */
     private fun rise() {
         val away = layoutParams.height.toFloat()
+        val timing = BarMove.timing(shown, Motion.animates())
+        if (timing == null) {
+            translationY = if (shown) 0f else away
+            visibility = if (shown) VISIBLE else INVISIBLE
+            return
+        }
         if (shown && visibility != VISIBLE) translationY = away
         visibility = VISIBLE
-        animate().translationY(if (shown) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
+        animate().translationY(if (shown) 0f else away).setDuration(timing.time).setInterpolator(timing.interpolator()).withEndAction { if (!shown) visibility = INVISIBLE }
     }
 
     /**
@@ -294,7 +307,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private fun draw() = items.forEach { it.draw() }
 
     /** Not to be seen is not to be pressed: a page without the bar lies there. */
-    override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && (shown || slide == null) && super.dispatchTouchEvent(event)
+    override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && shown && super.dispatchTouchEvent(event)
 
     private inner class Item(val entry: NavEntry) : FrameLayout(context) {
         /** Behind the chosen entry, as wide as that. */
@@ -415,7 +428,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         private const val LEAST = 10
         private val CHOSEN = Typeface.create(Typeface.DEFAULT, 600, false)
         private val OTHERS = Typeface.create(Typeface.DEFAULT, 500, false)
-        private const val MOVE = 250L
         private const val PILL = 500L
 
         /** Material's emphasized easing. */

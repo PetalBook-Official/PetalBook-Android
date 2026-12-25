@@ -97,7 +97,7 @@ slow: the bar starts with the web view's first new picture after it, and moves o
 [picture](#back) and follows it.
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or
-out over the window's lower edge. With the system's animations off it is there or gone at once. Under the keyboard it
+out over the window's lower edge, as a sheet: up in 320 ms and down in 250 (`cubic-bezier(0.32, 0.72, 0, 1)`). On its way out it takes no finger and a screen reader does not find it. With the system's animations off it is there or gone at once. Under the keyboard it
 stands still: that moves over it and off it (`BarMove`). In the search the page leaves the bar there, with 搜索 marked. On other
 pages it takes the bar away while one types, and asks for it again only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
 back as the keyboard begins to go, if the page wanted it before and has not opened another page or a dialog since. If the

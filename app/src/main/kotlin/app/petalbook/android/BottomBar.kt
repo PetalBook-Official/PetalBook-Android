@@ -249,7 +249,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         }
 
         fun draw() {
-            val active = entry.id == bar.active && !entry.opensOver
+            val active = entry.id == bar.active
             val dimmed = entry.id == "new" && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
             val color = if (active) look.bar.chosen else look.bar.muted

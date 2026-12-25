@@ -57,7 +57,7 @@ it and reports every press, also of the entry that is on. It never selects one b
 names and icons come from Core's `navEntries.json` in the package; an app without that file has no bar and does not list
 `nav.bar`, and the web then draws its own.
 
-- It shows where the page is narrower than 768 dp and the web asks for it. The keyboard lies over it: the bar stays where it
+- It shows where the page is narrower than 768 dp and the web asks for it. The page says which entry is marked, 搜索 as well while the search is open. The keyboard lies over it: the bar stays where it
   is, is not pushed up, and is found neither by a screen reader nor by a key while it is covered.
 - `room` in `nav.bar`: with `false` the page is told of the system's bar alone, with `true` the height of the bar counts
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.

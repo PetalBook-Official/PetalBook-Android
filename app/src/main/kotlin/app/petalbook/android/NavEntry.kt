@@ -1,7 +1,7 @@
 package app.petalbook.android
 
 /** An entry of the bar, from Core's `web/src/lib/navEntries.json`: the web and the apps have one list. */
-data class NavEntry(val id: String, val icon: String, private val label: Map<String, String>, /** Opens something over the page, and never is the place the person is at. */ val opensOver: Boolean) {
+data class NavEntry(val id: String, val icon: String, private val label: Map<String, String>) {
     fun title(language: String) = label[if (language == "zh") "zh-CN" else "en-US"] ?: id
 
     companion object {
@@ -11,7 +11,7 @@ data class NavEntry(val id: String, val icon: String, private val label: Map<Str
             val icon = (entry["icon"] as? Map<*, *>)?.get("android") as? String ?: return@mapNotNull null
             val order = entry["order"] as? Int ?: return@mapNotNull null
             val label = (entry["label"] as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap()
-            order to NavEntry(id, icon, label, entry["action"] != null)
+            order to NavEntry(id, icon, label)
         }.sortedBy { it.first }.map { it.second }
     }
 }

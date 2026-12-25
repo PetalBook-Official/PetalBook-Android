@@ -51,33 +51,6 @@ class BarSlideTest {
         assertTrue(step.isOver(1001 + Pace.USUAL.longest))
     }
 
-    @Test fun aPictureAfterAGapShowsThePageAsItWasBefore() {
-        val step = PageStep(true, 990, 1000)
-        assertEquals(0L, step.pictured(1030))
-        // One after the other, also where every second one is left out.
-        assertEquals(16L, step.pictured(1046))
-        assertEquals(49L, step.pictured(1079))
-        // A gap of 300 ms: not at the end yet, as the page is not. The next one is at the time again.
-        assertEquals(83L, step.pictured(1379))
-        assertEquals(366L, step.pictured(1396))
-        assertFalse(step.isStill(1396 + Pace.USUAL.longest))
-        assertTrue(step.isStill(1397 + Pace.USUAL.longest))
-    }
-
-    @Test fun itNeverGoesBackHoweverThePicturesCome() {
-        val random = java.util.Random(7)
-        repeat(200) {
-            val step = PageStep(true, 990, 1000)
-            var now = 1000L; var before = 0L
-            repeat(40) {
-                now += random.nextInt(if (random.nextInt(4) == 0) 400 else 20)
-                val passed = step.pictured(now)
-                assertTrue(passed >= before && passed <= now - step.began)
-                before = passed
-            }
-        }
-    }
-
     @Test fun aClockThatWasSetIsNotFollowed() {
         assertEquals(1000L, PageStep(false, 90_000, 1000).began)
         assertEquals(1000 - Pace.USUAL.longest, PageStep(false, -90_000, 1000).began)

@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 244, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 242, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -36,6 +36,8 @@ changes lint asked for.
 | Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
 | The bar with its page: a note opened and left by the button and by the key, two backs at once, dark, animations off, two pages that both have it, the keyboard before it (also on Android 11) | It leaves and comes with its page, and stays between two that have it; with the animations off it is there or gone at once. In films looked through picture by picture its edge is at the page's: on Android 17 in 13 slides of 15, also on a busy computer, and in the other two one picture ahead or behind; on Android 11 in five of ten, and one or two pictures ahead in the others. The emulator draws three or four pictures of a slide. By the finger, also when given up, it is exactly with the page (Android 17). Not seen: a slide that is turned round halfway, for the page answered only after it |
 | The same with the time and the curve of the page (400 ms, `cubic-bezier(0.4, 0, 0.2, 1)`) | **Not counted exactly:** the computer was too busy for it. The start was measured on Android 17 in 22 slides: in 17 within 1 ms of the page's, in two one picture early, in two one picture late, in one 120 ms late |
+| The bar in the search (`tools/checks/search.mjs`), Android 17 and 11 | It stays where it is and 搜索 is marked, also with the keyboard over it, which it never stands above; `insets.bottom` is 0 then, and the room of the bar again as the keyboard goes. The same after turning with the keyboard open and back. Another entry pressed, a page found opened, and back: right. A focused field without a keyboard, as with one on the desk: the bar stays and the page keeps its room. What a screen reader is given has no bar while the keyboard covers it. A floating keyboard: in unit tests only |
+| The settings, opened, a page of theirs, and back twice: by the key, by the finger, by their own button, Android 17 and 11 | Each step slides once. The bar goes over the lower edge while the settings slide in, as the page does not say that they do |
 | The keyboard's motion, and the bar with it | [Below](#the-keyboards-motion) |
 | Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |

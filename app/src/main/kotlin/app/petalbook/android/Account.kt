@@ -123,7 +123,7 @@ class Account(private val server: AppServer, private val vault: Vault, private v
      * sign-out since [turn].
      */
     fun adopt(turn: Int, device: String, tokens: Tokens, former: String? = null): Boolean = during(turn) {
-        vault.change { before ->
+        vault.change(isNew = true) { before ->
             val isSame = before.device == device
             val old = before.refresh.takeIf { !isSame }?.let { listOf(Vault.TOKEN + it) }.orEmpty()
             Vault.Held(device, before.user.takeIf { isSame }, tokens.refresh, before.leftover ?: before.user.takeIf { !isSame }, before.revoke + old + listOfNotNull(former?.let { Vault.SESSION + it }))
@@ -141,16 +141,16 @@ class Account(private val server: AppServer, private val vault: Vault, private v
 
     /**
      * Nobody is signed in here from now on, with a network or without. [revokeWaiting] tells the server. [session]: one
-     * of the page's own, which no device has. Throws where the person could still be signed in after it.
+     * of the page's own, which no device has. [keep]: what the person has stored stays until somebody else signs in. Throws where the person could still be signed in after it.
      */
-    fun signOut(session: String?) = synchronized(lock) {
+    fun signOut(session: String?, keep: Boolean = false) = synchronized(lock) {
         try {
             val held = held()
             val ends = listOfNotNull(held.refresh?.let { Vault.TOKEN + it }, session?.let { Vault.SESSION + it })
-            if (ends.isNotEmpty() || held.user != null || held.leftover != null) vault.change { it.with(user = null, refresh = null, leftover = null, revoke = it.revoke + ends) }
+            if (ends.isNotEmpty() || held.user != null || held.leftover != null) vault.change { it.with(user = null, refresh = null, leftover = if (keep) it.leftover ?: it.user else null, revoke = it.revoke + ends) }
         } catch (_: IOException) {
-            // Out of this device before all else, though the server can then not be told.
-            vault.delete()
+            // The keystore does not answer. Out all the same: the server is told once it does.
+            vault.leave()
         }
         changeTurn()
     }
@@ -164,8 +164,7 @@ class Account(private val server: AppServer, private val vault: Vault, private v
     /** Tells the server of the sign-ins that ended here. Those it did not hear of stay for the next time. On a thread of its own. */
     @Synchronized fun revokeWaiting() {
         try {
-            while (true) {
-                val one = held().revoke.firstOrNull() ?: return
+            for (one in held().revoke) {
                 val answer = if (one.startsWith(Vault.TOKEN)) {
                     server.form("/oauth/revoke", listOf("token" to one.removePrefix(Vault.TOKEN), "token_type_hint" to "refresh_token", "client_id" to client))
                 } else {
@@ -173,8 +172,8 @@ class Account(private val server: AppServer, private val vault: Vault, private v
                 }
                 // Of a token it says so whatever it was; of a session also that there is none.
                 val isHeard = answer.status == 200 && answer.json != null || one.startsWith(Vault.SESSION) && (answer.status == 204 || answer.status == 401 && answer.error != null)
-                if (!isHeard) return
-                vault.change { it.with(revoke = it.revoke - one) }
+                // One that the server says nothing of is not in the way of the others.
+                if (isHeard) vault.change { it.with(revoke = it.revoke - one) }
             }
         } catch (_: IOException) {
             // Another time.

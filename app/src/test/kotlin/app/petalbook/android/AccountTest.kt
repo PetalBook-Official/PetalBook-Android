@@ -160,7 +160,7 @@ class AccountTest {
         for (answer in listOf(AppServer.Answer(200), AppServer.Answer(302), AppServer.Answer(500), FakeServer.no(429, "rate_limited"))) {
             server.off("/oauth/revoke").on("/oauth/revoke") { answer }
             account.revokeWaiting()
-            assertEquals(2, vault.read().revoke.size)
+            assertTrue("token:old" in vault.read().revoke)
         }
         server.works()
         account.revokeWaiting()
@@ -189,13 +189,51 @@ class AccountTest {
         signedIn()
         file.isBusy = true
         account.signOut(null)
+        // Nobody, at once and at any later start, and the server is told as soon as that is possible.
+        assertEquals("ended null", trouble { Account(server, vault) { now }.token() })
         file.isBusy = false
         assertFalse(account.isSignedIn)
-        // And where it cannot be taken away either, nobody is told that they are out.
+        account.revokeWaiting()
+        assertEquals("old", server.to("/oauth/revoke").single().field("token"))
+        assertFalse(file.isLeft)
+        assertTrue(vault.read().revoke.isEmpty())
+    }
+
+    @Test fun aNewSignInIsNotTakenForTheOneThatWasLeft() {
         signedIn()
         file.isBusy = true
-        file.isStuck = true
-        assertThrows(IOException::class.java) { account.signOut(null) }
+        account.signOut(null)
+        file.isBusy = false
+        account.adopt(account.turn, "d2", Account.Tokens("a", "new", 600))
+        assertEquals(listOf("new", listOf("token:old")), vault.read().run { listOf(refresh, revoke) })
+        // The word is away before the new one is there, whenever the app is ended.
+        assertFalse("refresh=new" in file.history[file.history.size - 2]!!.decodeToString())
+    }
+
+    @Test fun aKeystoreThatNeverAnswersIsNotInTheWayForEver() {
+        signedIn()
+        file.isBusy = true
+        assertThrows(IOException::class.java) { account.adopt(account.turn, "d2", Account.Tokens("a", "new", 600)) }
+        assertTrue(account.adopt(account.turn, "d2", Account.Tokens("a", "new", 600)))
+        assertEquals("new", vault.read().refresh)
+    }
+
+    @Test fun oneThatTheServerSaysNothingOfIsNotInTheWay() {
+        signedIn()
+        account.signOut("own")
+        server.off("/oauth/revoke").on("/oauth/revoke") { FakeServer.no(403, "forbidden") }
+        account.revokeWaiting()
+        assertEquals(listOf("token:old"), vault.read().revoke)
+    }
+
+    @Test fun whoseTextsStayIsRemembered() {
+        signedIn()
+        account.signOut(null, keep = true)
+        account.adopt(account.turn, "d2", Account.Tokens("a", "r2", 600))
+        assertEquals("u1", vault.read().leftover)
+        // The same person again: nothing of theirs goes.
+        assertEquals("u1", account.identify())
+        assertNull(vault.read().leftover)
     }
 
     @Test fun anotherDeviceEndsTheOneBefore() {

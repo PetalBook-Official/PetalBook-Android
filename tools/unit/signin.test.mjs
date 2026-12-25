@@ -21,7 +21,7 @@ function page({ carries = false, refuses = false, failed = false } = {}) {
   window.top = window
   const URLs = class extends URL {}
   URLs.createObjectURL = URLs.revokeObjectURL = () => ''
-  vm.runInNewContext(script, { window, URL: URLs, Blob, location: new URL('https://a.test/'), addEventListener() {}, history: {}, navigator: {}, console, TypeError })
+  vm.runInNewContext(script, { window, URL: URLs, Blob, location: new URL('https://a.test/'), addEventListener() {}, history: {}, navigator: {}, console, Headers, TypeError })
   return { sent, fetch: window.fetch, bodies: () => calls.filter(([name]) => name === 'request.body').map(([, p]) => p.text), event: (event, payload) => port.onmessage({ data: JSON.stringify({ event, payload }) }) }
 }
 const login = ['/api/login', { method: 'POST', body: '{"a":1}', headers: { Accept: 'x' } }]
@@ -35,7 +35,7 @@ test('the body of a sign-in is, and is numbered', async () => {
   const p = page({ carries: true })
   await p.fetch(...login)
   assert.deepEqual(p.bodies(), ['{"a":1}'])
-  assert.deepEqual({ ...p.sent[0][1].headers }, { Accept: 'x', 'PetalBook-Body': '1' })
+  assert.deepEqual({ ...p.sent[0][1].headers }, { accept: 'x', 'PetalBook-Body': '1' })
   p.event('carries', { carries: false })
   await p.fetch(...login)
   assert.equal(p.bodies().length, 1)

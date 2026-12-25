@@ -29,8 +29,6 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     class Attempt(val secret: String, val id: String, private val until: Long) {
         /** The last session that was made in it: the page is then the new person's. */
         @Volatile var session: String? = null
-        /** A session of the page's own that this took the place of. */
-        @Volatile var former: String? = null
         /** The server's answer to its end is stored, and only the page's session is missing. */
         @Volatile var isAdopted = false
         fun holds(now: Long) = now < until
@@ -59,12 +57,17 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         }
     /** The last session that was made in a sign-in, also after the server forgot that. */
     @Volatile private var entered: String? = null
+    /** A session of the page's own whose place that took. It outlives the attempt: another may follow. */
+    @Volatile private var former: String? = null
+    /** Whose stored data the page was already told to take away. */
+    private var cleared: String? = null
     @Volatile private var isLeaving = false
     private var lost: Ending? = null
     /** Why the server let no sign-in begin. */
     private var refusal: String? = null
     /** The server has no sign-in for apps: the page's own session is all there is. */
-    private var isPlain = false
+    @Volatile var isPlain = false
+        private set
     @Volatile private var renewAt: Long? = null
 
     /** What is in the page's cookies is of a sign-in that is not finished, not this account's. */
@@ -73,7 +76,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     private val isEntering get() = isBetween && attempt?.session == entered
 
     /** The page's session, where it is neither the app's nor of a sign-in: one from before the app had its own. */
-    private fun ownSession() = jar.session?.takeIf { it != entered && SigningOut.markOf(it) != made.mark }
+    fun ownSession() = jar.session?.takeIf { it != entered && SigningOut.markOf(it) != made.mark }
 
     // ---- Beginning
 
@@ -143,7 +146,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             if (account.turn != turn || this.attempt !== attempt && answer.cookies.isNotEmpty()) throw IOException("too late")
             val session = Cookie.session(answer.cookies)
             if (session != null) {
-                if (attempt.former == null) attempt.former = ownSession()
+                former = former ?: ownSession()
                 attempt.session = session.value
                 entered = session.value
             }
@@ -187,15 +190,19 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             plan(session.seconds)
         } ?: return false
         jar.keep()
-        account.identify()
         clearLeftover()
         return account.turn == turn
     }
 
     /** Until it is done: the app may have been ended in the middle. */
     fun clearLeftover() {
+        // While the end of a sign-in is open, the credential must not be used.
+        if (lost == null && account.isSignedIn && account.user == null) account.identify()
         val held = try { account.held() } catch (_: IOException) { return }
-        if (held.refresh != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover)
+        if (held.refresh != null && held.user != null && held.leftover != null && held.leftover != held.user && held.leftover != cleared) hearer?.let {
+            cleared = held.leftover
+            it.clears(held.leftover)
+        }
     }
 
     private fun until() = now() + 55_000
@@ -226,7 +233,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             val isWanted = !ending.isPages || attempt === ending.of
             // Of the device that is signed in, these are the only tokens that are still good.
             val isTaken = (isWanted || account.isSignedIn && device == account.device) && try {
-                account.adopt(ending.turn, device, tokens, ending.of.former)
+                account.adopt(ending.turn, device, tokens, former.takeIf { ending.isPages })
             } catch (_: IOException) {
                 lost = ending
                 return failed(null)
@@ -235,7 +242,17 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
                 account.refuse(tokens)
                 return failed("signin_expired")
             }
-            if (ending.isPages && isWanted) ending.of.isAdopted = true
+            if (ending.isPages && isWanted) synchronized(account.lock) {
+                ending.of.isAdopted = true
+                // The server has ended the session that the page still has. It is this account's now: a sign-out ends the account, and
+                // whatever comes first, the page's next try or the app itself, puts the real one in its place.
+                entered = null
+                former = null
+                cleared = null
+                made.mark = SigningOut.markOf(ending.session)
+                made.at = 0
+                renewAt = now()
+            }
             return null
         }
         val needs = answer.text("needs")
@@ -287,12 +304,14 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
 
     // ---- Signing out
 
-    /** `account.signOut`: from any thread. Throws where the person could still be signed in after it. What the page has is the caller's to clear. */
-    fun leave() {
+    /** `account.signOut`: from any thread. [keep]: texts stay, and with them all that is stored. Throws where the person could still be signed in after it. What the page has is the caller's to clear. */
+    fun leave(keep: Boolean = false) {
         synchronized(account.lock) {
-            account.signOut(ownSession())
+            account.signOut(ownSession(), keep)
             drop()
             entered = null
+            former = null
+            cleared = null
             made.mark = null
             renewAt = null
         }
@@ -310,8 +329,9 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             drop()
             entered = null
             // Who was signed in by a session of the page's own is so again. How long it holds is the server's to say.
-            val former = left?.former
-            if (former != null && !left.isAdopted) jar.set("${Cookie.SESSION}=$former; Path=/; Max-Age=${30 * DAY}; Secure; HttpOnly; SameSite=Lax") else remove()
+            val former = former
+            this.former = null
+            if (former != null) jar.set("${Cookie.SESSION}=$former; Path=/; Max-Age=${30 * DAY}; Secure; HttpOnly; SameSite=Lax") else remove()
             left to session
         }
         jar.keep()
@@ -376,7 +396,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (way.isAgain) return proved(asked, cookie)
         account.during(asked.turn) {
             if (attempt !== asked.attempt) return@during null
-            if (asked.attempt.former == null) asked.attempt.former = ownSession()
+            former = former ?: ownSession()
             asked.attempt.session = cookie.value
             entered = cookie.value
             jar.set(cookie.set)

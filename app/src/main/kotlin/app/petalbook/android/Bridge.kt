@@ -92,7 +92,9 @@ class Bridge(private val context: Context, private val origin: Origin, private v
 
     /** Only while a sign-in is open, and for one request each. */
     private fun keep(text: String): String {
-        if (!carries() || text.length > MOST_BODY || bodies.size >= 8) throw Refusal.denied()
+        if (!carries() || text.length > MOST_BODY) throw Refusal.denied()
+        // Of requests that were given up before they were sent.
+        if (bodies.size >= 8) bodies.keys.minByOrNull { it.toInt() }?.let(bodies::remove)
         return (++last).toString().also { bodies[it] = text }
     }
 

@@ -152,6 +152,33 @@ class AppSignInTest {
         assertEquals(mapOf("result" to "done"), app.finish())
     }
 
+    @Test fun aSignOutAfterHalfAnEnd() {
+        app.begin(false)
+        login()
+        server.off("/api/app/session").on("/api/app/session") { AppServer.Answer(503) }
+        assertEquals(mapOf("result" to "failed"), app.finish())
+        // The account is this device's by now, so leaving is a whole sign-out.
+        assertFalse(app.isBetween)
+        app.leave()
+        jar.session = null
+        server.works()
+        assertEquals("ended", app.renew())
+        assertEquals(listOf("token:pbr_0"), vault.read().revoke)
+        assertNull(jar.session)
+    }
+
+    @Test fun halfAnEndIsBroughtToItsEnd() {
+        app.begin(false)
+        login()
+        server.off("/api/app/session").on("/api/app/session") { AppServer.Answer(503) }
+        app.finish()
+        server.works()
+        assertFalse(app.renewIfDue())
+        assertTrue(jar.session!!.startsWith("page-u1"))
+        assertEquals(mapOf("result" to "done"), app.finish())
+        assertNull(app.attempt)
+    }
+
     // ---- The page's requests
 
     @Test fun theSecretGoesWithTheCallsOfASignInAloneAndThePageDoesNotSeeIt() {
@@ -372,6 +399,40 @@ class AppSignInTest {
         app.leaveUnfinished { jar.session = null }()
         assertEquals("own", jar.session)
         assertTrue(vault.read().revoke.isEmpty())
+    }
+
+    @Test fun itIsNotForgottenWithTheAttempt() {
+        jar.session = "own"
+        for (isLeft in listOf(true, false)) {
+            app.begin(false)
+            login()
+            app.begin(true)
+            login()
+            if (isLeft) app.leaveUnfinished { jar.session = null }() else app.finish()
+            if (isLeft) assertEquals("own", jar.session) else assertEquals(listOf("session:own"), vault.read().revoke)
+        }
+    }
+
+    @Test fun whatWasKeptGoesWithSomebodyElse() {
+        signIn()
+        app.leave(keep = true)
+        jar.session = null
+        server.works("u2", "d2")
+        signIn()
+        assertTrue("clears u1" in told)
+        // Said once in a start, not each time the app is in front.
+        told.clear()
+        app.clearLeftover()
+        assertTrue(told.isEmpty())
+    }
+
+    @Test fun whoItIsIsAskedAgain() {
+        server.off("/api/session").on("/api/session") { AppServer.Answer(503) }
+        signIn()
+        assertNull(app.account.user)
+        server.works()
+        app.clearLeftover()
+        assertEquals("u1", app.account.user)
     }
 
     @Test fun aSessionAndACredential() {

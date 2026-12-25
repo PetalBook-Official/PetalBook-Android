@@ -243,10 +243,11 @@ an app". The person sees one sign-in. The page is told what became of it, and ne
 error. `/api/app/…` and `/oauth/…` are refused to the page, however they are written.
 
 - **The key asks for no fingerprint and no lock screen,** so that a change of those does not end it. If it is gone all the same, or the file came from
-  another device, nobody is signed in: the page asks for a sign-in, and unsent text stays. A keystore that does not answer for a moment is "no network", not "nobody".
+  another device, nobody is signed in: the page asks for a sign-in, and unsent text stays. A keystore that does not answer for a moment is "no network", not "nobody"; a sign-out meanwhile
+  is written beside the file, and the server is told later.
 - **One renewal at a time.** All that asks the server for the credential runs on one thread. The new refresh token is on the disk before the access token that came
   with it is used; the server takes the one before until then. So an app that is ended at any moment in between is still signed in.
-- **Only the server's own word ends a sign-in:** `invalid_grant` with a reason. An answer of something on the way, or none, changes nothing.
+- **Only the server's own word ends a sign-in:** `invalid_grant`. Where it does not say why, or the reason may pass, the page asks for a sign-in but the token is kept, and tried at the next start. An answer of something on the way, or none, changes nothing.
 - **Clocks:** how long a token holds is measured from its arrival, with a clock that nobody sets. Only the age of the page's session at a start of the app goes by the
   clock on the wall, and where that makes no sense the session is made anew.
 
@@ -265,7 +266,8 @@ A provider or single sign-on opens in the person's browser over the app: an Auth
 ordinary page of it. `Browser` does it with plain intents; the library for it would bring nine others. Without any browser the page says that it did not work. The page itself never leaves.
 
 The way back is `https://<server>/app/callback/android`, an App Link. **Any app can open `ReturnActivity`, so an address counts only if** a sign-in is
-open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front. The code
+open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front. One answer has no `state`, as the contract has it: `error=expired`, by which the server says that it has forgotten the sign-in. Another app can send
+that too; it ends the open sign-in, and signs nobody in. The code
 is of use only with the verifier (PKCE) and the secret, which are nowhere but in the app's memory. An address counts once.
 
 Android gives such a link to the app only where the server names the app and its certificate in `assetlinks.json`. PetalBook's server does it when it is started with
@@ -303,7 +305,7 @@ phone's Downloads: they are the person's. Where a session ended on the server, t
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.
 
-**Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's store is left as it is; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
+**Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's store is left as it is until somebody else signs in; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
 goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes and drafts of templates stay, and the rest goes: the web shows them to their owner alone.
 
 **A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.

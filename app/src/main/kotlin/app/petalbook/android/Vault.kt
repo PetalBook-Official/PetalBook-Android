@@ -4,16 +4,19 @@ import android.content.Context
 import android.os.Build
 import android.security.KeyStoreException
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.Properties
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -32,6 +35,12 @@ interface Sealed {
 
     /** Needs no key. */
     fun delete()
+
+    /** Everything away, the key too. */
+    fun reset()
+
+    /** A word beside it that needs no key: whoever is signed in here is not any more. On the disk when it is set. */
+    var isLeft: Boolean
 }
 
 /**
@@ -57,6 +66,14 @@ class Vault(private val file: Sealed) {
 
     /** What is of no use is as nothing: nobody is signed in. It stays where it is until something else is written. */
     @Synchronized fun read(): Held {
+        if (!file.isLeft) return stored()
+        // Nobody, also while the keystore does not answer.
+        return try { left(stored()) } catch (_: IOException) { Held() }
+    }
+
+    private fun left(held: Held) = held.with(user = null, refresh = null, leftover = null, revoke = held.revoke + listOfNotNull(held.refresh?.let { TOKEN + it }))
+
+    private fun stored(): Held {
         val bytes = try { file.read() } catch (_: Sealed.Useless) { null } ?: return Held()
         val all = Properties()
         try { all.load(ByteArrayInputStream(bytes)) } catch (_: IllegalArgumentException) { return Held() }
@@ -64,8 +81,22 @@ class Vault(private val file: Sealed) {
         return Held(all.getProperty("device"), all.getProperty("user"), all.getProperty("refresh"), all.getProperty("leftover"), (0 until count).mapNotNull { all.getProperty("revoke.$it") })
     }
 
-    @Synchronized fun change(change: (Held) -> Held): Held {
-        val new = change(read())
+    /** [isNew]: of a sign-in just made. What was there before must not be in its way for ever. */
+    @Synchronized fun change(isNew: Boolean = false, change: (Held) -> Held): Held {
+        val before = try { stored().also { unread = 0 } } catch (e: IOException) {
+            if (!isNew || ++unread < 2) throw e
+            file.reset()
+            Held()
+        }
+        if (!file.isLeft) return store(change(before))
+        // By itself, before anything else is: an app that is ended in between must not take a new sign-in for the one that was left.
+        val left = store(left(before))
+        file.isLeft = false
+        return store(change(left))
+    }
+    private var unread = 0
+
+    private fun store(new: Held): Held {
         val all = Properties()
         for ((name, value) in listOf("device" to new.device, "user" to new.user, "refresh" to new.refresh, "leftover" to new.leftover)) value?.let { all.setProperty(name, it) }
         all.setProperty("revoke", new.revoke.size.toString())
@@ -74,7 +105,8 @@ class Vault(private val file: Sealed) {
         return new
     }
 
-    @Synchronized fun delete() = file.delete()
+    /** Signed out where nothing can be read or written. */
+    @Synchronized fun leave() { try { file.isLeft = true } catch (_: IOException) { file.delete() } }
 
     companion object {
         const val TOKEN = "token:"
@@ -89,6 +121,14 @@ class Vault(private val file: Sealed) {
 class KeystoreFile(context: Context, name: String, private val belongs: String) : Sealed {
     private val file = AtomicFile(File(context.noBackupFilesDir, name))
     private val alias = name
+    private val left = File(context.noBackupFilesDir, "$name.left")
+
+    override var isLeft: Boolean
+        get() = left.exists()
+        set(value) {
+            if (value) FileOutputStream(left).use { it.fd.sync() } else left.delete()
+            if (left.exists() != value) throw IOException("not written")
+        }
 
     override fun read(): ByteArray? {
         val all = try { file.readFully() } catch (_: FileNotFoundException) { return null }
@@ -125,20 +165,29 @@ class KeystoreFile(context: Context, name: String, private val belongs: String) 
         if (file.baseFile.exists()) throw IOException("not deleted")
     }
 
+    override fun reset() {
+        delete()
+        guarded { store().deleteEntry(alias) }
+    }
+
     private fun seal(key: SecretKey, bytes: ByteArray) = cipher().run {
         init(Cipher.ENCRYPT_MODE, key)
         updateAAD(belongs.toByteArray())
         iv + doFinal(bytes)
     }
 
-    /** The keystore is a service of the system's, and can fail for a moment: that is no reason to give up what is there. */
+    /**
+     * The keystore is a service of the system's, and can fail for a moment: that is no reason to give up what is there. Only
+     * what says that the key or the file is of no use does. Before Android 13 it says nothing more, so there the rest counts as passing.
+     */
     private fun <T> guarded(work: () -> T): T = try { work() } catch (e: GeneralSecurityException) {
-        if (isPassing(e)) throw IOException("the keystore does not answer") else throw Sealed.Useless()
+        if (isLost(e)) throw Sealed.Useless() else throw IOException("the keystore does not answer")
     } catch (_: java.security.ProviderException) {
         throw IOException("the keystore does not answer")
     }
 
-    private fun isPassing(e: Throwable) = Build.VERSION.SDK_INT >= 33 && generateSequence(e) { it.cause }.take(5).any { it is KeyStoreException && it.isTransientFailure }
+    private fun isLost(e: Throwable) = e is AEADBadTagException || e is KeyPermanentlyInvalidatedException ||
+        Build.VERSION.SDK_INT >= 33 && generateSequence(e) { it.cause }.take(5).any { it is KeyStoreException && !it.isTransientFailure }
 
     private fun cipher() = Cipher.getInstance("AES/GCM/NoPadding")
     private fun store() = KeyStore.getInstance(STORE).apply { load(null) }

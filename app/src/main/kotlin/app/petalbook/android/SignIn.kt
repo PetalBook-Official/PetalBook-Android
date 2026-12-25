@@ -58,7 +58,8 @@ class SignIn(
     fun sends(method: String, path: String) {
         when (Step.of(method, path)) {
             Step.OUT, Step.DELETION -> signingOut.asked(session(), clock.now(), Step.of(method, path) == Step.DELETION)
-            Step.IN -> if (Step.isNew(path) && app.attempt == null) signsIn = true
+            // Else the app makes the session itself, and knows when.
+            Step.IN -> if (Step.isNew(path) && app.isPlain) signsIn = true
             null -> return
         }
         clock.after(0) { watch() }
@@ -83,10 +84,11 @@ class SignIn(
         if (session != written) {
             cookies.flush()
             written = session
-            if (signsIn && session != null) {
+            if (session != null) signingOut.isFollowed()
+            if (signsIn && session != null && session == app.ownSession()) {
                 signsIn = false
                 // By itself, on a server without a sign-in for apps: a device that was signed in before is the last person's.
-                working.execute { if (app.account.isSignedIn) try { app.account.signOut(null) } catch (_: IOException) {} }
+                work { if (app.account.isSignedIn) app.account.signOut(null) }
                 came()
             }
         }
@@ -121,7 +123,7 @@ class SignIn(
         signingOut.cleared()
         val number = ++clearings
         // What another has left is gone with it.
-        working.execute { app.account.held().leftover?.let(app.account::cleared) }
+        if (signingOut.takes != SigningOut.Takes.NOTHING) work { app.account.held().leftover?.let(app.account::cleared) }
         clock.after(WRITTEN) { if (number == clearings) signingOut.written() }
     }
 
@@ -155,11 +157,21 @@ class SignIn(
     private val hearer = object : AppSignIn.Hearer {
         override fun carries(carries: Boolean) = main { bridge().send("carries", mapOf("carries" to carries)) }
         override fun changed(user: String?) = main { bridge().send("account.changed", mapOf("user" to user)) }
-        override fun replaced(old: String?, new: String) = signingOut.renewed(old, new)
+        override fun replaced(old: String?, new: String) {
+            signingOut.renewed(old, new)
+            signingOut.isFollowed()
+        }
         override fun clears(whose: String) = main {
-            came()
+            // Once: by the next start there may be something of the new person's.
+            if (kept.getString("cleared", null) != whose) {
+                came()
+                kept.edit().putString("cleared", whose).apply()
+            }
             // Kept as still to do until the web view has written it.
-            this@SignIn.clears { clock.after(WRITTEN) { working.execute { app.account.cleared(whose) } } }
+            this@SignIn.clears { clock.after(WRITTEN) {
+                work { app.account.cleared(whose) }
+                kept.edit().remove("cleared").apply()
+            } }
         }
     }
 
@@ -173,6 +185,9 @@ class SignIn(
     }
 
     private fun main(work: () -> Unit) = activity.runOnUiThread { if (!isGone) work() }
+
+    /** On the thread that asks the server. What cannot be done now is done another time. */
+    private fun work(work: () -> Unit) = working.execute { try { work() } catch (_: IOException) {} }
 
     private fun later(work: () -> Any?): Bridge.Later {
         val later = Bridge.Later()
@@ -201,7 +216,7 @@ class SignIn(
     /** The app is in front, or a network is there. */
     fun seen() {
         tellServer()
-        working.execute {
+        work {
             app.settle()
             app.clearLeftover()
             if (app.renewIfDue()) hearer.changed(null)
@@ -244,12 +259,12 @@ class SignIn(
                 if (app.isBetween) {
                     val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
                     telling.execute(tell)
-                    working.execute { app.settle() }
+                    work { app.settle() }
                 } else {
                     val session = session()
                     // First what makes it final: from here on a start of the app goes on with it.
                     signingOut.begins(session, when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS })
-                    try { app.leave() } catch (e: IOException) {
+                    try { app.leave(keep == true) } catch (e: IOException) {
                         signingOut.givesUp()
                         throw e
                     }
@@ -262,6 +277,7 @@ class SignIn(
             app.leaves(false)
             main {
                 leaving = null
+                kept.edit().remove("cleared").apply()
                 if (isDone) later.answer(null) else later.refuse(Refusal.failed())
                 tellServer()
             }

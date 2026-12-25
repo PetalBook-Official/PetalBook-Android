@@ -66,6 +66,11 @@ class SigningOut(private val kept: Kept) {
         if (step == Step.ASKED && markOf(old) == kept.state.of) kept.state = kept.state.copy(of = markOf(new))
     }
 
+    /** Somebody has signed in since: what they type is not among what was given up. */
+    @Synchronized fun isFollowed() {
+        if (step == Step.WRITING && takes == Takes.ALL) kept.state = kept.state.copy(takes = Takes.ALL_BUT_TEXTS)
+    }
+
     /** What the web view holds [now], and what follows from it. */
     @Synchronized fun sees(session: String?, now: Long): Todo {
         if (step != Step.ASKED) return Todo.NOTHING

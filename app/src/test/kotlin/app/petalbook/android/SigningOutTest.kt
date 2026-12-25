@@ -49,6 +49,19 @@ class SigningOutTest {
         assertEquals(SigningOut.Takes.ALL_BUT_TEXTS, out.takes)
     }
 
+    @Test fun whatIsTypedAfterwardsWasNotGivenUp() {
+        out.begins("a", SigningOut.Takes.ALL)
+        out.isFollowed()
+        assertEquals(SigningOut.Takes.ALL, out.takes)
+        out.cleared()
+        out.isFollowed()
+        // The app is ended before the web view has written it all: the next start clears once more, but no text.
+        SigningOut(disk).run {
+            assertTrue(clearsPage)
+            assertEquals(SigningOut.Takes.ALL_BUT_TEXTS, takes)
+        }
+    }
+
     @Test fun aSessionTheAppRenewedIsNobodyElses() {
         out.asked("a", 0, deletes = true)
         out.renewed("x", "y")

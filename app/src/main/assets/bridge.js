@@ -24,7 +24,7 @@
     await started
     if (carries && method !== 'GET' && (init.body == null || typeof init.body === 'string')) {
       const body = await ask('request.body', { text: init.body ?? '' }).catch(() => null)
-      if (body) init = { ...init, headers: { ...init.headers, 'PetalBook-Body': body } }
+      if (body) init = { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), 'PetalBook-Body': body } }
     }
     const answer = await fetchAsIs(input, init)
     // It did not get there.

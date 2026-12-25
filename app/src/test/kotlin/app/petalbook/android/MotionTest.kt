@@ -55,6 +55,8 @@ class MotionTest {
         assertEquals(Timing(150, out), Moving.FAILURE_GOES.takes(true))
     }
 
+    @Test fun aThemeChangesOverAsInTheWeb() = assertEquals(Timing(200, out), Moving.THEME.takes(true))
+
     @Test fun withoutAnimationsNothingTakesTime() {
         for (moving in Moving.entries) assertNull(moving.name, moving.takes(false))
     }

@@ -68,7 +68,9 @@ enum class Moving(private val timing: Timing) {
     PILL(Timing(Motion.BASE, Motion.MOVE)),
     /** The notice that the page could not be loaded, and the page that takes its place. */
     FAILURE_COMES(Timing(Motion.FAST, Motion.OUT)),
-    FAILURE_GOES(Timing(Motion.FAST, Motion.OUT));
+    FAILURE_GOES(Timing(Motion.FAST, Motion.OUT)),
+    /** The colors of another theme. */
+    THEME(Timing(Motion.BASE, Motion.OUT));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

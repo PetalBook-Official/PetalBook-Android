@@ -3,7 +3,7 @@ package app.petalbook.android
 /** The colors of what the app draws itself: from Core's `web/src/index.css`, without a palette, but for the bar's. */
 class Look private constructor(val brand: Int, val text: Int, val muted: Int, val onBrand: Int, val bar: Bar) {
     /** Of the bar at the bottom: Material's roles in our pink. [chosen]: the icon in the [pill] and the name under it. */
-    class Bar(val ground: Int, val pill: Int, val chosen: Int, val muted: Int, val count: Int, val onCount: Int)
+    data class Bar(val ground: Int, val pill: Int, val chosen: Int, val muted: Int, val count: Int, val onCount: Int)
 
     companion object {
         private val light = Look(0xFFBA1F5A.toInt(), 0xFF0A0A0A.toInt(), 0xFF737373.toInt(), 0xFFFFFFFF.toInt(),

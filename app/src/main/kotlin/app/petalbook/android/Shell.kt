@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -117,6 +118,22 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun isFree() = backChanged()
     }
 
+    private val tints = Tints(Motion::animates, { timing, step ->
+        val change = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = timing.time
+            interpolator = timing.interpolator()
+            addUpdateListener { step(it.animatedValue as Float) }
+            start()
+        }
+        change::cancel
+    }) {
+        root.setBackgroundColor(it.ground)
+        // Where the app keeps the edges free the page's ground is the holder's, also while it is moved.
+        holder.setBackgroundColor(it.ground)
+        page.view?.setBackgroundColor(it.ground)
+        bottomBar.paint(it.bar, ground.dark)
+    }
+
     private val kept = activity.getSharedPreferences("look", Context.MODE_PRIVATE)
     private var theme = Theme.of(kept.getString("theme", null)) ?: Theme.SYSTEM
     var ground = Ground.before(keptGround(), theme, night())
@@ -207,6 +224,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         dropMenu()
         message.drop()
         notices.drop()
+        tints.end()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
             downloads.begins = {}
@@ -541,7 +559,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun addBar() {
         root.addView(bottomBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, bottomBar.room, android.view.Gravity.BOTTOM))
-        bottomBar.paint(ground)
+        tints.again()
     }
 
     private fun lay(move: BarMove, tell: Boolean = true): Insets {
@@ -583,11 +601,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun paint(ground: Ground) {
         this.ground = ground
         paint(activity, ground)
-        root.setBackgroundColor(ground.color)
-        // Where the app keeps the edges free the page's ground is the holder's, also while it is moved.
-        holder.setBackgroundColor(ground.color)
-        page.view?.setBackgroundColor(ground.color)
-        bottomBar.paint(ground)
+        tints.to(Tints.Tint(ground.color, Look.of(ground.dark).bar), isSeen)
     }
 
     // ---- Back

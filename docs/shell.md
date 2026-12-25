@@ -189,7 +189,8 @@ The system gives its curve as a function without a name. `Curve.of` compares it 
 ## Light and dark
 
 `theme.set` is kept, and from Android 12 on the system is told as well, so that the start screen has it too. What the app
-draws, and the icons of the status bar, follow the color the page really has.
+draws, and the icons of the status bar, follow the color the page really has. When the theme changes, the app's ground and bar go over to
+the new colors in 200 ms (`ease-out`), the icons of the status bar at once; with the system's animations off, all at once.
 
 Behind the page is the page's own color: at a start before it is drawn, and at an edge being dragged. The last one is
 kept for the next start. It belongs to a light or to a dark page, so it is not used once the page will be the other one,

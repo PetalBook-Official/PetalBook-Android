@@ -44,7 +44,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
     private val items = entries.map(::Item)
     private var bar = NavBar()
-    private var look = Look.of(false)
+    private var colors = Look.of(false).bar
     private var shown = false
     val isUp get() = shown
     /** Where it is at a time, as it goes with its page, and what goes on moving it. */
@@ -83,7 +83,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         override fun draw(canvas: Canvas) {
             val end = (bounds.bottom - under).toFloat()
             val from = end - dp(FADE)
-            val color = shaded(look.bar.ground)
+            val color = shaded(colors.ground)
             // Clamped: full from the system's bar down.
             paint.shader = LinearGradient(0f, from, 0f, end, color and 0x00FFFFFF, color, Shader.TileMode.CLAMP)
             canvas.drawRect(bounds.left.toFloat(), from, bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
@@ -138,11 +138,12 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         draw()
     }
 
-    fun paint(ground: Ground) {
-        look = Look.of(ground.dark)
-        capsule.background = GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor(look.bar.ground) }
+    /** [colors]: also some between light and dark, while a theme changes. [dark]: the theme it goes to. */
+    fun paint(colors: Look.Bar, dark: Boolean) {
+        this.colors = colors
+        capsule.background = GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor(colors.ground) }
         // Soft: on a light page as light as this, on a dark one there is little to see of it anyway.
-        capsule.outlineSpotShadowColor = if (ground.dark) 0xFF000000.toInt() else 0xB0000000.toInt()
+        capsule.outlineSpotShadowColor = if (dark) 0xFF000000.toInt() else 0xB0000000.toInt()
         fade.invalidateSelf()
         draw()
     }
@@ -363,7 +364,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             val active = entry.id == bar.active
             val dimmed = entry.id == NEW && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
-            val color = if (active) look.bar.chosen else look.bar.muted
+            val color = if (active) colors.chosen else colors.muted
             icon.setImageResource(iconOf(entry.icon, active))
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
@@ -372,15 +373,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             icon.alpha = if (dimmed) 0.4f else 1f
             label.alpha = icon.alpha
             isSelected = active
-            pill.background = shape(ROUND, look.bar.pill)
+            pill.background = shape(ROUND, colors.pill)
             if (active != isActive) choose(active)
             stateDescription = if (dimmed) context.getString(R.string.not_here) else null
             count.visibility = if (unread > 0) VISIBLE else GONE
             count.text = if (unread > 99) "99+" else unread.toString()
-            count.setTextColor(look.bar.onCount)
-            count.background = shape(8, look.bar.count)
+            count.setTextColor(colors.onCount)
+            count.background = shape(8, colors.count)
             contentDescription = if (unread > 0) resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
-            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), if (isHeld) shape(ROUND, look.bar.chosen and 0x00FFFFFF or 0x1F000000) else null, shape(ROUND, look.bar.chosen))
+            touch.background = RippleDrawable(ColorStateList.valueOf(colors.chosen and 0x00FFFFFF or 0x1F000000), if (isHeld) shape(ROUND, colors.chosen and 0x00FFFFFF or 0x1F000000) else null, shape(ROUND, colors.chosen))
         }
 
         fun holds(held: Boolean) {

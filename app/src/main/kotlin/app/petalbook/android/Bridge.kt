@@ -10,6 +10,9 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
+/** An answer that is not there yet: it is given to [start]'s argument, once. */
+class Later(val start: ((Any?) -> Unit) -> Unit)
+
 /** Carries calls and events between the page and the app. What a call means is the [answer]'s part. */
 @SuppressLint("RequiresFeature") // MainActivity asks isSupported before there is a bridge.
 class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val answer: (Call) -> Any?) {
@@ -27,7 +30,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
         signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, script("signout.js"), origins) else null
-        val calls = if (entries.isEmpty()) Call.names - "nav.bar" else Call.names
+        val calls = if (entries.isEmpty()) Call.names - "nav.bar" - "menu.choose" else Call.names
         val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
@@ -53,6 +56,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
             val call = Call.read(said["name"] as? String ?: throw Refusal.denied(), said["payload"] as? Map<String, Any?> ?: throw Refusal.denied(), ids)
             if (call == Call.Starts) page = reply
             val result = answer(call)
+            if (result is Later) return result.start { reply.postMessage(Json.text(mapOf("id" to id, "result" to it))) }
             mapOf("result" to if (result is Insets) told(result) else result)
         } catch (e: Refusal) {
             mapOf("code" to e.code)

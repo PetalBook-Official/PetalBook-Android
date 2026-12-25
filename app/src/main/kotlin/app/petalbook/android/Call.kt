@@ -26,6 +26,7 @@ sealed interface Call {
     data class SetTheme(val theme: Theme) : Call
     data object Ready : Call
     data class Bar(val bar: NavBar) : Call
+    data class Choose(val entry: String, val choices: List<MenuChoice>) : Call
     data class SetBack(val state: BackState) : Call
     data class Layers(val open: Boolean) : Call
     /** [slide]: null where the page is there at once. */
@@ -58,6 +59,9 @@ sealed interface Call {
     /** Of the app's own script: it came too late, and the page did not get it. */
     data class MissedBack(val press: Int) : Call
 
+    /** Of the app's own script: after a choice in the menu the page has entered a field. */
+    data object FieldEntered : Call
+
     /** Of the app's own script: a sign-out has taken away what the page had stored. */
     data object StorageCleared : Call
 
@@ -67,7 +71,7 @@ sealed interface Call {
     companion object {
         /** What the page is told it may call. */
         val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
-            "downloads.state", "downloads.show", "share.send")
+            "downloads.state", "downloads.show", "share.send", "menu.choose")
         val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed")
 
         /** [entries]: the ids of the bar's entries. */
@@ -86,6 +90,7 @@ sealed interface Call {
                 arrived = (payload["result"] as? String)?.takeIf { it in listOf("arrived", "stayed", "asking") }?.equals("arrived") ?: throw Refusal.denied(),
             )
             "nav.bar" -> Bar(bar(payload, entries))
+            "menu.choose" -> Choose((payload["entry"] as? String)?.takeIf { it in entries } ?: throw Refusal.denied(), MenuChoice.read(payload["choices"]))
             "downloads.state" -> AskDownloads
             "downloads.show" -> if (listOf("x", "y", "width", "height").all { (payload[it] as? Number)?.toDouble()?.isFinite() == true }) ShowDownloads else throw Refusal.denied()
             "share.send" -> share(payload)
@@ -99,6 +104,7 @@ sealed interface Call {
             "file.end" -> FileEnds(payload["file"] as? Int ?: throw Refusal.denied(), payload["whole"] as? Boolean ?: throw Refusal.denied())
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
+            "field.entered" -> FieldEntered
             "storage.cleared" -> StorageCleared
             "session.said" -> SessionSaid(payload["over"] as? Boolean ?: throw Refusal.denied(), payload["why"] as? Boolean ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))

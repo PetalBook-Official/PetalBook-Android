@@ -120,7 +120,7 @@ const checks = {
   /** Left once the page stands, and opened again. */
   async away() {
     stop(); await sleep(800); start(HOME); const p = await page(); await atHome(p); while (up()) await sleep(200); await sleep(4000); p.close(); const at = await launcher(), was = sh(`pidof ${APP}`)
-    await film('away', 12, () => press(at)); shot(`start-${tag}away-end`); note('back from the background', { sameProcess: was === sh(`pidof ${APP}`), up: up() })
+    await film('away', 20, () => press(at)); shot(`start-${tag}away-end`); const q = await page(); note('back from the background', { sameProcess: was === sh(`pidof ${APP}`), up: up(), page: await q.run(() => [document.visibilityState, document.body.innerText.length]) }); q.close()
   },
   /** Left while the mark stands, and as it fades, and opened again. That it fades is known only from a build that writes it into the log. */
   async leaves() {
@@ -141,7 +141,9 @@ const checks = {
   },
   /** Starts that no icon was pressed for, where the system may show no screen of its own: by name, from another app's link, from the list of recent apps after the process has ended. */
   async bare() {
-    const by = { name: `am start -n ${APP}/.MainActivity`, link: `am start -a android.intent.action.VIEW -n ${APP}/.MainActivity`, top: `am start --activity-clear-task -f 0x10008000 -n ${APP}/.MainActivity` }
+    const by = { name: `am start -n ${APP}/.MainActivity`, link: `am start -a android.intent.action.VIEW -n ${APP}/.MainActivity`, top: `am start --activity-clear-task -f 0x10008000 -n ${APP}/.MainActivity`,
+      // As from the browser after a sign-in at a provider.
+      return: `am start -f 0x34000000 -n ${APP}/.MainActivity` }
     for (const [name, command] of Object.entries(by)) { stop(); sh('input keyevent 3'); await sleep(2000); await film(`bare-${name}`, 12, () => sh(`${command} >/dev/null 2>&1`)); note(`started by ${name}`, { inFront: inFront() }) }
     start(HOME); const p = await page(); await atHome(p); await sleep(2500); p.close(); sh('input keyevent 3'); await sleep(2500); sh(`am kill ${APP}`); await sleep(1000)
     const gone = sh(`pidof ${APP} || true`) === ''; sh('input keyevent 187'); await sleep(2500); shot(`start-${tag}recents`)

@@ -25,7 +25,16 @@ const home = async () => { await now().until('home', () => location.pathname !==
 const again = async () => { kill(); await sleep(1200); await open(); await sleep(2500) }
 /** Left for the home screen, the app writes at once that they are gone. */
 const noCookies = async () => { await now().send('Network.clearBrowserCookies'); sh('input keyevent 3'); await sleep(1500); kill(); await sleep(800) }
-const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); /* The page moves while it opens. */ await sleep(2000); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
+/** An emulator's plain browser may open its first page before it has heard of the proxy: its own button loads it once more. */
+const reload = async () => {
+  for (let n = 0; n < 10 && front() === APP; n++) await sleep(500)
+  for (let n = 0; n < 3 && front() === 'org.chromium.webview_shell'; n++) {
+    await sleep(2000); const seen = sh('uiautomator dump /sdcard/seen.xml > /dev/null; cat /sdcard/seen.xml; rm /sdcard/seen.xml')
+    if (!seen.includes('ERR_NAME_NOT_RESOLVED')) return
+    const [x1, y1, x2, y2] = /content-desc="Load URL"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(seen).slice(1).map(Number); sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`)
+  }
+}
+const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); /* The page moves while it opens. */ await sleep(2000); await press('with Company'); await reload(); if (wait === 'yes') await until('the browser', () => front() !== APP) }
 
 const checks = {
   /** In the browser over the app, and back by itself. */

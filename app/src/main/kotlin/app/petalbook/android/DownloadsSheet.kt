@@ -1,5 +1,8 @@
 package app.petalbook.android
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.res.ColorStateList
@@ -11,10 +14,12 @@ import android.text.TextUtils
 import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -26,13 +31,22 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val clear = button(R.string.downloads_clear, null) { downloads.forgetEnded() }
     private var shown = emptyList<Row>()
+    private val moving = mutableSetOf<Animator>()
+    /** What the window holds. While rows move it keeps its height, so that the window is not laid out anew in every frame. */
+    private val window = FrameLayout(activity)
+
+    /** The view of one line, which on its way out takes no finger. */
+    private inner class Line : LinearLayout(activity) {
+        var isLeaving = false
+        override fun dispatchTouchEvent(event: MotionEvent) = !isLeaving && super.dispatchTouchEvent(event)
+    }
 
     /** One line of the list. Its views stay while only numbers change, so that a press and a screen reader keep their place. */
     private inner class Row(val id: Int, val state: Download.State) {
         private val name = text(16f, look.text).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.MIDDLE }
         private val says = text(14f, look.muted)
         private var one: Download? = null
-        val view = LinearLayout(activity).apply {
+        val view = Line().apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(64)
             setPadding(dp(16), dp(4), dp(16), dp(4))
@@ -90,9 +104,13 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
                 insets
             }
         }
-        dialog.setContentView(column)
+        window.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        dialog.setContentView(window)
         dialog.setCanceledOnTouchOutside(true)
-        dialog.setOnDismissListener { closed() }
+        dialog.setOnDismissListener {
+            moving.toList().forEach(Animator::cancel)
+            closed()
+        }
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(0))
             setGravity(Gravity.BOTTOM)
@@ -105,25 +123,91 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(Card.DIM)
             setTitle(activity.getString(R.string.downloads))
+            setWindowAnimations(if (Moving.SHEET_COMES.takes(Motion.animates()) != null) R.style.Sheet else R.style.Still)
         }
         fill()
         dialog.show()
     }
 
-    fun close() = dialog.dismiss()
+    /** [atOnce]: nothing of it may be seen any more. */
+    fun close(atOnce: Boolean = false) {
+        if (atOnce) dialog.window?.setWindowAnimations(R.style.Still)
+        dialog.dismiss()
+    }
 
     /** The list is another one, or how far one is. */
     fun fill() {
         val list = downloads.list
         if (list.isEmpty()) return dialog.dismiss()
-        if (shown.map { it.id to it.state } != list.map { it.id to it.state }) {
-            val before = shown.associateBy { it.id to it.state }
-            shown = list.map { before[it.id to it.state] ?: Row(it.id, it.state) }
-            rows.removeAllViews()
-            shown.forEach { rows.addView(it.view) }
-        }
+        if (shown.map { it.id to it.state } != list.map { it.id to it.state }) change(list)
         shown.zip(list).forEach { (row, one) -> row.fill(one) }
         clear.visibility = if (list.any { it.state != Download.State.RUNNING }) View.VISIBLE else View.GONE
+    }
+
+    /** Only the rows that are others come and go; with them their room. */
+    private fun change(list: List<Download>) {
+        val change = RowChange.of(shown, list, { it.id to it.state }, { it.id to it.state }) { Row(it.id, it.state) }
+        shown = change.rows
+        val timing = Moving.ROW.takes(Motion.animates()).takeIf { dialog.isShowing && rows.isLaidOut }
+        for ((old, new) in change.replaced) {
+            val at = rows.indexOfChild(old.view)
+            rows.removeViewAt(at)
+            rows.addView(new.view, at)
+        }
+        for (row in change.gone) if (timing == null) rows.removeView(row.view) else leave(row.view, timing)
+        val children = object : AbstractList<View>() {
+            override val size get() = rows.childCount
+            override fun get(index: Int): View = rows.getChildAt(index)
+        }
+        RowChange.arrange(children, change.rows.map { it.view }, { (it as Line).isLeaving }, rows::removeView, rows::addView)
+        // New rows are filled before their height is asked for.
+        shown.zip(list).forEach { (row, one) -> row.fill(one) }
+        if (timing != null) change.come.forEach { come(it.view, timing) }
+    }
+
+    private fun leave(view: Line, timing: Timing) {
+        view.isLeaving = true
+        view.isFoundNoLonger()
+        keepHeight(0)
+        resize(view, view.height, 0, timing) { rows.removeView(view) }
+    }
+
+    private fun come(view: Line, timing: Timing) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(rows.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val height = view.measuredHeight
+        keepHeight(height)
+        resize(view, 0, height, timing) { view.layoutParams = view.layoutParams.apply { this.height = WRAP_CONTENT } }
+    }
+
+    /** The window is as high as before, and [more] for what comes, until nothing moves any more. */
+    private fun keepHeight(more: Int) {
+        window.minimumHeight = maxOf(window.height, window.minimumHeight) + more
+    }
+
+    /** From one height to another, and from or to nothing to be seen. */
+    private fun resize(view: View, from: Int, to: Int, timing: Timing, end: () -> Unit) {
+        fun at(part: Float) {
+            view.alpha = if (to == 0) 1 - part else part
+            view.layoutParams = view.layoutParams.apply { height = (from + (to - from) * part).toInt() }
+        }
+        at(0f)
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = timing.time
+            interpolator = timing.interpolator()
+            addUpdateListener { at(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var isOff = false
+                override fun onAnimationCancel(animation: Animator) { isOff = true }
+                override fun onAnimationEnd(animation: Animator) {
+                    moving.remove(animation)
+                    if (isOff) return
+                    end()
+                    if (moving.isEmpty()) window.minimumHeight = 0
+                }
+            })
+            moving.add(this)
+            start()
+        }
     }
 
     private fun words(one: Download): String {

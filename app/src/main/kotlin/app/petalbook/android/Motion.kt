@@ -40,7 +40,12 @@ data class Timing(val time: Long, val curve: Curve) {
 /** Each motion of the app's own. */
 enum class Moving(private val timing: Timing) {
     NOTICE_COMES(Timing(Motion.BASE, Motion.ENTER)),
-    NOTICE_GOES(Timing(Motion.FAST, Motion.OUT));
+    NOTICE_GOES(Timing(Motion.FAST, Motion.OUT)),
+    /** By the window's animation, which is in `res/anim`. */
+    SHEET_COMES(Timing(Motion.RISE, Motion.MOVE)),
+    SHEET_GOES(Timing(Motion.SINK, Motion.MOVE)),
+    /** A row of a list comes or goes, and its room with it. */
+    ROW(Timing(Motion.BASE, Motion.MOVE));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

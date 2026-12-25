@@ -184,7 +184,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun close() {
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
-        sheet?.close()
+        sheet?.close(atOnce = true)
         closeMenu()
         message.drop()
         // Not if another window has taken its place already.
@@ -230,7 +230,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** The window was turned, split or folded, or the system's look, language or text size changed. The page stays. */
     fun configured() {
-        sheet?.close()
+        sheet?.close(atOnce = true)
         resized()
         if (scale != scaleNow()) {
             scale = scaleNow()
@@ -298,7 +298,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun signedOut() {
         pictures.drop()
         closeMenu()
-        sheet?.close()
+        sheet?.close(atOnce = true)
         message.drop()
         downloads.clear()
         choosing.pageGone()

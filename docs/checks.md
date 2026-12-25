@@ -130,7 +130,55 @@ Against PetalBook's own server on the same computer, with made-up accounts; its 
 | A picture that is redirected to another port of the host ¹ | **Loaded, and the session's cookie goes along** ([why](packaged-web.md#what-is-refused)) |
 | The stream of events; an upload of 3 MB ¹ | Open; stored |
 
-Providers and single sign-on were tried with made-up steps, not with a real one. Not tried: moving to another phone.
+Not tried: a real provider or single sign-on; moving to another phone.
+
+### The app's own sign-in
+
+Against the same server with its sign-in for apps, on Android 17 with WebView 149 and Chrome, and on Android 11 with WebView 147, whose only browser is a plain one without tabs of any kind (WebView Browser Tester). The same on both unless said otherwise.
+The provider is made up (`tools/dev-server/provider.mjs`), and App Links were switched on by hand: Android's own check needs the key's fingerprint at the official server. The script is `appsignin.mjs`.
+
+| What | Result |
+|---|---|
+| Updated in place from the version before, signed in, with a text that the server had not taken | Still signed in, the text is there. After the session was ended on the server and the person signed in again, the text reaches the server |
+| A cookie of one person and the app's credential of another | The cookie's person goes on. Signing out ends both on the server |
+| A provider, in an Auth Tab (on Android 11 in the plain browser); closed and tried again; Android takes the app's window away meanwhile | Signed in, also after another start; closed, the page is as before. Before `55b941a` a plain browser on Android 11 kept the way back for itself |
+| The same in a Custom Tab of Chrome's, with a build that leaves the Auth Tab out (Android 17) | With a tap at the provider signed in. **Without one, as for somebody who is signed in there already, Chrome stays on the server's return page and the app waits** ([why](shell.md#over-another-site)) |
+| A return with no sign-in open, with a wrong or no `state`, at another path, a refusal with a wrong `state`; the right one a second time, and after signing out | Nothing changes |
+| No browser on the phone | The page says that single sign-on did not work; a password does |
+| A server without a sign-in for apps | The page's own session, as before. For a provider the app says that it does not support this way yet |
+| The page's session gone while it is open; started without a network | Made anew under the page; "PetalBook cannot be reached", and signed in once the network is back |
+| Ended before and after the server's answer to a renewal, and to the new session | Still signed in, all four times |
+| Ended before and after the server's answer to the password, to the end of the sign-in, and to the new session | At the first two not signed in, and the next try works; at the last still signed in |
+| Ended 0, 0.1, 0.3, 0.8 and 2 s after "Sign out" | At 0 s it had not begun on Android 17: signed in, with everything. Else, and on Android 11 each time, all cleared at the next start |
+| Signed out without a network | Out and cleared at once; the server hears of the token once the network is back |
+| Signed out on another device, then signed in again | The page says so; what is stored is there before and after |
+| The same, then another person signs in, and the app is ended in the middle of it | The second sees nothing of the first: not in the page, the list of downloads or the app switcher. Until they are signed in, the list is kept |
+| Text of one person that is not sent, kept at the web's question, and another person on the same page | The second sees and sends nothing. The first has it again, and it reaches the server |
+| More devices in a day than the server allows (Android 17 only) | The page says that the limit is reached |
+| The file with the credential damaged | The page goes on while its session holds; then the sign-in page. Nobody knows any more whose it was, so the next sign-in clears what is stored, but for unsent text |
+| Signed out with that file damaged | Out at once; the page's session ends on the server. The device stays in the list there |
+| Nothing can be written to the app's folder (it was made read-only) at a sign-in | "The sign-in could not be completed"; the server was never asked to complete it. Once there is room, the next try works |
+| The same, only after the server has completed it | The same words. A minute later, still without room, the server is told to end that device |
+| A temporary password, and more than ten minutes until there is a new one ¹ | The page asks for the password again, takes the new one and goes on signed in |
+| The app's sign-in gone between its beginning and the password ² | The page begins once more by itself, and the person is signed in to the app |
+| Android's keystore service stopped, then the app started | It starts, and the page says "This part could not be loaded. Try again", which does not name the reason. The page left open goes on by itself within half a minute of the service's return (seen on Android 11). Opened again with the service running, the person is signed in, before and after a restart of the phone. Before `9bf86f2` the app ended itself at the start |
+| Signed out while the service is stopped | Out at once and for good; the server hears of the token once the service is back |
+| A script of the page hands over bodies or sends the sign-in's requests itself | With no sign-in open the app takes none. With one open only the requests of the sign-in are carried, each body once; the app's own addresses are refused, and a secret made up by the page is not passed on |
+
+¹ The refusal was made up by the server in the middle, once; what the page then asks is answered by the server itself. That the server refuses like that after ten minutes, and what it then takes, was seen without a phone.
+² Made to happen by a script in the page.
+
+**The log.** Every value that is a credential was collected by the server in the middle and looked for in all buffers of Android's log and in the app's own files.
+No password, access token, refresh token, session or secret of a sign-in was in either, and the app itself wrote none of the lines below. The emulator is a `userdebug` build; whether a phone that is sold writes these lines was not seen.
+
+| Line | Written by | The value then | What it is good for |
+|---|---|---|---|
+| The browser opens: `WindowManagerShell`, `WindowManager` (buffer `system`), once `TopTaskTracker`. The provider's address, with `state`, the attempt's number and the hash of PKCE | System UI, the system server, the launcher | **Still open**, for ten minutes at most | Not for getting into the person's account: the code is given out to the browser alone, and to exchange it takes the PKCE verifier and the secret of the sign-in, which only the app's memory has. Whoever reads it at that moment could sign in at the provider themselves and hand that return to the app: the person would then be in a stranger's account. PKCE does not stop this, as its hash is in the same address |
+| A return through a Custom Tab: `TopTaskTracker`, `WindowManagerShell`, `WindowManager`. The address with `code` and `state` | The same as above | The first two **about half a second before the app uses the code**, the third at about that moment | Nothing by itself: to exchange the code takes the PKCE verifier and the secret of the sign-in. Accepted for the first version |
+| A return is opened by hand: the same three and `adbd`. The address with `code` and `state` | The same, and adb, from the command of the check | Used: it was the check that sends a return a second time | Nothing. The server takes a code once, and the app a `state` once |
+
+These are the lines of Android 17. With an Auth Tab a real return is not in the log, as the address does not travel as an intent. Android 11 shortens addresses in these lines: neither a `state` nor a `code` was in its log, also not with a return through the plain browser.
+Another app cannot read these lines: Android shows each app only its own. adb can, and a bug report holds them; by the time somebody opens that, both values are used up or have expired.
 
 ### Files
 
@@ -392,7 +440,7 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…`; the script says what it is given. For files `tools/files-app/build.sh` makes the app that gives them, and
+`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. For files `tools/files-app/build.sh` makes the app that gives them, and
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,

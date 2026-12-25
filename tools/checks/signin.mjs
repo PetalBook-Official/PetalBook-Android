@@ -15,6 +15,8 @@ const place = process.env.PLACE ? JSON.parse(readFileSync(process.env.PLACE, 'ut
 const mails = () => { try { return readFileSync(process.env.MAIL, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((m) => m.to === email) } catch { return [] } }
 let p
 const open = async (at) => { p?.close(); stop(); start(at); await sleep(1500); p = await page(); await p.until('the interface', () => !!window.petalbookShell && document.querySelector('#root')?.childElementCount > 0); await sleep(1500) }
+/** The page of a window that the app has opened by itself. */
+const join = async () => { p?.close(); p = await page() }
 /** Presses what can be pressed and has this name, with a finger. */
 const press = async (name, ms = 20_000) => {
   const at = await p.until(name, `() => { const e = [...document.querySelectorAll('button,a,[role=menuitem],[role=button]')].filter((e) => e.getClientRects().length && !e.disabled && new RegExp(${JSON.stringify(name)}, 'i').test((e.getAttribute('aria-label') ?? '') + '|' + e.textContent)).at(-1); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }`, ms)
@@ -30,9 +32,9 @@ const field = async (selector) => { await p.until(selector, `() => { const e = d
 /** The page has either asked for the password at once, or first offers a code by email. */
 const usePassword = async () => { await p.until('the next step', `() => !!document.querySelector('input[type=password]') || [...document.querySelectorAll('button,a')].some((e) => /Use a password|使用密码|用密码/i.test(e.textContent))`); if (!(await p.run(() => !!document.querySelector('input[type=password]')))) await press('Use a password|使用密码|用密码') }
 /** Of a page that may be gone: signing out replaces it. */
-const ifThere = (f) => Promise.race([p.run(f), sleep(2500).then(() => null)])
-const words = () => p.run(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 400))
-const session = () => p.run(async () => { const s = await (await fetch('/api/session')).json(); return { user: !!s.user, why: s.endedReason } })
+const ifThere = async (f) => Promise.race([p.run(f), sleep(2500).then(() => null)])
+const words = async () => p.run(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 400))
+const session = () => p.run(async () => { const s = await (await fetch('/api/session')).json(); return { user: !!s.user, client: s.client, why: s.endedReason } })
 const kept = () => p.run(() => Object.keys(localStorage).map((k) => k.replace(/\/.*/, '/…')).sort())
 const cookies = async () => (await p.send('Network.getAllCookies')).cookies.map(({ name, httpOnly, secure, sameSite, domain, path, expires }) => ({ name, httpOnly, secure, sameSite, ownHostOnly: !domain.startsWith('.'), path, days: Math.round((expires - Date.now() / 1000) / 86400) }))
 /** How often this device has been cleared. */
@@ -41,17 +43,29 @@ const step = () => sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null ||
 const endSessions = () => execFileSync('sh', ['-c', process.env.END_SESSIONS], { input: password + '\n', stdio: 'pipe' })
 const server = (what) => p.run(`() => fetch('/api/check/${what}').then((r) => r.status)`)
 /** Without a word to the app. Android 11 does not let the app's own user do it. */
-const kill = () => sh(`p=$(pidof ${APP}); run-as ${APP} kill -9 $p 2>/dev/null || su 0 kill -9 $p`)
+const kill = () => sh(`p=$(pidof ${APP}) || exit 0; run-as ${APP} kill -9 $p 2>/dev/null || su 0 kill -9 $p`)
 const away = (on) => { sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`); adb('reverse', ...(on ? ['--remove', `tcp:${port}`] : [`tcp:${port}`, `tcp:${port}`])) }
 
+/** Who it is and their password, up to the last key. The page knows whoever was here last, and asks them for the password at once. */
+const enter = async () => {
+  const known = await p.until('the first step', () => { const t = document.body.innerText; return document.querySelector('input[type=password]') ? t : document.querySelector('input') ? ' ' : null })
+  if (known !== ' ' && !known.includes(email)) await press('Use another account')
+  if (known === ' ' || !known.includes(email)) { await field('input[type=email], input[name=username], input[autocomplete*=username]'); await type(username); await press('^\\|?(Continue|继续)') }
+  await usePassword(); await field('input[type=password]'); await type(password)
+  // A key that comes as the keyboard does is lost.
+  await sleep(1500)
+}
+const submit = () => press('^\\|?(Sign in|登录)$')
 const signIn = async () => {
   await open('/login')
   if ((await session()).user) { await checks.out(); await open('/login') }
-  await field('input[type=email], input[name=username], input[autocomplete*=username]'); await type(username); await press('^\\|?(Continue|继续)')
-  await usePassword(); await field('input[type=password]'); await type(password)
-  sh('input keyevent 66')
+  await enter()
+  await submit()
   const before = clearings()
   await p.until('home', () => location.pathname !== '/login')
+  await sleep(1500)
+  const { user, client } = await session()
+  if (!user || client === 'signin') { await sleep(3000); throw new Error(`not signed in: ${await words()}`) }
   await noTour()
   if (clearings() !== before) throw new Error('cleared by a sign-in')
 }
@@ -94,7 +108,7 @@ const checks = {
   async out() {
     await open('/me'); await press('Sign out|Log out|退出登录'); await sleep(1500)
     if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText))) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }
-    if (await ifThere(() => location.pathname !== '/login' && !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Sign out|Log out|退出登录)') }
+    if (await ifThere(() => location.pathname !== '/login' && !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Keep on this device|留在此设备|Sign out|Log out|退出登录)$') }
     await sleep(5000); p.close(); p = await page(); await p.until('sign-in', () => location.pathname === '/login')
     shot('signin-out'); note('signed out', { ...(await session()), step: step(), cookies: (await cookies()).map((c) => c.name), kept: await kept(), tab: await p.run(() => sessionStorage.length), entries: await p.run(() => history.length) })
   },
@@ -207,8 +221,9 @@ const checks = {
     note('first again', { note: back, page: await seen(mark) }); await sleep(12_000); note('first, sent', { server: await onServer() })
   },
 }
-export { adb, as, away, checks, endSessions, kill, cookies, kept, note, open, page, press, server, session, sh, shot, sleep, step, type, words }
-if (process.argv[1].endsWith('signin.mjs')) {
+const now = () => p
+export { adb, as, away, checks, endSessions, enter, submit, field, join, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
+if (process.argv[1].endsWith('/signin.mjs')) {
   for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => null) }); shot(`failed-${name}`); break }
   process.exit(0)
 }

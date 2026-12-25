@@ -35,6 +35,8 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `link.openExternal` | http, https and mailto, in the browser or the mail app. Never the app's own address |
 | `theme.set` | [Light and dark](#light-and-dark) |
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
+| `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
+| `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
@@ -47,7 +49,7 @@ bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the k
 The app's own script uses the same channel for a few things that are not in the contract: `document.starts`, so that a new
 document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`
 or `back.missed`, whether the page got the event `nav.back` in time; `file.fetch`, `file.begin`, `file.part` and `file.end`,
-and the event `file.wanted`, for [files to be saved](#saving-files); `field.entered`, for [the keyboard after a choice](#the-keyboard-after-a-choice). Where the web does not say `index` in `nav.page`, the place of the entry
+and the event `file.wanted`, for [files to be saved](#saving-files); `request.body` and the event `carries`, for [the requests of a sign-in](#what-the-page-asks-the-server-meanwhile); `field.entered`, for [the keyboard after a choice](#the-keyboard-after-a-choice). Where the web does not say `index` in `nav.page`, the place of the entry
 in the history, the script adds it from `history.state.idx`. Without it the app could not tell a step on from a step back, or
 know which picture is the one before.
 
@@ -266,22 +268,84 @@ which picture is whose; none of them needs Android. `BackStage` draws, `Camera` 
 
 ## Signing in
 
-The web's own page signs in, with a password or a code by email, and the server's ordinary session is what the app holds: a cookie in the web
-view's store, inside the app's private folder. `HttpOnly` keeps it from every script, `__Host-` ties it to the one host, and the app is in no
-backup. `SignIn` is the one place that knows how the app holds its signed-in state. An app's own credential, once the server has one, changes that
-place alone.
+The web's own page draws the sign-in, and the app has a credential of its own: Core's `docs/design/apps.md` §7.2 and `docs/api.md`, "The sign-in of
+an app". The person sees one sign-in. The page is told what became of it, and never a secret, a token or a code.
 
-The web view writes its cookies to the disk up to half a minute late. So `SignIn` looks after the cookie for a while whenever the page sends a
-request that may change the session, and has a change written at once: a sign-in survives an app that is ended right after it.
+| | Where it is | |
+|---|---|---|
+| Refresh token | One file in the app's private folder, encrypted (AES-GCM) with a key that the Android Keystore holds and never gives out | `Vault`, `SealedFile`, `Account` |
+| Access token | In memory | `Account` |
+| The secret of an open sign-in, what belongs to a provider's | In memory: an app that is ended begins anew | `AppSignIn`, `ProviderRequest` |
+| The page's session, 24 hours at most | The web view's cookies. `HttpOnly` keeps it from every script, `__Host-` ties it to the one host | `SignIn` |
 
-**Ways that lead over another site do not work yet:** providers, single sign-on, linking an account, and the ticket for an organization's own
-host. The page stays where it is, and the app says "This app does not support this way of signing in yet" (`Elsewhere`). Passkeys are not offered:
-the web page says so itself.
+`SignIn` is the one place that knows how the app gets and holds its signed-in state. None of it is in a backup, in a log or in the text of an
+error. `/api/app/…` and `/oauth/…` are refused to the page, however they are written.
+
+- **The key asks for no fingerprint and no lock screen,** so that a change of those does not end it. If it is gone all the same, or the file came from
+  another device, nobody is signed in: the page asks for a sign-in, and unsent text stays. A keystore that does not answer for a moment is "no network", not "nobody"; a sign-out meanwhile
+  is written beside the file, and the server is told later.
+- **A key that is broken for good does not always say so,** above all before Android 13. So when a key fails without a reason, the app makes a new one: if that fails too, it is the
+  keystore, and all stays as it is; if the new one works and the old one still does not, nobody is signed in. The next sign-in gets the new key, which must first have
+  opened what it sealed. The old file is set aside, and if it can be read one day, the server is told that its sign-in is over.
+  Somebody who signs out before that ends the page's session on the server, but the device stays in their list there until it expires or they take it away.
+- **Whose stored data is on the device** is kept beside the credential, also of somebody who was signed in by the page's own session, and also where nobody can say who it was, or it was more than one person. When somebody else signs in, it goes, but for text that no server has.
+- **One renewal at a time.** All that asks the server for the credential runs on one thread. The new refresh token is on the disk before the access token that came
+  with it is used; the server takes the one before until then. So an app that is ended at any moment in between is still signed in.
+- **No device on the server that this phone does not know of.** Before the server is asked to complete a sign-in, the app writes its file once, unchanged: if that fails, for want of room or of a keystore, the sign-in fails before there is a device. If only the
+  writing after the answer fails, the app keeps the tokens in memory and tries again; after a minute it gives up and has the server end that device. Only the new tokens of a person who proved who they are stay in memory until they can be written: the ones before are no longer good.
+- **Only the server's own word ends a sign-in:** `invalid_grant`. Where it does not say why, or the reason may pass, the page asks for a sign-in but the token is kept, and tried at the next start. An answer of something on the way, or none, changes nothing.
+- **Clocks:** how long a token holds is measured from its arrival, with a clock that nobody sets. Only the age of the page's session at a start of the app goes by the
+  clock on the wall, and where that makes no sense the session is made anew.
+
+The page's session is made anew when the page asks for it (`account.renew`), and by the app itself some hours before its end.
+
+### What the page asks the server meanwhile
+
+While a sign-in is open, the few requests that belong to it (`Route.signIns`) go with its secret in a header. A page must not have that, and the web view neither lets the app
+add it nor shows it what a request carries. So `bridge.js` hands the text of just these requests to the app, which sends them itself. The app
+decides again by itself: only while a sign-in is open, only for the listed method and path, each text for one request. A script that hands over something else, or names a text it did
+not hand over, gets what it would have got anyway: its request goes without the secret. One that would make a session never does: that would be a browser's session, which
+lasts longer and belongs to no device. The app answers in the server's words that the sign-in has expired, and the page begins once more. Everything else, every write to a note among it, is the web view's as before.
+
+### Over another site
+
+A provider or single sign-on opens in the person's browser over the app: an Auth Tab where their default browser has one, else a Custom Tab, else an
+ordinary page of it. `Browser` does it with plain intents; the library for it would bring nine others. Without any browser the page says that it did not work. The page itself never leaves.
+
+The way back is `https://<server>/app/callback/android`, an App Link. **Any app can open `ReturnActivity`, so an address counts only if** a sign-in is
+open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front.
+`Outside` holds what is open for the whole app, not for one window: Android may take the window away while the person is in the browser. What comes back then is kept for the next window, whose page looks once more who is signed in. If Android ends the whole app
+meanwhile, the sign-in begins anew. One answer has no `state`, as the contract has it: `error=expired`, by which the server says that it has forgotten the sign-in. Another app can send
+that too; it ends the open sign-in, and signs nobody in. The code
+is of use only with the verifier (PKCE) and the secret, which are nowhere but in the app's memory. An address counts once.
+
+Android gives such a link to the app only where the server names the app and its certificate in `assetlinks.json`. PetalBook's server does it when it is started with
+`--android-app package:sha256`. **Until the official server has the fingerprint of the key the app is signed with, a provider's sign-in ends in the browser** and does not come back; signing in
+with a password or a code by email needs none of it. Passkeys need the same, and are not offered.
+
+**Known: in a Custom Tab the way back needs a tap.** It concerns Chrome where it has no Auth Tab; others built on it were not tried. Somebody who is signed in at the provider already comes back without touching anything. Chrome then
+does not open the app: it stays on the server's page "Return to the PetalBook app to continue", the app goes on waiting, and beginning again ends the same way. One tap at the provider avoids it, and an Auth Tab does not have it.
+The app cannot change this; the server's page can. With a made-up page in its place, a link with the same https address stayed in Chrome also after a tap, and an `intent:` address that names the package opened the app.
+
+### From before, and older servers
+
+A server without `/api/app/signin` (404): the page signs in by itself, and its ordinary session is all there is, as before. For a provider the app says that it does not support this way of signing in yet.
+
+A server that had a sign-in for apps and loses it, by a setting or by going back to an older version, does not sign anybody out: only its own word does that. Whoever is signed in through the app
+finds that the page cannot be reached, and no sign-in, until the server has it again. Then all is as before.
+
+Somebody who was signed in like that when the app was updated stays so until the server ends the session; the contract says nothing about it. Then the page asks for a sign-in, with unsent text untouched, and that is the
+app's own. As long as there are both, the page's session is left alone, and a sign-out ends both.
+If they, or somebody else, begin another sign-in and leave it, they are signed in as before. The app remembers that session in memory only: if Android ends the app in the middle of the other sign-in, they have to sign in again, and the server
+keeps the session until it expires. Unsent text stays.
 
 ### Signing out
 
-The web asks its own questions first, and nothing is cleared before it has sent `POST /api/logout`: a person who cancels loses nothing. Deleting
-one's own account signs out in the same way. Then `SigningOut` goes on in steps, each on the disk before the next begins:
+The page asks its own questions first, about text that was not sent among them, and nothing is cleared before it has the answer: a person who cancels loses nothing. Then it calls `account.signOut`.
+The app is signed out at once, **with a network or without:** the refresh token stays in the encrypted file only to be revoked, and goes when the server has heard of it. That is tried at once, at each start and when a network comes. In a sign-in that is not finished it ends that
+alone; who was signed in before stays so. Signing out in the very moment in which a sign-in is completed ends that sign-in.
+
+Then `SigningOut` goes on in steps, each on the disk before the next begins. `ASKED` is for a page that signs out itself (`POST /api/logout`: an older one, or after one's own account was deleted):
 
 | Step | Means | After the app was ended in it |
 |---|---|---|
@@ -293,14 +357,16 @@ If the same cookie is still there after 20 s, or after a start, the answer was l
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
 who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
+The app's own memory goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), and what the app has to say about a download.
+
 Cleared are also the list of [downloads](#saving-files) with what is still coming, and the copies of [chosen files](#choosing-files). **Files that were saved stay** in the
 phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.
 
-**Text that no server has stays:** drafts of pages that the server has not confirmed, their source, quick notes and drafts of templates. The web
-keeps these on the device without asking at a sign-out and shows them to their owner alone, so clearing them would lose them without a word.
+**Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's store is left as it is until somebody else signs in; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
+goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes and drafts of templates stay, and the rest goes: the web shows them to their owner alone.
 
 **A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.
 
@@ -364,5 +430,5 @@ A link to another site opens in the browser, and only after a press; in the same
 
 ## Not here yet
 
-The official server, signing in over another site or with a passkey, receiving what other apps share (Core's web has no part for it yet),
+The official server, and with it [the way back from a provider](#over-another-site); passkeys; receiving what other apps share (Core's web has no part for it yet),
 downloads that go on without the app, notifications, updates of the interface.

@@ -7,7 +7,7 @@
 The PetalBook app for Android phones, tablets and foldables.
 
 **Status: the web interface inside the app, with the bar at the bottom, the system's back, signing in with a password or
-a code by email, and files: choosing, saving, sharing. The app does not talk to the official server yet, and there is nothing to install.**
+a code by email (over a provider once the server knows the app), and files: choosing, saving, sharing. The app does not talk to the official server yet, and there is nothing to install.**
 
 ## What this repository holds
 
@@ -17,7 +17,7 @@ the server.
 
 - **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page,
   choosing, saving and sharing files.
-  Later: sign-in over another site and with passkeys, notifications, quick capture.
+  Later: passkeys, notifications, quick capture.
 - **Web:** everything else. A new feature is written once, for the web, and every platform has it.
 
 The design is in Core's

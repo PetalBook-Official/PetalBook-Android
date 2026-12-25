@@ -145,7 +145,9 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
 
         @SuppressLint("ClickableViewAccessibility") // A screen reader closes it by back; there is nothing to press here.
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) close()
+            // Not as the finger comes down: at the edge that is the beginning of the system's back, which then went to the app and
+            // left it. The system takes such a touch away, and back closes the menu.
+            if (event.actionMasked == MotionEvent.ACTION_UP) close()
             return true
         }
 

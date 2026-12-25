@@ -17,6 +17,7 @@ const p = await page()
 await atHome(p)
 await sleep(3000)
 const bar = seek((n) => n.role === 'Button' && n.name === NEW)[0]
+const [wide, tall] = /(\d+)x(\d+)/.exec(sh('wm size')).slice(1).map(Number)
 const tap = (n) => sh(`input tap ${n.x} ${n.y}`)
 const answers = () => p.run(() => window.__answers)
 /** A question of the page's own making. */
@@ -31,7 +32,7 @@ const isOpen = () => sh('dumpsys window windows | grep -c "PopupWindow:" || true
 const result = async (what, more = {}) => { await sleep(700); note('menu', { what, answers: await answers(), open: isOpen(), front: inFront(), ...more }) }
 
 // With the page itself: it must still know whether its menu is open.
-for (const [what, close] of [['press on the entry', () => tap(bar)], ['press beside it', () => sh('input tap 200 700')], ['back', () => sh('input keyevent 4')], ['Escape', () => sh('input keyevent 111')]]) {
+for (const [what, close] of [['press on the entry', () => tap(bar)], ['press beside it', () => sh('input tap 200 700')], ['back', () => sh('input keyevent 4')], ['Escape', () => sh('input keyevent 111')], ['back with the finger', () => sh(`input swipe 2 ${tall >> 1} ${wide >> 1} ${tall >> 1} 250`)]]) {
   const seen = []
   for (let i = 0; i < 2; i++) { tap(bar); await sleep(1200); seen.push(isOpen()); close(); await sleep(900); seen.push(isOpen()) }
   note('page', { what, seen, front: inFront(), at: await p.run(() => location.pathname) })

@@ -55,11 +55,12 @@ const enter = async () => {
   // A key that comes as the keyboard does is lost.
   await sleep(1500)
 }
+const submit = () => press('^\\|?(Sign in|登录)$')
 const signIn = async () => {
   await open('/login')
   if ((await session()).user) { await checks.out(); await open('/login') }
   await enter()
-  sh('input keyevent 66')
+  await submit()
   const before = clearings()
   await p.until('home', () => location.pathname !== '/login')
   await sleep(1500)
@@ -107,7 +108,7 @@ const checks = {
   async out() {
     await open('/me'); await press('Sign out|Log out|退出登录'); await sleep(1500)
     if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText))) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }
-    if (await ifThere(() => location.pathname !== '/login' && !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Sign out|Log out|退出登录)') }
+    if (await ifThere(() => location.pathname !== '/login' && !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Keep on this device|留在此设备|Sign out|Log out|退出登录)$') }
     await sleep(5000); p.close(); p = await page(); await p.until('sign-in', () => location.pathname === '/login')
     shot('signin-out'); note('signed out', { ...(await session()), step: step(), cookies: (await cookies()).map((c) => c.name), kept: await kept(), tab: await p.run(() => sessionStorage.length), entries: await p.run(() => history.length) })
   },
@@ -221,7 +222,7 @@ const checks = {
   },
 }
 const now = () => p
-export { adb, as, away, checks, endSessions, enter, field, join, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
+export { adb, as, away, checks, endSessions, enter, submit, field, join, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
 if (process.argv[1].endsWith('/signin.mjs')) {
   for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => null) }); shot(`failed-${name}`); break }
   process.exit(0)

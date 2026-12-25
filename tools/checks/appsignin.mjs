@@ -1,7 +1,7 @@
 // The app's own sign-in, against PetalBook's own server on this computer (docs/checks.md): appsignin.mjs <check>…, with what
 // signin.mjs is given, CHECK_PORT (the third of tools/dev-server/server.mjs) and DATA_PORT. The server knows the build by its certificate (--android-app) and has `id.<host>` as a provider named Company.
 import { readFileSync } from 'node:fs'
-import { adb, as, away, checks as before, cookies, endSessions, enter, field, join, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
+import { adb, as, away, checks as before, cookies, endSessions, enter, submit, field, join, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
 import { APP, page } from './lib.mjs'
 
 const HOST = 'https://' + new URL(JSON.parse(readFileSync(new URL('../../server.json', import.meta.url))).origin).host
@@ -24,7 +24,7 @@ const home = async () => { await now().until('home', () => location.pathname !==
 const again = async () => { kill(); await sleep(1200); await open(); await sleep(2500) }
 /** Left for the home screen, the app writes at once that they are gone. */
 const noCookies = async () => { await now().send('Network.clearBrowserCookies'); sh('input keyevent 3'); await sleep(1500); kill(); await sleep(800) }
-const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
+const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); /* The page moves while it opens. */ await sleep(2000); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
 
 const checks = {
   /** In the browser over the app, and back by itself. */
@@ -56,19 +56,19 @@ const checks = {
     const back = async () => {
       sh(`su 0 start ${daemon}`); await sleep(3000)
       try { await open(); await sleep(5000); note('the service is back', { who: await who(), at: await at(), file: file() }) } catch (e) { note('the service is back', { failed: e.message, front: front() }) }
-      adb('reboot'); adb('wait-for-device'); await until('the phone', () => { try { return sh('getprop sys.boot_completed') === '1' } catch { return false } }, 180_000); await sleep(8000)
+      adb('reboot'); adb('wait-for-device'); await until('the phone', () => { try { return sh('getprop sys.boot_completed') === '1' } catch { return false } }, 180_000); await sleep(25_000)
       sh('input keyevent 82'); adb('reverse', `tcp:${process.env.SERVER_PORT}`, `tcp:${process.env.SERVER_PORT}`); await sleep(2000)
     }
     await signIn(); note('signed in', { who: await who(), file: file() }); await noCookies(); sh(`su 0 stop ${daemon}`)
     try { await open().catch(() => {}); await sleep(6000); shot('app-keystore-away'); note('without a keystore', { front: front(), at: await at(), text: await words() }) } catch (e) { note('without a keystore', { failed: e.message, front: front() }) } finally { await back() }
     await open(); await sleep(3000); note('and the phone started anew', { who: await who(), at: await at(), file: file() })
-    await open('/me'); sh(`su 0 stop ${daemon}`); const seen = Number(await direct('/api/check/count?path=/oauth/revoke'))
-    try { await press('Sign out|退出登录'); await sleep(5000); await join(); note('signed out without a keystore', { at: await at() }) } finally { await back() }
+    await open('/me'); await sleep(5000); sh(`su 0 stop ${daemon}`); const seen = Number(await direct('/api/check/count?path=/oauth/revoke'))
+    try { await press('Sign out|退出登录'); await sleep(6000); await join(); note('signed out without a keystore', { at: await at(), step: step() }) } finally { await back() }
     await open(); await sleep(4000); note('and started anew', { who: await who(), at: await at(), told: (await direct('/api/check/count?path=/oauth/revoke')) - seen })
   },
   /** Somebody who has added as many devices today as they may. */
   async limit() {
-    await open('/login'); await enter(); sh('input keyevent 66'); await sleep(7000); shot('app-limit'); note('too many devices', { at: await at(), text: await words(), file: file() })
+    await open('/login'); await enter(); await submit(); await sleep(7000); shot('app-limit'); note('too many devices', { at: await at(), text: await words(), file: file() })
     await open(); await sleep(2000); note('after another start', { at: await at(), who: await who(), file: file() })
   },
   /** The file cannot be opened any more, as after a key that was lost. */
@@ -96,7 +96,7 @@ const checks = {
   async cutIn() {
     for (const path of ['/api/login', '/api/app/signin/finish', '/api/app/session']) for (const what of ['before', 'after']) {
       await signedOut(); await enter()
-      await held(path, `hold=${what}`); sh('input keyevent 66'); await sleep(3500); kill(); await held(path, 'hold=no'); await sleep(1200); await open(); await sleep(3500)
+      await held(path, `hold=${what}`); await submit(); await sleep(3500); kill(); await held(path, 'hold=no'); await sleep(1200); await open(); await sleep(3500)
       const is = await who(); note('sign-in cut off', { path, what, who: is, at: await at() })
       if (is === null) { await signIn(); note('and once more', { who: await who() }) }
       await before.out()
@@ -116,7 +116,7 @@ const checks = {
       await now().touched(() => { const a = document.createElement('a'); a.href = '/api/check/file?size=20000&name=ann-saved.txt'; a.download = 'ann-saved.txt'; document.body.append(a); a.click(); a.remove() }); await sleep(4000)
       await run(() => localStorage.setItem('pb.left-behind', 'x')); await sleep(6000); await look(`first ${what}`)
       endSessions(); await sleep(1000); await open('/login'); await sleep(4000); note('ended', { who: await who(), at: await at(), saved: saved() })
-      as('bob'); await enter(); await held('/api/app/signin/finish', `hold=${what}`); sh('input keyevent 66'); await sleep(4000); kill(); await held('/api/app/signin/finish', 'hold=no'); await sleep(1000)
+      as('bob'); await enter(); await held('/api/app/signin/finish', `hold=${what}`); await submit(); await sleep(4000); kill(); await held('/api/app/signin/finish', 'hold=no'); await sleep(1000)
       switcher(); await sleep(2500); shot(`next-switcher-cut-${what}`); sh('input keyevent 3'); await sleep(800)
       await open(); await sleep(4000); note('cut off', { what, who: await who(), at: await at(), saved: saved() }); shot(`next-cut-${what}`)
       if ((await who()) !== 'bob') await signIn(); await sleep(5000); await open(); await sleep(4000); shot(`next-second-${what}`); await look(`second ${what}`)

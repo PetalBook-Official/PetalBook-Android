@@ -167,7 +167,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
 
     private fun expired(): AppServer.Answer {
         val json = mapOf("error" to "signin_expired")
-        return AppServer.Answer(409, json, headers = mapOf("Content-Type" to "application/json"), body = server.write(json).toByteArray())
+        return AppServer.Answer(409, json, headers = mapOf("Content-Type" to "application/json", API to "1"), body = server.write(json).toByteArray())
     }
 
     private fun forget(attempt: Attempt) = synchronized(account.lock) { if (this.attempt === attempt && !attempt.isAdopted) drop() }
@@ -470,6 +470,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         const val SECRET = "PetalBook-Signin"
         /** Of the app's own script: which body belongs to a request. */
         const val BODY = "PetalBook-Body"
+        /** What the page knows an answer of the API by. Any other says nothing to it, and it would not know whether something was made. */
+        private const val API = "PetalBook-API"
         private const val HOUR = 3_600_000L
         private const val DAY = 86_400L
 

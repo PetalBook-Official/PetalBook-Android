@@ -305,7 +305,8 @@ class AppSignInTest {
             val answer = app.answer("POST", path, null, emptyMap(), body)
             // What the page takes for: begin once more, and ask again.
             assertEquals(path, listOf(409, "signin_expired", """{"error":"signin_expired"}"""), listOf(answer?.status, answer?.error, answer?.body?.decodeToString()))
-            assertEquals(path, "application/json", answer!!.headers["Content-Type"])
+            // Without this the page takes it for something on the way, and says that nobody knows what became of it.
+            assertEquals(path, listOf("application/json", "1"), listOf(answer!!.headers["Content-Type"], answer.headers["PetalBook-API"]))
         }
         // Before there is a sign-in, and after it was dropped between its beginning and the request.
         refused("{}".toByteArray())

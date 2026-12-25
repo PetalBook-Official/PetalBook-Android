@@ -235,6 +235,27 @@ class AccountTest {
         assertEquals(1, server.to("/api/logout").size)
     }
 
+    @Test fun withoutRoomTheServerIsToldAllTheSame() {
+        signedIn()
+        vault.change { it.with(revoke = listOf("token:older")) }
+        file.refusesWrites = true
+        file.refusesWord = true
+        account.signOut(null)
+        assertFalse(account.isSignedIn)
+        account.refuse(Account.Tokens("a", "late", 600))
+        account.revokeWaiting()
+        assertEquals(setOf("older", "old", "late"), server.to("/oauth/revoke").map { it.field("token") }.toSet())
+    }
+
+    @Test fun oneWhoseNameIsNotKnownLeavesSomethingToo() {
+        account.adopt(account.turn, "d1", Account.Tokens("a", "r1", 600))
+        account.adopt(account.turn, "d2", Account.Tokens("a", "r2", 600))
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+        server.works(user = "u2")
+        account.identify()
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+    }
+
     @Test fun oneThatTheServerSaysNothingOfIsNotInTheWay() {
         signedIn()
         account.signOut("own")

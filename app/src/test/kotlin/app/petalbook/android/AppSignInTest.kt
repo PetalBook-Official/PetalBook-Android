@@ -460,6 +460,47 @@ class AppSignInTest {
         assertEquals(listOf("clears u1"), told)
     }
 
+    @Test fun whoeverHadTheirSessionInThePageBefore() {
+        jar.session = "own"
+        // No network yet: that somebody was here is known all the same.
+        server.off("/api/session")
+        app.noteOwn()
+        assertEquals(Vault.OWN, vault.read().leftover)
+        server.works()
+        app.noteOwn()
+        assertEquals("u1", vault.read().leftover)
+        assertEquals("${Cookie.SESSION}=own", server.to("/api/session").last().headers["Cookie"])
+        app.clearLeftover()
+        assertTrue(told.none { it.startsWith("clears") })
+        // The server has ended it, and somebody else comes.
+        jar.session = null
+        server.works("u2", "d2")
+        signIn()
+        assertTrue("clears u1" in told)
+    }
+
+    @Test fun andTheSamePersonLosesNothing() {
+        jar.session = "own"
+        app.noteOwn()
+        jar.session = null
+        signIn()
+        assertTrue(told.none { it.startsWith("clears") })
+        assertNull(vault.read().leftover)
+    }
+
+    @Test fun twoWhoHadTheirSessionInThePage() {
+        jar.session = "own"
+        app.noteOwn()
+        server.works("u2", "d2")
+        jar.session = "own2"
+        app.noteOwn()
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+        // Nothing of the one who is in the page goes.
+        jar.session = null
+        signIn()
+        assertTrue("clears ${Vault.UNKNOWN}" in told)
+    }
+
     @Test fun whoItIsIsAskedAgain() {
         server.off("/api/session").on("/api/session") { AppServer.Answer(503) }
         signIn()

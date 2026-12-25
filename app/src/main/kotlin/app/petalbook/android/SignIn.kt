@@ -94,7 +94,10 @@ class SignIn(
             if (signsIn && session != null && session == app.ownSession()) {
                 signsIn = false
                 // By itself, on a server without a sign-in for apps: a device that was signed in before is the last person's.
-                work { if (app.account.isSignedIn) app.account.signOut(null) }
+                work {
+                    if (app.account.isSignedIn) app.account.signOut(null)
+                    app.noteOwn()
+                }
                 came()
             }
         }
@@ -145,13 +148,17 @@ class SignIn(
             cookies.flush()
             return then(true)
         }
-        // After the account was deleted, or a sign-out that was cut off. Otherwise there is nothing left to do.
-        try { app.leave() } catch (_: IOException) {}
-        tellServer()
-        cookies.removeAllCookies {
-            cookies.flush()
-            written = null
-            then(false)
+        leaver.execute {
+            // After the account was deleted, or a sign-out that was cut off. Otherwise there is nothing left to do.
+            try { app.leave(signingOut.takes == SigningOut.Takes.NOTHING) } catch (_: IOException) {}
+            tellServer()
+            main {
+                cookies.removeAllCookies {
+                    cookies.flush()
+                    written = null
+                    then(false)
+                }
+            }
         }
     }
 
@@ -232,6 +239,7 @@ class SignIn(
         tellServer()
         work {
             app.settle()
+            app.noteOwn()
             app.clearLeftover()
             if (app.renewIfDue()) hearer.changed(null)
         }

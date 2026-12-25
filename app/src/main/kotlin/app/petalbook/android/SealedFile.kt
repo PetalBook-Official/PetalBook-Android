@@ -166,8 +166,8 @@ object KeystoreKeys : Keys {
         throw IOException("the keystore does not answer")
     }
 
-    /** Only what says so. Before Android 13 most of what goes wrong does not say whether it will pass. */
+    /** Only what says so. Android calls it lasting, too, when its keystore is gone for a moment; before 13 it says nothing of that. */
     private fun isLost(e: Throwable) = generateSequence(e) { it.cause }.take(5).any {
-        it is AEADBadTagException || it is KeyPermanentlyInvalidatedException || Build.VERSION.SDK_INT >= 33 && it is KeyStoreException && !it.isTransientFailure
+        it is AEADBadTagException || it is KeyPermanentlyInvalidatedException || Build.VERSION.SDK_INT >= 33 && it is KeyStoreException && (it.numericErrorCode == KeyStoreException.ERROR_KEY_DOES_NOT_EXIST || it.numericErrorCode == KeyStoreException.ERROR_KEY_CORRUPTED)
     }
 }

@@ -39,10 +39,12 @@ class Vault(private val file: Sealed) {
         /** Whose sign-in it is or was, where the server said it. */
         val user: String? = null,
         val refresh: String? = null,
-        /** Whose stored data may still be on this device although they are not signed in any more. */
+        /** Whose stored data may still be on this device although they are not signed in any more: an id, [OWN] or [UNKNOWN]. */
         val leftover: String? = null,
         /** Only there to be ended on the server: [TOKEN] or [SESSION], and what it is. */
         val revoke: List<String> = emptyList(),
+        /** There is something, and it cannot be read. That may pass, so it is not the same as nothing. */
+        val isLost: Boolean = false,
     ) {
         fun with(device: String? = this.device, user: String? = this.user, refresh: String? = this.refresh, leftover: String? = this.leftover, revoke: List<String> = this.revoke) =
             Held(device, user, refresh, leftover, revoke.distinct())
@@ -60,7 +62,10 @@ class Vault(private val file: Sealed) {
         return try { stored().left(left == Sealed.Left.KEEPS_STORED) } catch (_: IOException) { Held() }
     }
 
-    private fun stored() = try { file.read() } catch (_: Sealed.Useless) { null }?.let(::parsed) ?: Held()
+    private fun stored(): Held {
+        val bytes = try { file.read() ?: return Held() } catch (_: Sealed.Useless) { null }
+        return bytes?.let(::parsed) ?: Held(leftover = UNKNOWN, isLost = true)
+    }
 
     private fun parsed(bytes: ByteArray): Held? {
         val all = Properties()
@@ -87,24 +92,33 @@ class Vault(private val file: Sealed) {
         file.write(ByteArrayOutputStream().also { all.store(it, null) }.toByteArray())
     }
 
-    /** Signed out where nothing can be read or written now. */
-    @Synchronized fun leave(keep: Boolean) {
+    /** Signed out where nothing can be read or written now. False: what was to be revoked is gone with it. */
+    @Synchronized fun leave(keep: Boolean): Boolean {
         // Whoever left before that: it stays as they said.
-        if (file.left != null) return
-        try { file.left = if (keep) Sealed.Left.KEEPS_STORED else Sealed.Left.ALL } catch (_: IOException) { file.delete() }
+        if (file.left != null) return true
+        try { file.left = if (keep) Sealed.Left.KEEPS_STORED else Sealed.Left.ALL } catch (_: IOException) {
+            file.delete()
+            return false
+        }
+        return true
     }
 
     /** What could not be read as somebody signed in anew, and now can: those sign-ins are over, and the server is to hear of it. */
     @Synchronized fun recover() = file.aside { bytes ->
         val old = parsed(bytes) ?: return@aside
         change { now ->
-            val ends = (old.revoke + listOfNotNull(old.refresh?.let { TOKEN + it })).filter { it != TOKEN + now.refresh }
-            now.with(revoke = now.revoke + ends, leftover = now.leftover ?: (old.leftover ?: old.user).takeIf { it != now.user })
+            // Of the device that is signed in, an older token would end the one it has.
+            val isSame = now.refresh != null && (old.device == now.device || old.refresh == now.refresh)
+            now.with(revoke = now.revoke + old.revoke + listOfNotNull(old.refresh.takeIf { !isSame }?.let { TOKEN + it }))
         }
     }
 
     companion object {
         const val TOKEN = "token:"
         const val SESSION = "session:"
+        /** Whoever has the page's own session, until the server has said who that is. */
+        const val OWN = "?own"
+        /** Nobody's id: more than one, or it cannot be said any more. */
+        const val UNKNOWN = "?"
     }
 }

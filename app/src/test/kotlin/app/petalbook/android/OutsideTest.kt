@@ -140,6 +140,19 @@ class OutsideTest {
         Screen().also { outside.window = it }.run { assertEquals(0, looks) }
     }
 
+    @Test fun aNewWindowDoesNotEndWhatIsAlreadyBack() {
+        begin()
+        outside.left()
+        windowGoes()
+        waiting = mutableListOf()
+        assertTrue(outside.takes(screen.back()))
+        now += Outside.TO_RETURN
+        val new = Screen().also { outside.window = it }
+        assertNull(new.timer)
+        waiting!!.toList().forEach { it() }
+        assertEquals(1, new.looks)
+    }
+
     @Test fun orItComesWhenTheNewWindowIsThere() {
         begin()
         outside.left()

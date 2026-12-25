@@ -117,7 +117,30 @@ class SealedFileTest {
         vault.change { Vault.Held("d2", "u2", "new") }
         keys.broken.clear()
         vault.recover()
-        vault.read().run { assertEquals(listOf("new", "u1", listOf("token:older", "token:old")), listOf(refresh, leftover, revoke)) }
+        vault.read().run { assertEquals(listOf("new", listOf("token:older", "token:old")), listOf(refresh, revoke)) }
+    }
+
+    @Test fun signingOutUnderAKeyThatComesBack() {
+        val server = FakeServer().works()
+        fun account() = Account(server, Vault(sealed())) { 0L }
+        Vault(file).change { Vault.Held("d1", "u1", "old") }
+        keys.broken += keys.there
+        account().signOut(null)
+        keys.broken.clear()
+        assertFalse(account().isSignedIn)
+        account().revokeWaiting()
+        assertEquals("old", server.to("/oauth/revoke").single().field("token"))
+        assertFalse(account().isSignedIn)
+    }
+
+    @Test fun whatWasRecoveredDoesNotEndTheDeviceThatIsSignedIn() {
+        val vault = Vault(file)
+        vault.change { Vault.Held("d1", "u1", "one") }
+        File(folder, "sign-in").copyTo(File(folder, "sign-in.aside.x"))
+        // Renewed before the copy could be read.
+        vault.change { it.with(refresh = "two") }
+        vault.recover()
+        assertTrue(vault.read().revoke.isEmpty())
     }
 
     @Test fun anAppThatIsEndedAfterTheCopyDoesNotEndItsOwnSignIn() {

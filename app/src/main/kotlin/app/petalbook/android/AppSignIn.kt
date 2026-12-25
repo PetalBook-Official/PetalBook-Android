@@ -194,8 +194,27 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         return account.turn == turn
     }
 
+    private var noted: String? = null
+
+    /** Remembers who the page's own session is of, so that what they have stored goes when somebody else signs in to the app. */
+    fun noteOwn() {
+        val session = ownSession() ?: return
+        val mark = SigningOut.markOf(session)
+        if (mark == noted) return
+        try {
+            // At once: later the session may be over, and nobody can say it any more.
+            account.owned(null)
+            val answer = server.send("GET", "/api/session", mapOf("Cookie" to "${Cookie.SESSION}=$session"))
+            if (answer.status != 200) return
+            ((answer.json?.get("user") as? Map<*, *>)?.get("id") as? String)?.let(account::owned)
+            noted = mark
+        } catch (_: IOException) {}
+    }
+
     /** Until it is done: the app may have been ended in the middle. */
     fun clearLeftover() {
+        // Not of whoever the page is now.
+        if (isBetween || ownSession() != null) return
         // While the end of a sign-in is open, the credential must not be used.
         if (lost == null && account.isSignedIn && account.user == null) account.identify()
         val held = try { account.held() } catch (_: IOException) { return }

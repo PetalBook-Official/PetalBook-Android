@@ -10,7 +10,9 @@ class Memory(var bytes: ByteArray? = null) : Sealed {
     var refusesWrites = false
     var isUseless = false
     var isStuck = false
+    var refusesWord = false
     override var left: Sealed.Left? = null
+        set(value) { if (refusesWord) throw IOException("full"); field = value }
     val setAside = mutableListOf<ByteArray>()
     override fun aside(take: (ByteArray) -> Unit) { while (setAside.isNotEmpty()) { take(setAside.first()); setAside.removeAt(0) } }
     var onWrite: (() -> Unit)? = null

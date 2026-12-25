@@ -61,6 +61,7 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
 
     private fun watch(trip: Trip) {
         limit?.invoke()
+        if (trip.isBack) return
         limit = window?.after((trip.until - now()).coerceAtLeast(0)) {
             if (trip.isLeft) givesUp(trip, AppSignIn.failed("expired")) else end(trip, AppSignIn.failed(null))
         }
@@ -90,7 +91,7 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
         when (val answer = asked.request.read(address)) {
             ProviderRequest.Answer.Foreign -> return false
             is ProviderRequest.Answer.Refused -> {
-                if (answer.code == "expired") app.givesUp(asked, evenEntered = true)
+                if (answer.code == "expired") work { app.givesUp(asked, evenEntered = true) }
                 end(trip, AppSignIn.failed(answer.code))
             }
             is ProviderRequest.Answer.Code -> {
@@ -110,7 +111,7 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
     fun cancel() { trip?.let { end(it, AppSignIn.result("canceled")) } }
 
     private fun givesUp(trip: Trip, answer: Map<String, Any?>) {
-        trip.asked?.let { app.givesUp(it) }
+        trip.asked?.let { work { app.givesUp(it) } }
         end(trip, answer)
     }
 

@@ -1,4 +1,5 @@
-// Runs before every other script of a new document, and only at the end of a sign-out (SigningOut.kt): takes away what the
+// Runs before every other script of a new document, and only at the end of a sign-out (SigningOut.kt), or in place where somebody
+// else has signed in: takes away what the
 // page has stored on this device, except text that no server has. The web says of such a text that it is kept here, and shows
 // it to its owner alone; it asks before a sign-out only about what it cannot keep.
 (() => {
@@ -13,10 +14,13 @@
       return true
     }
   }
+  const takes = '__TAKES__'
   const port = window.petalbookNative
   if (window !== window.top || !port) return
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
-  for (const key of keys) if (!isUnsent(key, localStorage.getItem(key))) localStorage.removeItem(key)
+  for (const key of keys) if (takes === 'ALL' || !isUnsent(key, localStorage.getItem(key))) localStorage.removeItem(key)
+  // The page that is there goes on with what it has of its own.
+  if (takes === 'IN_PLACE') return true
   sessionStorage.clear()
   port.postMessage(JSON.stringify({ id: 0, name: 'storage.cleared', payload: {} }))
 })()

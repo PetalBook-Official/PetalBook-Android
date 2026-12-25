@@ -4,34 +4,35 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
+import java.util.concurrent.ConcurrentHashMap
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
-/** An answer that is not there yet: it is given to [start]'s argument, once. */
-class Later(val start: ((Any?) -> Unit) -> Unit)
-
 /** Carries calls and events between the page and the app. What a call means is the [answer]'s part. */
 @SuppressLint("RequiresFeature") // MainActivity asks isSupported before there is a bridge.
-class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val answer: (Call) -> Any?) {
+class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val carries: () -> Boolean, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
+    /** Another one for each document. */
+    val document: Any? get() = page
     private var insets: Insets? = null
 
     private var signOut: ScriptHandler? = null
 
     /** [clears]: the next document first takes away what the page has stored. */
-    fun attach(view: WebView, clears: Boolean) {
+    fun attach(view: WebView, clears: Boolean, takes: SigningOut.Takes) {
         page = null
         insets = null
+        bodies.clear()
         val origins = setOf(origin.text)
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
-        signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, script("signout.js"), origins) else null
+        signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, script("signout.js").replace("__TAKES__", takes.name), origins) else null
         val calls = if (entries.isEmpty()) Call.names - "nav.bar" - "menu.choose" else Call.names
-        val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events))
+        val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events)).replace("__SIGN_INS__", quoted(Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
 
@@ -54,15 +55,52 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         val outcome = try {
             @Suppress("UNCHECKED_CAST")
             val call = Call.read(said["name"] as? String ?: throw Refusal.denied(), said["payload"] as? Map<String, Any?> ?: throw Refusal.denied(), ids)
-            if (call == Call.Starts) page = reply
-            val result = answer(call)
-            if (result is Later) return result.start { reply.postMessage(Json.text(mapOf("id" to id, "result" to it))) }
-            mapOf("result" to if (result is Insets) told(result) else result)
+            if (call == Call.Starts) {
+                page = reply
+                bodies.clear()
+            }
+            if (call is Call.Body) mapOf("result" to keep(call.text)) else {
+                val result = answer(call)
+                if (result is Later) return result.then { reply.postMessage(Json.text(mapOf("id" to id) + it)) }
+                mapOf("result" to if (result is Insets) mapOf("insets" to told(result), "carries" to carries()) else result)
+            }
         } catch (e: Refusal) {
             mapOf("code" to e.code)
         }
         reply.postMessage(Json.text(mapOf("id" to id) + outcome))
     }
+
+    /** An answer that takes its time. Given once, on the main thread. */
+    class Later {
+        private var outcome: Map<String, Any?>? = null
+        private var then: ((Map<String, Any?>) -> Unit)? = null
+        fun answer(result: Any?) = give(mapOf("result" to result))
+        fun refuse(why: Refusal) = give(mapOf("code" to why.code))
+        private fun give(new: Map<String, Any?>) {
+            if (outcome != null) return
+            outcome = new
+            then?.invoke(new)
+        }
+        fun then(work: (Map<String, Any?>) -> Unit) {
+            then = work
+            outcome?.let(work)
+        }
+    }
+
+    // ---- What requests of a sign-in carry
+
+    private val bodies = ConcurrentHashMap<String, String>()
+    private var last = 0
+
+    /** Only while a sign-in is open, and for one request each. */
+    private fun keep(text: String): String {
+        if (!carries() || text.length > MOST_BODY) throw Refusal.denied()
+        // Of requests that were given up before they were sent.
+        if (bodies.size >= 8) bodies.keys.minByOrNull { it.toInt() }?.let(bodies::remove)
+        return (++last).toString().also { bodies[it] = text }
+    }
+
+    fun body(id: String): String? = bodies.remove(id)
 
     private val ids = entries.map { it.id }.toSet()
 
@@ -89,6 +127,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
 
     companion object {
         private const val MOST = 64 * 1024
+        private const val MOST_BODY = 30_000
 
         val isSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

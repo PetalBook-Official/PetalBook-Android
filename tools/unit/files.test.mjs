@@ -5,7 +5,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 import path from 'node:path'
 
-const script = readFileSync(path.join(import.meta.dirname, '../../app/src/main/assets/bridge.js'), 'utf8').replace('__CALLS__', '[]').replace('__EVENTS__', '[]')
+const script = readFileSync(path.join(import.meta.dirname, '../../app/src/main/assets/bridge.js'), 'utf8').replace('__CALLS__', '[]').replace('__EVENTS__', '[]').replace('__SIGN_INS__', '[]')
 
 /** [refuses]: the number of the part that the app does not take. */
 function page({ refuses } = {}) {
@@ -13,7 +13,7 @@ function page({ refuses } = {}) {
   let parts = 0
   const reply = (id, name) => {
     const code = name === 'file.part' && ++parts === refuses ? 'failed' : undefined
-    port.onmessage({ data: JSON.stringify({ id, ...(code ? { code } : { result: name === 'file.begin' ? 7 : null }) }) })
+    port.onmessage({ data: JSON.stringify({ id, ...(code ? { code } : { result: name === 'file.begin' ? 7 : name === 'document.starts' ? { insets: {}, carries: false } : null }) }) })
   }
   port.postMessage = (m) => { const { id, name, payload } = JSON.parse(m); calls.push([name, payload]); queueMicrotask(() => reply(id, name)) }
   class HTMLAnchorElement {
@@ -27,7 +27,7 @@ function page({ refuses } = {}) {
   let n = 0
   URLs.createObjectURL = () => `blob:https://a.test/${++n}`
   URLs.revokeObjectURL = () => {}
-  const window = { petalbookNative: port }
+  const window = { petalbookNative: port, fetch: async () => {} }
   window.top = window
   const globals = { window, URL: URLs, Blob, Uint8Array, TextEncoder, atob, HTMLAnchorElement, FileReader, location: new URL('https://a.test/s/x'), addEventListener: (name, f) => (on[name] = f), history: {}, navigator: { userActivation: { isActive: true } }, console }
   vm.runInNewContext(script, globals)

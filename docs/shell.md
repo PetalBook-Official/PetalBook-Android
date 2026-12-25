@@ -274,11 +274,16 @@ A provider or single sign-on opens in the person's browser over the app: an Auth
 ordinary page of it. `Browser` does it with plain intents; the library for it would bring nine others. Without any browser the page says that it did not work. The page itself never leaves.
 
 The way back is `https://<server>/app/callback/android`, an App Link. **Any app can open `ReturnActivity`, so an address counts only if** a sign-in is
-open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front.
+open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit an open sign-in changes nothing, and the browser stays in front.
 `Outside` holds what is open for the whole app, not for one window: Android may take the window away while the person is in the browser. What comes back then is kept for the next window, whose page looks once more who is signed in. If Android ends the whole app
 meanwhile, the sign-in begins anew. One answer has no `state`, as the contract has it: `error=expired`, by which the server says that it has forgotten the sign-in. Another app can send
 that too; it ends the open sign-in, and signs nobody in. The code
 is of use only with the verifier (PKCE) and the secret, which are nowhere but in the app's memory. An address counts once.
+
+**No sign-in open** (`LateReturn`): Android has ended the app in between, or it is an old page of the browser's. If the address is exactly the server's way back and `iss` the server, the app comes to the front as it is, and where
+nobody is signed in it says once "This sign-in is no longer valid. Sign in again.", however often it was pressed. Nothing of the address is shown, stored or logged, the server is not asked, the page is not loaded anew. If the
+app cannot tell whether somebody is signed in, for want of the keystore, it says nothing. Another app can bring this about too; it gains no more than by opening the app.
+A sign-in by password counts as open from its beginning until it is done, given up or 25 minutes old: until then such an address is ignored.
 
 Android gives such a link to the app only where the server names the app and its certificate in `assetlinks.json`. PetalBook's server does it when it is started with
 `--android-app package:sha256`. **Until the official server has the fingerprint of the key the app is signed with, a provider's sign-in ends in the browser** and does not come back; signing in

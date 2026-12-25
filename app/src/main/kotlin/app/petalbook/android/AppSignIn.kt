@@ -85,6 +85,16 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** The page's session, where it is neither the app's nor of a sign-in: one from before the app had its own. */
     fun ownSession() = jar.session?.takeIf { session -> SigningOut.markOf(session).let { it != entered && it != made.mark } }
 
+    /** One that the page can still go on with. */
+    val isOpen get() = attempt?.let { it.holds(now()) && !it.isAdopted } == true
+
+    /** Whether nobody is signed in, by what is known here: the server is not asked. False also where that cannot be said now. */
+    fun isNobody(): Boolean {
+        val held = try { account.held() } catch (_: IOException) { return false }
+        // With a damaged file the page goes on while its session holds.
+        return held.refresh == null && ownSession() == null && !(held.isLost && jar.session != null && !isBetween)
+    }
+
     // ---- Beginning
 
     /** `account.signIn`. [again]: the server no longer knows the one that is open. */

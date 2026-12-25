@@ -53,14 +53,19 @@ const checks = {
   async silent() {
     const daemon = Number(sh('getprop ro.build.version.sdk')) < 31 ? 'keystore' : 'keystore2'
     // Whether Android gives a key again before the phone has started anew is its own affair: looked at first, and then after a restart.
-    const back = async () => {
+    const back = async (isOpen) => {
       sh(`su 0 start ${daemon}`); await sleep(3000)
+      // The page that was open all the while: by itself, and then by its button.
+      if (isOpen) try {
+        await sleep(30_000); await join(); note('left open', { who: await who(), at: await at(), text: await words() }); shot('app-keystore-left-open')
+        if (await run(() => /Try again|重试/.test(document.body.innerText))) { await press('Try again|重试'); await sleep(5000); await join(); note('and tried again', { who: await who(), at: await at(), text: await words() }) }
+      } catch (e) { note('left open', { failed: e.message, front: front() }) }
       try { await open(); await sleep(5000); note('the service is back', { who: await who(), at: await at(), file: file() }) } catch (e) { note('the service is back', { failed: e.message, front: front() }) }
       adb('reboot'); adb('wait-for-device'); await until('the phone', () => { try { return sh('getprop sys.boot_completed') === '1' } catch { return false } }, 180_000); await sleep(25_000)
       sh('input keyevent 82'); adb('reverse', `tcp:${process.env.SERVER_PORT}`, `tcp:${process.env.SERVER_PORT}`); await sleep(2000)
     }
     await signIn(); note('signed in', { who: await who(), file: file() }); await noCookies(); sh(`su 0 stop ${daemon}`)
-    try { await open().catch(() => {}); await sleep(6000); shot('app-keystore-away'); note('without a keystore', { front: front(), at: await at(), text: await words() }) } catch (e) { note('without a keystore', { failed: e.message, front: front() }) } finally { await back() }
+    try { await open().catch(() => {}); await sleep(6000); shot('app-keystore-away'); note('without a keystore', { front: front(), at: await at(), text: await words() }) } catch (e) { note('without a keystore', { failed: e.message, front: front() }) } finally { await back(true) }
     await open(); await sleep(3000); note('and the phone started anew', { who: await who(), at: await at(), file: file() })
     await open('/me'); await sleep(5000); sh(`su 0 stop ${daemon}`); const seen = Number(await direct('/api/check/count?path=/oauth/revoke'))
     try { await press('Sign out|退出登录'); await sleep(6000); await join(); note('signed out without a keystore', { at: await at(), step: step() }) } finally { await back() }

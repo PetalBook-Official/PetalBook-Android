@@ -3,9 +3,12 @@ package app.petalbook.android
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.webkit.CookieManager
@@ -21,7 +24,6 @@ class SignIn(
     private val activity: Activity,
     private val origin: Origin,
     private val clock: Ticker,
-    private val browser: Browser,
     private val bridge: () -> Bridge,
     private val clear: () -> Unit,
     /** Has the page ask the server whether the session still is. */
@@ -30,9 +32,13 @@ class SignIn(
     private val came: () -> Unit,
     /** Has the page in the window take away what somebody else has stored, and says so when it has. */
     private val clears: (then: () -> Unit) -> Unit,
+    /** Opens the page anew, which then goes on with the sign-in that it finds. */
+    private val looksAgain: () -> Unit,
 ) {
+    private val browser = Browser(activity)
     private val kept = activity.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
     private val app = shared(activity, origin)
+    private val outside = trips ?: Outside(app, { working.execute(it) }, { Handler(Looper.getMainLooper()).post(it) }, SystemClock::elapsedRealtime).also { trips = it }
     private val cookies = CookieManager.getInstance()
     private var watchedUntil = 0L
     private var isWatching = false
@@ -151,8 +157,13 @@ class SignIn(
 
     // ---- What the page asks for, and never sees
 
-    private var going: Going? = null
     private val isGone get() = activity.isDestroyed
+
+    /** Whose stored data the page has taken away, and for which device. */
+    private var cleared: String? = null
+
+    /** Only now can the page be asked to clear. */
+    fun documentStarts() = work { app.clearLeftover() }
 
     private val hearer = object : AppSignIn.Hearer {
         override fun carries(carries: Boolean) = main { bridge().send("carries", mapOf("carries" to carries)) }
@@ -161,17 +172,19 @@ class SignIn(
             signingOut.renewed(old, new)
             signingOut.isFollowed()
         }
-        override fun clears(whose: String) = main {
+        override fun clears(whose: String, by: String?) = main {
+            val done = "$whose $by"
+            if (cleared == done) return@main
             // Once: by the next start there may be something of the new person's.
-            if (kept.getString("cleared", null) != whose) {
+            if (kept.getString("cleared", null) != done) {
                 came()
-                kept.edit().putString("cleared", whose).apply()
+                kept.edit().putString("cleared", done).apply()
             }
             // Kept as still to do until the web view has written it.
-            this@SignIn.clears { clock.after(WRITTEN) {
-                work { app.account.cleared(whose) }
-                kept.edit().remove("cleared").apply()
-            } }
+            this@SignIn.clears {
+                cleared = done
+                clock.after(WRITTEN) { work { app.account.cleared(whose) } }
+            }
         }
     }
 
@@ -205,6 +218,7 @@ class SignIn(
     /** Before the first page: who left something here, and what the server was not told yet. */
     fun starts() {
         app.hearer = hearer
+        outside.window = window
         activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         seen()
     }
@@ -234,7 +248,9 @@ class SignIn(
 
     fun close() {
         left()
-        going?.end(AppSignIn.result("canceled"))
+        // Else Android has taken the window away, and there will be another one.
+        if (activity.isFinishing) outside.cancel()
+        if (outside.window === window) outside.window = null
         if (app.hearer === hearer) {
             app.hearer = null
             activity.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
@@ -251,13 +267,13 @@ class SignIn(
         leaving?.let { return it }
         val later = Bridge.Later()
         leaving = later
-        going?.end(AppSignIn.result("canceled"))
+        outside.cancel()
         app.leaves(true)
         // Not after what waits for the server: that may take a while.
         leaver.execute {
             val isDone = try {
-                if (app.isBetween) {
-                    val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
+                val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
+                if (tell != null) {
                     telling.execute(tell)
                     work { app.settle() }
                 } else {
@@ -277,7 +293,6 @@ class SignIn(
             app.leaves(false)
             main {
                 leaving = null
-                kept.edit().remove("cleared").apply()
                 if (isDone) later.answer(null) else later.refuse(Refusal.failed())
                 tellServer()
             }
@@ -286,89 +301,29 @@ class SignIn(
     }
     private var leaving: Bridge.Later? = null
 
-    /** A sign-in at a provider, in the browser over the app. A new one ends the one before. */
+    /** A sign-in at a provider, in the browser over the app. */
     fun goOutside(way: AppSignIn.Way): Bridge.Later {
-        going?.end(AppSignIn.result("canceled"))
-        return Going(way).also { going = it }.begin()
+        val later = Bridge.Later()
+        val asks = bridge().document
+        outside.begin(way) { answer ->
+            val isThere = !isGone && bridge().document === asks
+            if (isThere) later.answer(answer)
+            isThere
+        }
+        return later
     }
 
-    private inner class Going(private val way: AppSignIn.Way) {
-        private val later = Bridge.Later()
-        private var asked: AppSignIn.Asked? = null
-        private var limit: (() -> Unit)? = null
-        private var isBack = false
-        @Volatile private var isOver = false
-
-        fun begin(): Bridge.Later {
-            limit = clock.after(TO_OPEN) { end(AppSignIn.failed(null)) }
-            working.execute {
-                if (isOver) return@execute
-                val (asked, why) = app.ask(way)
-                main { if (!isOver) if (asked == null) end(AppSignIn.failed(why)) else open(asked) }
-            }
-            return later
-        }
-
-        private fun open(asked: AppSignIn.Asked) {
-            this.asked = asked
-            ReturnActivity.waiting = ::takes
-            if (!browser.open(asked.request.url, origin.text + ProviderRequest.CALLBACK, ::opened, ::ended)) end(AppSignIn.failed(null))
-        }
-
-        private fun opened() {
-            limit?.invoke()
-            limit = clock.after(TO_RETURN) { givesUp(AppSignIn.failed("expired")) }
-        }
-
-        private fun givesUp(answer: Map<String, Any?>) {
-            asked?.let { app.givesUp(it) }
-            end(answer)
-        }
-
-        /** From the browser itself. */
-        private fun ended(address: String?) {
-            if (isBack || isOver) return
-            if (address == null) givesUp(AppSignIn.result("canceled")) else if (!takes(address)) end(AppSignIn.failed(null))
-        }
-
-        /** Whether this is what was asked for. Once: an address that comes again is of nothing that is open. */
-        private fun takes(address: String): Boolean {
-            val asked = asked ?: return false
-            if (isBack || isOver) return false
-            val answer = asked.request.read(address)
-            if (answer == ProviderRequest.Answer.Foreign) return false
-            isBack = true
-            ReturnActivity.waiting = null
-            limit?.invoke()
-            when (answer) {
-                is ProviderRequest.Answer.Refused -> {
-                    if (answer.code == "expired") app.givesUp(asked, evenEntered = true)
-                    end(AppSignIn.failed(answer.code))
-                }
-                is ProviderRequest.Answer.Code -> {
-                    browser.close()
-                    working.execute {
-                        val result = app.back(asked, answer.code) { isOver }
-                        main { end(result) }
-                    }
-                }
-                ProviderRequest.Answer.Foreign -> {}
-            }
-            return true
-        }
-
-        fun end(answer: Map<String, Any?>) {
-            if (isOver) return
-            isOver = true
-            limit?.invoke()
-            if (asked != null) {
-                ReturnActivity.waiting = null
-                browser.close()
-            }
-            if (going === this) going = null
-            later.answer(answer)
-        }
+    private val window = object : Outside.Window {
+        override fun open(url: String) = browser.open(url, origin.text + ProviderRequest.CALLBACK)
+        override fun close() = browser.close()
+        override fun after(milliseconds: Long, work: () -> Unit) = clock.after(milliseconds, work)
+        override fun looksAgain() = looksAgain.invoke()
     }
+
+    /** The app is in front, or something is over it. */
+    fun inFront(isInFront: Boolean) = if (isInFront) outside.returned() else outside.left()
+
+    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data, outside::answered)
 
     enum class Step {
         IN, OUT, DELETION;
@@ -407,12 +362,11 @@ class SignIn(
         /** How often it is looked whether the page's session has to be made anew. */
         private const val OFTEN = 5 * 60_000L
 
-        /** The browser has to be there by then, and what is done in it. */
-        private const val TO_OPEN = 5_000L
-        private const val TO_RETURN = 600_000L
-
         // One for the whole app, not for each window: two would renew the same credential beside each other.
         private var one: AppSignIn? = null
+        private var trips: Outside? = null
+        /** Whether an open sign-in has asked for this address. Then it goes on with it. */
+        fun takes(address: String) = trips?.takes(address) == true
         /** Asks the server, one after the other. */
         private val working = Executors.newSingleThreadExecutor()
         /** Tells the server what has ended here. Nothing waits for it. */
@@ -438,7 +392,7 @@ class SignIn(
                     get() = kept.getLong("made-at", 0)
                     set(value) { kept.edit().putLong("made-at", value).apply() }
             }
-            val account = Account(server, Vault(KeystoreFile(context, "sign-in", origin.text)), SystemClock::elapsedRealtime)
+            val account = Account(server, Vault(SealedFile(context.noBackupFilesDir, "sign-in", origin.text, KeystoreKeys)), SystemClock::elapsedRealtime)
             AppSignIn(server, account, jar, made, SystemClock::elapsedRealtime).also {
                 it.name = (Settings.Global.getString(context.contentResolver, "device_name") ?: Build.MODEL ?: "Android").take(80)
                 one = it

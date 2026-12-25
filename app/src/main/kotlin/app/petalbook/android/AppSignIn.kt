@@ -42,8 +42,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         /** Whether small writes of a sign-in are the app's to send. */
         fun carries(carries: Boolean)
         fun changed(user: String?)
-        /** What somebody else has stored in the page goes. Text that no server has stays. */
-        fun clears(whose: String)
+        /** What somebody else has stored in the page goes, but for text that no server has. [by]: the device it is now. Said again until [Account.cleared]. */
+        fun clears(whose: String, by: String?)
         /** The page's session is another one of the same person's. Called at once, on whatever thread it is. */
         fun replaced(old: String?, new: String)
     }
@@ -59,8 +59,6 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     @Volatile private var entered: String? = null
     /** A session of the page's own whose place that took. It outlives the attempt: another may follow. */
     @Volatile private var former: String? = null
-    /** Whose stored data the page was already told to take away. */
-    private var cleared: String? = null
     @Volatile private var isLeaving = false
     private var lost: Ending? = null
     /** Why the server let no sign-in begin. */
@@ -165,7 +163,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (!settled()) return failed(null)
         val now = attempt
         if (now == null || !now.isAdopted && (now.session == null || now.session != jar.session)) {
-            return if (isPlain && jar.session != null) result("done") else failed(refusal ?: "signin_expired")
+            // By itself, or the app has brought it to its end meanwhile.
+            return if (jar.session != null && !isBetween && (isPlain || ownSession() == null && account.isSignedIn)) result("done") else failed(refusal ?: "signin_expired")
         }
         if (!now.isAdopted) take(Ending(now, now.session!!, true, account.turn, until()))?.let { return it }
         if (attempt !== now) return failed("signin_expired")
@@ -173,7 +172,6 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         val turn = account.turn
         val session = try { account.session() } catch (_: Account.Trouble) { return failed(null) }
         if (!show(session, turn) { attempt === now }) return failed("signin_expired")
-        account.during(turn) { if (attempt === now) drop() }
         account.user?.let { hearer?.changed(it) }
         return result("done")
     }
@@ -185,6 +183,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             hearer?.replaced(jar.session, session.value)
             jar.set(session.set)
             entered = null
+            // The page has what a sign-in that came only half to its end still lacked.
+            if (attempt?.isAdopted == true) drop()
             made.mark = SigningOut.markOf(session.value)
             made.at = System.currentTimeMillis()
             plan(session.seconds)
@@ -199,10 +199,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         // While the end of a sign-in is open, the credential must not be used.
         if (lost == null && account.isSignedIn && account.user == null) account.identify()
         val held = try { account.held() } catch (_: IOException) { return }
-        if (held.refresh != null && held.user != null && held.leftover != null && held.leftover != held.user && held.leftover != cleared) hearer?.let {
-            cleared = held.leftover
-            it.clears(held.leftover)
-        }
+        if (held.refresh != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover, held.device)
     }
 
     private fun until() = now() + 55_000
@@ -233,7 +230,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             val isWanted = !ending.isPages || attempt === ending.of
             // Of the device that is signed in, these are the only tokens that are still good.
             val isTaken = (isWanted || account.isSignedIn && device == account.device) && try {
-                account.adopt(ending.turn, device, tokens, former.takeIf { ending.isPages })
+                adopt(ending, device, tokens)
             } catch (_: IOException) {
                 lost = ending
                 return failed(null)
@@ -241,17 +238,6 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             if (!isTaken) {
                 account.refuse(tokens)
                 return failed("signin_expired")
-            }
-            if (ending.isPages && isWanted) synchronized(account.lock) {
-                ending.of.isAdopted = true
-                // The server has ended the session that the page still has. It is this account's now: a sign-out ends the account, and
-                // whatever comes first, the page's next try or the app itself, puts the real one in its place.
-                entered = null
-                former = null
-                cleared = null
-                made.mark = SigningOut.markOf(ending.session)
-                made.at = 0
-                renewAt = now()
             }
             return null
         }
@@ -262,6 +248,23 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         }
         val code = codeOf(answer)
         return failed(if (code == "forbidden") "different_account" else code)
+    }
+
+    /** In one step with what follows from it: a sign-out at this moment ends all of it, or none. */
+    private fun adopt(ending: Ending, device: String, tokens: Account.Tokens) = synchronized(account.lock) {
+        val isPages = ending.isPages && attempt === ending.of
+        if (!account.adopt(ending.turn, device, tokens, former.takeIf { isPages })) return false
+        if (isPages) {
+            ending.of.isAdopted = true
+            // The server has ended the session that the page still has. It is this account's now: a sign-out ends the account, and
+            // whatever comes first, the page's next try or the app itself, puts the real one in its place.
+            entered = null
+            former = null
+            made.mark = SigningOut.markOf(ending.session)
+            made.at = 0
+            renewAt = now()
+        }
+        true
     }
 
     private fun deviceOf(answer: AppServer.Answer) = ((answer.json?.get("device") as? Map<*, *>)?.get("id") as? String)?.takeIf { it.isNotEmpty() }
@@ -311,7 +314,6 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             drop()
             entered = null
             former = null
-            cleared = null
             made.mark = null
             renewAt = null
         }
@@ -320,9 +322,10 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** Holds back what would put a session into the page while it is being left. */
     fun leaves(leaving: Boolean) { isLeaving = leaving }
 
-    /** Ends the sign-in that is not finished, and that alone. What to tell the server of it. */
-    fun leaveUnfinished(remove: () -> Unit): () -> Unit {
+    /** Ends the sign-in that is not finished, and that alone. What to tell the server of it; null: there is none, so [leave]. */
+    fun leaveUnfinished(remove: () -> Unit): (() -> Unit)? {
         val (left, session) = synchronized(account.lock) {
+            if (!isBetween) return null
             // First, so that an end of it that is on its way is not taken.
             val left = attempt
             val session = jar.session

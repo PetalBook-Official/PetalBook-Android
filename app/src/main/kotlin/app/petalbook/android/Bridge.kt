@@ -16,6 +16,8 @@ import androidx.webkit.WebViewFeature
 class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val carries: () -> Boolean, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
+    /** Another one for each document. */
+    val document: Any? get() = page
     private var insets: Insets? = null
 
     private var signOut: ScriptHandler? = null

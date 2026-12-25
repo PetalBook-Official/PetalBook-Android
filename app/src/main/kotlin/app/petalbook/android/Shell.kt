@@ -41,8 +41,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
-    val browser = Browser(activity)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), browser, { bridge }, { page.clear() }, { page.askServer() }, downloads::clear) { page.clearOther(it) }
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, downloads::clear, { page.clearOther(it) }) { page.looksAgain() }
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
@@ -186,6 +185,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         page.close()
     }
 
+    /** Whether nothing lies over the app's window. */
+    fun inFront(isInFront: Boolean) = signIn.inFront(isInFront)
+
     /** The app is in front, or no longer. */
     fun seen(seen: Boolean) {
         isSeen = seen
@@ -309,7 +311,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- Files
 
-    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data) || choosing.answered(request, result, data)
+    fun answered(request: Int, result: Int, data: Intent?) = signIn.answered(request, result, data) || choosing.answered(request, result, data)
 
     private fun save(url: String, name: String?) = try { files().fetch(url, name) } catch (_: Refusal) {}
 
@@ -362,6 +364,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             Call.Info -> return mapOf("app" to BuildConfig.VERSION_NAME, "bridge" to 1, "os" to "android", "channel" to Origin.channel(BuildConfig.DEBUG, BuildConfig.OFFICIAL))
             Call.Starts -> {
                 documentStarts()
+                signIn.documentStarts()
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }

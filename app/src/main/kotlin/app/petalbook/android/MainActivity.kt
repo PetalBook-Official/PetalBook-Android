@@ -39,12 +39,21 @@ class MainActivity : Activity() {
         start(state)
     }
 
+    /** What the system said before there was a shell. */
+    private val early = mutableListOf<(Shell) -> Unit>()
+    private var isInFront = false
+
     private fun start(state: Bundle?) {
         if (!WebViewVersion.isEnough(WebViewVersion.installed?.versionName) || !Bridge.isSupported) return askForUpdate()
         root.removeAllViews()
         Dev.prepare(this) {
             if (isDestroyed) return@prepare
-            shell = Shell(this, root, ::backChanged, ::leave, ::hide).also { it.open(state, Dev.path(intent)) }
+            val shell = Shell(this, root, ::backChanged, ::leave, ::hide).also { shell = it }
+            shell.open(state, Dev.path(intent))
+            // In this order: what came back from the browser, and then that the app is in front, which without it means that the person gave up.
+            early.forEach { it(shell) }
+            early.clear()
+            if (isInFront) shell.inFront(true)
             backChanged()
         }
     }
@@ -79,7 +88,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        shell?.browser?.resumed()
+        isInFront = true
+        shell?.inFront(true)
         // Back from the store, with a web view that is new enough.
         if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
     }
@@ -97,12 +107,14 @@ class MainActivity : Activity() {
 
     @Deprecated("Its successor is in a library that the app does not need otherwise")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
-        if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
+        if (shell == null) early += { it.answered(request, result, data) }
+        else if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
     }
 
     override fun onPause() {
         super.onPause()
-        shell?.browser?.paused()
+        isInFront = false
+        shell?.inFront(false)
     }
 
     override fun onStop() {

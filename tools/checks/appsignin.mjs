@@ -1,7 +1,7 @@
 // The app's own sign-in, against PetalBook's own server on this computer (docs/checks.md): appsignin.mjs <check>…, with what
 // signin.mjs is given, CHECK_PORT (the third of tools/dev-server/server.mjs) and DATA_PORT. The server knows the build by its certificate (--android-app) and has `id.<host>` as a provider named Company.
 import { readFileSync } from 'node:fs'
-import { adb, as, away, checks as before, cookies, endSessions, field, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
+import { adb, as, away, checks as before, cookies, endSessions, field, join, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
 import { APP, page } from './lib.mjs'
 
 const HOST = 'https://' + new URL(JSON.parse(readFileSync(new URL('../../server.json', import.meta.url))).origin).host
@@ -37,6 +37,22 @@ const checks = {
     sh('input keyevent 4'); await until('the app', () => front() === APP); await sleep(1500); shot('app-closed')
     note('closed', { browser, at: await at(), who: await who(), text: await words() })
     await toCompany(); await until('the way back', () => front() === APP, 40_000); await home(); note('once more', { who: await who() })
+  },
+  /** Android takes the app's window away while the person is in the browser. */
+  async gone() {
+    sh('settings put global always_finish_activities 1')
+    try {
+      await signedOut(); await toCompany('carol', 'yes'); await sleep(4000); note('in the browser', { windows: Number(sh(`dumpsys activity activities | grep -c 'Hist .*${APP}/.*MainActivity' || true`)), front: front() })
+      await company('who=carol&wait=no'); const [wide, tall] = sh('wm size').match(/\d+x\d+/)[0].split('x'); sh(`input tap ${wide >> 1} ${tall >> 1}`)
+      await until('the way back', () => front() === APP, 40_000); await sleep(3000); await join(); await home(); note('back in a new window', { who: await who(), at: await at() })
+    } finally { sh('settings put global always_finish_activities 0') }
+  },
+  /** The file cannot be opened any more, as after a key that was lost. */
+  async damaged() {
+    await signIn(); await sleep(1000); await run(() => localStorage.setItem('pb.left-behind', 'x')); kill()
+    sh(`run-as ${APP} sh -c 'f=no_backup/sign-in; head -c 60 $f > $f.x; mv $f.x $f'`); await open(); await sleep(3000); note('damaged', { who: await who(), at: await at() })
+    await now().send('Network.clearBrowserCookies'); await again(); note('and no session', { who: await who(), at: await at(), kept: (await kept()).includes('pb.left-behind') })
+    await signIn(); await again(); note('signed in again', { who: await who(), kept: (await kept()).includes('pb.left-behind') })
   },
   /** Addresses that nobody asked for, from another app: before, while and after a sign-in is open. */
   async foreign() {

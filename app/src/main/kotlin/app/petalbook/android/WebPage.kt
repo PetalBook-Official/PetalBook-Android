@@ -119,6 +119,9 @@ class WebPage(
         view.evaluateJavascript(bridge.script("signout.js").replace("__TAKES__", "IN_PLACE")) { if (it == "true") then() }
     }
 
+    /** Somebody was signed in while another document was there, or none. */
+    fun looksAgain() { view?.loadUrl(reopening.address) }
+
     /** The page has cleared its own store. */
     fun isCleared() = bridge.isCleared()
 

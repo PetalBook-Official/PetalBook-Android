@@ -15,6 +15,8 @@ const place = process.env.PLACE ? JSON.parse(readFileSync(process.env.PLACE, 'ut
 const mails = () => { try { return readFileSync(process.env.MAIL, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((m) => m.to === email) } catch { return [] } }
 let p
 const open = async (at) => { p?.close(); stop(); start(at); await sleep(1500); p = await page(); await p.until('the interface', () => !!window.petalbookShell && document.querySelector('#root')?.childElementCount > 0); await sleep(1500) }
+/** The page of a window that the app has opened by itself. */
+const join = async () => { p?.close(); p = await page() }
 /** Presses what can be pressed and has this name, with a finger. */
 const press = async (name, ms = 20_000) => {
   const at = await p.until(name, `() => { const e = [...document.querySelectorAll('button,a,[role=menuitem],[role=button]')].filter((e) => e.getClientRects().length && !e.disabled && new RegExp(${JSON.stringify(name)}, 'i').test((e.getAttribute('aria-label') ?? '') + '|' + e.textContent)).at(-1); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }`, ms)
@@ -208,7 +210,7 @@ const checks = {
   },
 }
 const now = () => p
-export { adb, as, away, checks, endSessions, field, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
+export { adb, as, away, checks, endSessions, field, join, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
 if (process.argv[1].endsWith('/signin.mjs')) {
   for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => null) }); shot(`failed-${name}`); break }
   process.exit(0)

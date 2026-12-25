@@ -10,7 +10,10 @@ class Memory(var bytes: ByteArray? = null) : Sealed {
     var refusesWrites = false
     var isUseless = false
     var isStuck = false
-    override var isLeft = false
+    override var left: Sealed.Left? = null
+    val setAside = mutableListOf<ByteArray>()
+    override fun aside(take: (ByteArray) -> Unit) { while (setAside.isNotEmpty()) { take(setAside.first()); setAside.removeAt(0) } }
+    var onWrite: (() -> Unit)? = null
     /** What the file was after each write, as an app that is ended finds it. */
     val history = mutableListOf<ByteArray?>()
     override fun read(): ByteArray? {
@@ -23,8 +26,8 @@ class Memory(var bytes: ByteArray? = null) : Sealed {
         isUseless = false
         this.bytes = bytes
         history += bytes
+        onWrite?.invoke()
     }
-    override fun reset() { isBusy = false; delete() }
     override fun delete() {
         if (isStuck) throw IOException("stuck")
         bytes = null

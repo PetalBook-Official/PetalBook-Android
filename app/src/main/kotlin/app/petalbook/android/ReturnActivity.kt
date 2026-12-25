@@ -13,12 +13,7 @@ class ReturnActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val address = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString
-        if (address != null && waiting?.invoke(address) == true) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        if (address != null && SignIn.takes(address)) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
-    }
-
-    companion object {
-        /** Whether an open sign-in has asked for this address. Null: none is open. */
-        var waiting: ((String) -> Boolean)? = null
     }
 }

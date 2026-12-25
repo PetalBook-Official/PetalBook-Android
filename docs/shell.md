@@ -234,7 +234,7 @@ an app". The person sees one sign-in. The page is told what became of it, and ne
 
 | | Where it is | |
 |---|---|---|
-| Refresh token | One file in the app's private folder, encrypted (AES-GCM) with a key that the Android Keystore holds and never gives out | `Vault`, `Account` |
+| Refresh token | One file in the app's private folder, encrypted (AES-GCM) with a key that the Android Keystore holds and never gives out | `Vault`, `SealedFile`, `Account` |
 | Access token | In memory | `Account` |
 | The secret of an open sign-in, what belongs to a provider's | In memory: an app that is ended begins anew | `AppSignIn`, `ProviderRequest` |
 | The page's session, 24 hours at most | The web view's cookies. `HttpOnly` keeps it from every script, `__Host-` ties it to the one host | `SignIn` |
@@ -245,6 +245,9 @@ error. `/api/app/…` and `/oauth/…` are refused to the page, however they are
 - **The key asks for no fingerprint and no lock screen,** so that a change of those does not end it. If it is gone all the same, or the file came from
   another device, nobody is signed in: the page asks for a sign-in, and unsent text stays. A keystore that does not answer for a moment is "no network", not "nobody"; a sign-out meanwhile
   is written beside the file, and the server is told later.
+- **A key that is broken for good does not always say so,** above all before Android 13. So when a key fails without a reason, the app makes a new one: if that fails too, it is the
+  keystore, and all stays as it is; if the new one works and the old one still does not, nobody is signed in. The next sign-in gets the new key, which must first have
+  opened what it sealed. The old file is set aside, and if it can be read one day, the server is told that its sign-in is over.
 - **One renewal at a time.** All that asks the server for the credential runs on one thread. The new refresh token is on the disk before the access token that came
   with it is used; the server takes the one before until then. So an app that is ended at any moment in between is still signed in.
 - **Only the server's own word ends a sign-in:** `invalid_grant`. Where it does not say why, or the reason may pass, the page asks for a sign-in but the token is kept, and tried at the next start. An answer of something on the way, or none, changes nothing.
@@ -266,7 +269,9 @@ A provider or single sign-on opens in the person's browser over the app: an Auth
 ordinary page of it. `Browser` does it with plain intents; the library for it would bring nine others. Without any browser the page says that it did not work. The page itself never leaves.
 
 The way back is `https://<server>/app/callback/android`, an App Link. **Any app can open `ReturnActivity`, so an address counts only if** a sign-in is
-open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front. One answer has no `state`, as the contract has it: `error=expired`, by which the server says that it has forgotten the sign-in. Another app can send
+open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front.
+`Outside` holds what is open for the whole app, not for one window: Android may take the window away while the person is in the browser. What comes back then is kept for the next window, whose page looks once more who is signed in. If Android ends the whole app
+meanwhile, the sign-in begins anew. One answer has no `state`, as the contract has it: `error=expired`, by which the server says that it has forgotten the sign-in. Another app can send
 that too; it ends the open sign-in, and signs nobody in. The code
 is of use only with the verifier (PKCE) and the secret, which are nowhere but in the app's memory. An address counts once.
 
@@ -285,7 +290,7 @@ app's own. As long as there are both, the page's session is left alone, and a si
 
 The page asks its own questions first, about text that was not sent among them, and nothing is cleared before it has the answer: a person who cancels loses nothing. Then it calls `account.signOut`.
 The app is signed out at once, **with a network or without:** the refresh token stays in the encrypted file only to be revoked, and goes when the server has heard of it. That is tried at once, at each start and when a network comes. In a sign-in that is not finished it ends that
-alone; who was signed in before stays so.
+alone; who was signed in before stays so. Signing out in the very moment in which a sign-in is completed ends that sign-in.
 
 Then `SigningOut` goes on in steps, each on the disk before the next begins. `ASKED` is for a page that signs out itself (`POST /api/logout`: an older one, or after one's own account was deleted):
 

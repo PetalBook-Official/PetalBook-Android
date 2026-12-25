@@ -12,13 +12,8 @@ import android.os.Bundle
  * Custom Tab. Both are intents with a few extras (developer.chrome.com/docs/android/custom-tabs), so the app needs no library for them.
  */
 class Browser(private val activity: Activity) {
-    /** What came back: an address, or null where it was closed. */
-    private var ended: ((String?) -> Unit)? = null
-    private var opened: (() -> Unit)? = null
-    private var isAuthTab = false
-
-    /** False: there is no browser. [ended] is given [callback] with what follows it, or null; more than once where an address is not taken. */
-    fun open(url: String, callback: String, opened: () -> Unit, ended: (String?) -> Unit): Boolean {
+    /** False: there is none. */
+    fun open(url: String, callback: String): Boolean {
         val back = Uri.parse(callback)
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
         // Never an app that says the server's address is its own, and not ourselves: only one that opens any address.
@@ -26,20 +21,27 @@ class Browser(private val activity: Activity) {
         intent.setPackage(browser.name)
         // This is what makes it a Custom Tab. A browser that has none shows an ordinary page.
         intent.putExtras(Bundle().apply { putBinder(EXTRA_SESSION, null) })
-        isAuthTab = browser.hasAuthTab
-        if (isAuthTab) intent.putExtra(EXTRA_AUTH_TAB, true).putExtra(EXTRA_HOST, back.host).putExtra(EXTRA_PATH, back.path)
-        this.opened = opened
-        this.ended = ended
+        if (browser.hasAuthTab) intent.putExtra(EXTRA_AUTH_TAB, true).putExtra(EXTRA_HOST, back.host).putExtra(EXTRA_PATH, back.path)
         return try {
-            activity.startActivityForResult(intent, REQUEST)
+            @Suppress("DEPRECATION") activity.startActivityForResult(intent, if (browser.hasAuthTab) AUTH_TAB else TAB)
             true
         } catch (_: ActivityNotFoundException) {
-            forget()
             false
         } catch (_: SecurityException) {
-            forget()
             false
         }
+    }
+
+    fun close() {
+        activity.finishActivity(AUTH_TAB)
+        activity.finishActivity(TAB)
+    }
+
+    /** Whether [request] is of the browser. [then] is given what it says itself: an address, or null where it was closed. */
+    fun answered(request: Int, result: Int, data: Intent?, then: (String?) -> Unit): Boolean {
+        // A Custom Tab may say that it was closed at once, though the page is only opening: that says nothing.
+        if (request == AUTH_TAB) then(if (result == Activity.RESULT_OK) data?.dataString.orEmpty() else if (result == Activity.RESULT_CANCELED) null else "")
+        return request == AUTH_TAB || request == TAB
     }
 
     data class Found(val name: String, val hasTabs: Boolean, val hasAuthTab: Boolean)
@@ -55,34 +57,6 @@ class Browser(private val activity: Activity) {
         return pick(all, default, activity.packageName)
     }
 
-    /** The app is not in front any more. */
-    fun paused() {
-        opened?.invoke()
-        opened = null
-    }
-
-    /** The app is in front again, and nobody has said why: the tab was closed. What came back from it is told before. */
-    fun resumed() { if (ended != null && opened == null && !isAuthTab) ended?.invoke(null) }
-
-    fun answered(request: Int, result: Int, data: Intent?): Boolean {
-        if (request != REQUEST) return false
-        // Of a Custom Tab the browser may say so at once, though the page is only opening.
-        if (isAuthTab) ended?.invoke(if (result == Activity.RESULT_OK) data?.dataString.orEmpty() else if (result == Activity.RESULT_CANCELED) null else "")
-        return true
-    }
-
-    /** Away with it, and nothing more is heard of it. */
-    fun close() {
-        val wasOpen = ended != null
-        forget()
-        if (wasOpen) activity.finishActivity(REQUEST)
-    }
-
-    private fun forget() {
-        ended = null
-        opened = null
-    }
-
     companion object {
         /** The person's own browser, whatever it can: they know it. Without one that is set, the first that has tabs, else any. */
         fun pick(all: List<Found>, default: String?, own: String): Found? {
@@ -90,7 +64,8 @@ class Browser(private val activity: Activity) {
             return others.firstOrNull { it.name == default } ?: others.firstOrNull { it.hasAuthTab } ?: others.firstOrNull { it.hasTabs } ?: others.firstOrNull()
         }
 
-        private const val REQUEST = 41
+        private const val AUTH_TAB = 41
+        private const val TAB = 42
         // androidx.browser 1.9: CustomTabsIntent, CustomTabsService and AuthTabIntent.
         private const val EXTRA_SESSION = "android.support.customtabs.extra.SESSION"
         private const val ACTION_SERVICE = "android.support.customtabs.action.CustomTabsService"

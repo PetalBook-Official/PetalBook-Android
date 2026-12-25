@@ -195,7 +195,7 @@ class AccountTest {
         assertFalse(account.isSignedIn)
         account.revokeWaiting()
         assertEquals("old", server.to("/oauth/revoke").single().field("token"))
-        assertFalse(file.isLeft)
+        assertNull(file.left)
         assertTrue(vault.read().revoke.isEmpty())
     }
 
@@ -210,12 +210,29 @@ class AccountTest {
         assertFalse("refresh=new" in file.history[file.history.size - 2]!!.decodeToString())
     }
 
-    @Test fun aKeystoreThatNeverAnswersIsNotInTheWayForEver() {
+    @Test fun aSilentKeystoreLosesNothing() {
         signedIn()
         file.isBusy = true
-        assertThrows(IOException::class.java) { account.adopt(account.turn, "d2", Account.Tokens("a", "new", 600)) }
-        assertTrue(account.adopt(account.turn, "d2", Account.Tokens("a", "new", 600)))
-        assertEquals("new", vault.read().refresh)
+        repeat(3) { assertThrows(IOException::class.java) { account.adopt(account.turn, "d2", Account.Tokens("a", "new", 600)) } }
+        file.isBusy = false
+        assertEquals("old", vault.read().refresh)
+        assertEquals("d1", vault.read().device)
+    }
+
+    @Test fun aSignOutWhileTheKeystoreIsSilentIsWholeAllTheSame() {
+        signedIn()
+        file.isBusy = true
+        account.signOut("own", keep = true)
+        // The window goes on with it.
+        account.signOut("own")
+        account.revokeWaiting()
+        // The page's own session is only known now, so the server hears of it now.
+        assertEquals("${Cookie.SESSION}=own", server.to("/api/logout").single().headers["Cookie"])
+        file.isBusy = false
+        assertEquals("u1", vault.read().leftover)
+        account.revokeWaiting()
+        assertEquals("old", server.to("/oauth/revoke").single().field("token"))
+        assertEquals(1, server.to("/api/logout").size)
     }
 
     @Test fun oneThatTheServerSaysNothingOfIsNotInTheWay() {
@@ -229,6 +246,8 @@ class AccountTest {
     @Test fun whoseTextsStayIsRemembered() {
         signedIn()
         account.signOut(null, keep = true)
+        // The window goes on with it, by then with nobody signed in.
+        account.signOut(null)
         account.adopt(account.turn, "d2", Account.Tokens("a", "r2", 600))
         assertEquals("u1", vault.read().leftover)
         // The same person again: nothing of theirs goes.

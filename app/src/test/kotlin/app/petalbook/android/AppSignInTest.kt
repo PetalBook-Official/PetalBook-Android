@@ -26,7 +26,7 @@ class AppSignInTest {
         it.hearer = object : AppSignIn.Hearer {
             override fun carries(carries: Boolean) { told += "carries $carries" }
             override fun changed(user: String?) { told += "changed $user" }
-            override fun clears(whose: String) { told += "clears $whose" }
+            override fun clears(whose: String, by: String?) { told += "clears $whose" }
             override fun replaced(old: String?, new: String) {}
         }
     }
@@ -179,6 +179,40 @@ class AppSignInTest {
         assertNull(app.attempt)
     }
 
+    @Test fun whatTheAppBroughtToItsEndIsNotOpenAnyMore() {
+        app.begin(false)
+        login()
+        server.off("/api/app/session").on("/api/app/session") { AppServer.Answer(503) }
+        app.finish()
+        server.works()
+        assertEquals("ok", app.renew())
+        assertNull(app.attempt)
+        assertNull(login())
+        // The page had not heard of it, and asks once more.
+        assertEquals(mapOf("result" to "done"), app.finish())
+    }
+
+    /** As the window does it. */
+    private fun signOut() { app.leaveUnfinished { jar.session = null }?.invoke() ?: run { app.leave(); jar.session = null } }
+
+    @Test fun aSignOutAtTheMomentOfTheEnd() {
+        app.begin(false)
+        login()
+        var leaving: Thread? = null
+        file.onWrite = {
+            file.onWrite = null
+            leaving = thread { signOut() }
+            // It decides while the tokens are being stored.
+            Thread.sleep(200)
+        }
+        app.finish()
+        leaving!!.join()
+        server.works()
+        assertFalse(app.account.isSignedIn)
+        assertEquals("ended", app.renew())
+        assertNull(jar.session)
+    }
+
     // ---- The page's requests
 
     @Test fun theSecretGoesWithTheCallsOfASignInAloneAndThePageDoesNotSeeIt() {
@@ -229,7 +263,7 @@ class AppSignInTest {
 
     @Test fun aSignInThatWasLeftSignsNobodyIn() {
         app.begin(false)
-        server.off("/api/login").on("/api/login") { app.leaveUnfinished {}; FakeServer.ok(set = "late") }
+        server.off("/api/login").on("/api/login") { app.leave(); FakeServer.ok(set = "late") }
         assertThrows(IOException::class.java) { login() }
         assertNull(jar.session)
         signedOutMeanwhile()
@@ -339,7 +373,7 @@ class AppSignInTest {
         assertEquals("signin-u2", jar.session)
         assertEquals("ended", app.renew())
         assertEquals("signin-u2", jar.session)
-        app.leaveUnfinished { jar.session = null }()
+        app.leaveUnfinished { jar.session = null }!!()
         assertEquals("${Cookie.SESSION}=signin-u2", server.to("/api/logout").single().headers["Cookie"])
         assertNotNull(server.to("/api/logout").single().headers[AppSignIn.SECRET])
         server.works()
@@ -396,7 +430,7 @@ class AppSignInTest {
         jar.session = "own"
         app.begin(false)
         login()
-        app.leaveUnfinished { jar.session = null }()
+        app.leaveUnfinished { jar.session = null }!!()
         assertEquals("own", jar.session)
         assertTrue(vault.read().revoke.isEmpty())
     }
@@ -408,7 +442,7 @@ class AppSignInTest {
             login()
             app.begin(true)
             login()
-            if (isLeft) app.leaveUnfinished { jar.session = null }() else app.finish()
+            if (isLeft) app.leaveUnfinished { jar.session = null }!!() else app.finish()
             if (isLeft) assertEquals("own", jar.session) else assertEquals(listOf("session:own"), vault.read().revoke)
         }
     }
@@ -420,10 +454,10 @@ class AppSignInTest {
         server.works("u2", "d2")
         signIn()
         assertTrue("clears u1" in told)
-        // Said once in a start, not each time the app is in front.
+        // The page may not have been there yet: so again, until it has done it.
         told.clear()
         app.clearLeftover()
-        assertTrue(told.isEmpty())
+        assertEquals(listOf("clears u1"), told)
     }
 
     @Test fun whoItIsIsAskedAgain() {

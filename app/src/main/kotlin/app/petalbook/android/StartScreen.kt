@@ -66,6 +66,7 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         if (start.begins()) (mark as AnimatedVectorDrawable).start()
     }
 
+    fun pageBegins() = start.pageBegins()
     fun pageIsThere() = start.pageIsThere()
 
     private fun leave() {

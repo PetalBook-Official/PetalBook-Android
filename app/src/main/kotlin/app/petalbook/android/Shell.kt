@@ -106,7 +106,6 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         }
         camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen && start?.isUp != true } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
-        page.lost = { start?.pageIsThere() }
         choosing.clear()
         downloads.hearer = this
         downloads.begins = { sayDownload(R.string.download_begins, it) }
@@ -246,6 +245,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         barWish.forget()
         bottomBar.set(bar)
         hasLayer = false
+        start?.pageBegins()
         back.documentStarts()
         gesture.documentStarts()
         pictures.clear()
@@ -271,8 +271,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     /** Painted is not yet on the screen: that is what the web view is asked. */
     private fun pageIsThere() {
         val start = start?.takeIf { it.isUp } ?: return
-        page.view?.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
-            override fun onComplete(id: Long) = start.pageIsThere()
+        val view = page.view ?: return
+        view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(id: Long) { if (view === page.view) start.pageIsThere() }
         })
     }
 

@@ -74,9 +74,18 @@ const checks = {
     await film('turned', 9, async () => { press(at); await sleep(700); sh('settings put system user_rotation 1'); await sleep(4000); shot(`start-${tag}turned`) })
     stop(); await sleep(500); start(HOME); await sleep(300); shot(`start-${tag}side`); await sleep(3000); sh('settings put system user_rotation 0'); await sleep(1500)
   },
+  /** The page's process ends once, and twice, before the page has said anything. */
   async crash() {
-    await server('4000'); stop(); await sleep(500); start(HOME); const p = await page(); note('before', { up: up() }); p.send('Page.crash').catch(() => {}); await sleep(1800)
-    note('the page\'s process ended during it', { up: up() }); shot(`start-${tag}crash`); p.close(); await server('0')
+    await server('2000')
+    for (const times of [1, 2]) {
+      stop(); await sleep(800); const at = await launcher(), said = []
+      await film(`crash-${times}`, 14, async () => {
+        press(at)
+        for (let i = 0; i < times; i++) { const p = await page(); said.push(up()); p.send('Page.crash').catch(() => {}); await sleep(900); p.close(); said.push(up()) }
+      })
+      shot(`start-${tag}crash-${times}`); note(`the page's process ended during it, ${times}`, { standsBeforeAndAfter: said, atTheEnd: up() })
+    }
+    await server('0')
   },
 }
 for (const name of process.argv.slice(2)) { console.log(`-- ${name}`); await checks[name]() }

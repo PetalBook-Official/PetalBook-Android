@@ -70,6 +70,28 @@ class StartTest {
         assertEquals(1, left)
     }
 
+    /** Its process has ended, and the app loads it again. */
+    @Test fun aPageThatIsLoadedAgainHasToSayItAgain() {
+        start.begins()
+        start.pageIsThere()
+        start.pageBegins()
+        start.rests()
+        assertEquals(0, left)
+        pass(3_000)
+        start.pageBegins()
+        start.pageIsThere()
+        assertEquals(1, left)
+    }
+
+    @Test fun aPageThatIsLoadedAgainHasNoMoreTimeThanTheFirst() {
+        start.begins()
+        start.rests()
+        pass(Start.LONGEST - 1)
+        start.pageBegins()
+        pass(1)
+        assertEquals(1, left)
+    }
+
     @Test fun itLeavesOnce() {
         start.begins()
         start.rests()

@@ -32,7 +32,12 @@ class Start(moves: Boolean, after: (Long, () -> Unit) -> () -> Unit, private val
         if (hasPage) leave()
     }
 
-    /** The page has something to show, or there will be none: its process has ended, or the app says itself what is wrong. */
+    /** A new document, also after the process of the one before has ended: what that one had to show is no more. The time goes on. */
+    fun pageBegins() {
+        hasPage = false
+    }
+
+    /** The page has something to show, or there will be none and the app says itself what is wrong. */
     fun pageIsThere() {
         hasPage = true
         if (step == Step.RESTS) leave()

@@ -34,8 +34,10 @@ From the press on the icon to the first screen the app shows PetalBook's mark on
 | It fades with its ground and grows to 1.12, in 250 ms | `StartScreen`, over the page |
 
 - **It leaves** once its motion has ended and the page has said `app.shown`, and the web view has that on the screen
-  (`postVisualStateCallback`). Also after ten seconds, when the page's process ends, and where the app itself has something to say in the
+  (`postVisualStateCallback`). Also after ten seconds, and where the app itself has something to say in the
   page's place: that the page could not be loaded, or that the WebView is too old. Those two are under it, and it gives way to them.
+- **If the page's process ends meanwhile,** the app loads the page again, and the mark stays until the new one says `app.shown`; the ten seconds
+  are still those from the start.
 - **The system's start screen is taken away at once** (`setOnExitAnimationListener`). By itself it would go with a motion of its own that
   shifts the window under it. The mark sets out only then. Where a start has no such screen it does not wait for one.
 - **When:** each time the app has to load its page into a new window: at a cold start, also where Android had ended the app in the

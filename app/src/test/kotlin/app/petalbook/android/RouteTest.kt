@@ -10,6 +10,25 @@ class RouteTest {
         for (path in listOf("/api", "/api/", "/api/meta", "//api/meta", "/api/a.html")) assertEquals(Route.Server, Route.of(path))
     }
 
+    @Test fun whatIsTheAppsIsNotThePages() {
+        for (path in listOf("/api/app", "/api/app/", "/api/app/session", "//api//app/signin", "/API/App/session", "/oauth/token", "/OAuth/authorize", "//oauth", "/oauth/clients/android")) assertEquals(path, Route.Nothing, Route.of(path))
+        for (path in listOf("/api/apps", "/api/spaces/app")) assertEquals(path, Route.Server, Route.of(path))
+    }
+
+    @Test fun onlyTheCallsOfASignInAreTheApps() {
+        for ((method, path) in listOf("POST" to "/api/login", "POST" to "/api/invites/accept", "GET" to "/api/session")) assertTrue(path, Route.isSignIn(method, path))
+        for ((method, path) in listOf("GET" to "/api/login", "PUT" to "/api/login", "POST" to "/api/login/x", "POST" to "/api/spaces", "POST" to "/api/app/session", "PUT" to "/api/spaces/s/pages/p", "post" to "/api/login")) assertFalse(path, Route.isSignIn(method, path))
+        for ((_, paths) in Route.signIns) for (path in paths) assertEquals(path, Route.Server, Route.of(path))
+    }
+
+    /** The server's `heldAlways` and `heldForPassword`: what a sign-in still reaches that waits for a new password. */
+    @Test fun aSignInThatWaitsForAPassword() {
+        val held = listOf("GET /api/session", "GET /api/meta", "GET /api/auth/providers", "GET /api/account", "POST /api/logout", "POST /api/account/password", "GET /api/session/reverify", "POST /api/session/reverify/password",
+            "POST /api/session/reverify/passkey/begin", "POST /api/session/reverify/passkey/finish", "POST /api/session/reverify/email/begin", "POST /api/session/reverify/email/finish", "POST /api/session/reverify/signin/start")
+        for (route in held) assertTrue(route, route.split(' ').let { (method, path) -> Route.isSignIn(method, path) })
+        for (path in listOf("/api/session/reverify", "/api/session/reverify/x", "/api/session/verify/passkey/begin", "/api/session/emergency/begin")) assertFalse(path, Route.isSignIn("POST", path))
+    }
+
     @Test fun pagesAreTheInterfacesOwn() {
         for (path in listOf("/", "", "/me", "/s/default/p/01F", "/s/default/f/a.b", "/p/x.y", "/apis")) assertEquals(Route.File("index.html"), Route.of(path))
     }

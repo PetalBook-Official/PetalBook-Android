@@ -18,7 +18,9 @@ The page is opened again only when its process has ended, at the same address; i
 to the front. Lost twice within ten seconds or three times within ten minutes, it is not opened again by itself: the app
 says so, and "Try again" opens the start page, as it may be that one page that cannot be kept open. The address that is
 kept is always one that the interface draws, never a file or an answer of the server. A page that was refused, as after a
-form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. When Android ends the app in the background, the history of the page comes
+form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. What says so fades in, in 150 ms. "Try again" takes no second
+press, shows after 300 ms that it is under way, and the notice stays until the page has a picture, or another one takes its
+place. When Android ends the app in the background, the history of the page comes
 back with it.
 
 ## The bridge

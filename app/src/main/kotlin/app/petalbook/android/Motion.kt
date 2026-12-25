@@ -30,6 +30,9 @@ object Motion {
     const val MENU_FROM = 0.6f
     const val MENU_TO = 0.85f
 
+    /** How long something is under way before a mark says so: Core's busy button. */
+    const val PATIENCE = 300L
+
     /** The way that what arrives travels, in dp. */
     const val SHIFT = 8
 
@@ -62,7 +65,10 @@ enum class Moving(private val timing: Timing) {
     /** The picture that fades off the page that has arrived. */
     LIFT(Timing(Motion.FAST, Motion.OUT)),
     /** The ground of the chosen entry of the bar. */
-    PILL(Timing(Motion.BASE, Motion.MOVE));
+    PILL(Timing(Motion.BASE, Motion.MOVE)),
+    /** The notice that the page could not be loaded, and the page that takes its place. */
+    FAILURE_COMES(Timing(Motion.FAST, Motion.OUT)),
+    FAILURE_GOES(Timing(Motion.FAST, Motion.OUT));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

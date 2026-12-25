@@ -50,6 +50,11 @@ class MotionTest {
 
     @Test fun theChosenEntrysGroundChangesAsThePageFades() = assertEquals(Timing(200, move), Moving.PILL.takes(true))
 
+    @Test fun theFailedPagesNoticeFades() {
+        assertEquals(Timing(150, out), Moving.FAILURE_COMES.takes(true))
+        assertEquals(Timing(150, out), Moving.FAILURE_GOES.takes(true))
+    }
+
     @Test fun withoutAnimationsNothingTakesTime() {
         for (moving in Moving.entries) assertNull(moving.name, moving.takes(false))
     }

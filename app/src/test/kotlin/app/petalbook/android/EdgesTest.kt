@@ -71,6 +71,14 @@ class EdgesTest {
         assertEquals(Edges(Sides.NONE, true, false, 48, Insets(52, 0, 88, 0), 0), edges)
     }
 
+    @Test fun thePageKeepsTheRoomOfTheFloatingBarFree() {
+        val room = (BarPlace.ROOM * 2f).toInt()
+        // What is under it, 8, the capsule of 64, and 8 again.
+        assertEquals(24 + 80, Edges.of(phone(), shown, room, true).insets.bottom)
+        assertEquals(24, Edges.of(phone(), document, room, true).insets.bottom)
+        assertEquals(0, Edges.of(phone(keyboard = 600), shown, room, true).insets.bottom)
+    }
+
     @Test fun windowsOfNoRealDevice() {
         // Nothing at the edges at all.
         assertEquals(Edges(Sides.NONE, true, false, 0, Insets(0, 0, 64, 0), 0), edges(phone(bars = Sides.NONE), shown))

@@ -25,16 +25,4 @@ class BottomBarTest {
             atLeast(3.0, count, ground)
         }
     }
-
-    @Test fun thePillGrowsAndIsSeenAtOnce() {
-        assertEquals(0.4f, Pill.width(0f), 0.001f)
-        assertEquals(1f, Pill.width(1f), 0.001f)
-        assertEquals(listOf(0f, 0.5f, 1f, 1f), listOf(0f, 0.1f, 0.2f, 1f).map { Pill.alpha(it, comes = true) })
-    }
-
-    @Test fun thePillThatGoesIsGoneAfterAFifth() {
-        assertEquals(1f, Pill.alpha(1f, comes = false), 0.001f)
-        assertEquals(0.5f, Pill.alpha(0.9f, comes = false), 0.001f)
-        assertEquals(0f, Pill.alpha(0.7f, comes = false), 0.001f)
-    }
 }

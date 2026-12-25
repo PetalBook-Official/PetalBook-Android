@@ -183,7 +183,7 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
         private const val NARROWEST = 200
         private const val WIDEST = 320
         /** To the bar, and to the edge of what is free. */
-        private const val GAP = 8
+        private const val GAP = 10
         private const val SIDE = 12
         private const val OPENS = 200L
 

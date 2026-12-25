@@ -4,12 +4,19 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -29,10 +36,11 @@ import kotlin.math.roundToInt
  * The bar at the bottom of a narrow window. The web says what it shows (`nav.bar`) and what a press does; the app draws it
  * and reports every press (`nav.select`). It never selects an entry by itself.
  *
- * Its measures and its motion are those of Material 3's navigation bar in the low form.
+ * It floats: a capsule over the page ([BarPlace]), and behind it the page fades into the bar's ground. This view is as wide as the
+ * window and holds both, so that they move as one. Only the capsule takes a finger; beside it the page does.
  */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
-class BottomBar(context: Context, private val entries: List<NavEntry>, private val pressed: (NavEntry) -> Unit) : LinearLayout(context) {
+class BottomBar(context: Context, private val entries: List<NavEntry>, private val pressed: (NavEntry) -> Unit) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Number) = (value.toFloat() * density + 0.5f).toInt()
 
@@ -57,16 +65,62 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             descendantFocusability = if (value) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
         }
 
-    /** Of the entries, without what is under them. */
-    val entriesHeight = dp(HEIGHT)
+    /** What the page keeps free for it, without what is under the bar. */
+    val room = dp(BarPlace.ROOM)
+    /** The system's bar, or the strip of a keyboard on the desk. */
+    private var under = 0
+    /** The buttons of the system's bar, which stand on a full ground. */
+    private var buttons = 0
+    private var shade = 0f
+    private var sides = Sides.NONE
+    private var corners = Corner.NONE to Corner.NONE
+
+    /** Behind the capsule: the page goes over into the ground of the bar. */
+    private val fade = object : Drawable() {
+        private val paint = Paint()
+        override fun draw(canvas: Canvas) {
+            val end = (bounds.bottom - buttons).toFloat()
+            val from = (bounds.bottom - under - dp(FADE)).toFloat()
+            val color = shaded(look.bar.ground)
+            if (end > from) {
+                paint.shader = LinearGradient(0f, from, 0f, end, color and 0x00FFFFFF, color, Shader.TileMode.CLAMP)
+                canvas.drawRect(bounds.left.toFloat(), from, bounds.right.toFloat(), end, paint)
+            }
+            paint.shader = null
+            paint.color = color
+            canvas.drawRect(bounds.left.toFloat(), maxOf(from, end), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
+    private val capsule = object : LinearLayout(context) {
+        /** Beside the round ends is the page. */
+        override fun dispatchTouchEvent(event: MotionEvent) =
+            (event.actionMasked != MotionEvent.ACTION_DOWN || BarPlace.isOn(event.x, event.y, width, height)) && super.dispatchTouchEvent(event)
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            fit(MeasureSpec.getSize(widthSpec))
+            super.onMeasure(widthSpec, heightSpec)
+        }
+    }
 
     init {
-        orientation = HORIZONTAL
+        // The shadow is wider than the capsule.
+        clipChildren = false
+        background = fade
+        capsule.orientation = LinearLayout.HORIZONTAL
+        capsule.setPadding(dp(BarPlace.INSIDE), 0, dp(BarPlace.INSIDE), 0)
+        capsule.elevation = dp(SHADOW).toFloat()
         // A press between two entries is not the page's.
-        isClickable = true
+        capsule.isClickable = true
+        capsule.isFocusable = false
+        capsule.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(capsule, LayoutParams(0, dp(BarPlace.HEIGHT), Gravity.BOTTOM or Gravity.LEFT))
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = INVISIBLE
-        items.forEach { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)) }
+        items.forEach { capsule.addView(it, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)) }
         name()
     }
 
@@ -74,6 +128,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     fun name() {
         val language = resources.configuration.locales[0].language
         items.forEach { it.label.text = it.entry.title(language) }
+        capsule.requestLayout()
         draw()
     }
 
@@ -84,15 +139,55 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
     fun paint(ground: Ground) {
         look = Look.of(ground.dark)
-        setBackgroundColor(look.bar.ground)
+        capsule.background = GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor(look.bar.ground) }
+        fade.invalidateSelf()
         draw()
     }
 
-    /** What is beside and under the entries belongs to the bar as well: its ground reaches the window's edges. */
-    fun keepClear(sides: Sides, under: Int) {
-        setPadding(sides.left, 0, sides.right, under)
-        val height = entriesHeight + under
-        if (layoutParams.height != height) layoutParams = layoutParams.apply { this.height = height }
+    /** [buttons]: how much of what is [under] it are buttons of the system. */
+    fun keepClear(sides: Sides, under: Int, buttons: Int, corners: Pair<Corner, Corner>) {
+        this.sides = sides
+        this.under = under
+        this.buttons = buttons
+        this.corners = corners
+        val tall = under + dp(BarPlace.GAP + BarPlace.HEIGHT + OVER)
+        if (layoutParams.height != tall) layoutParams = layoutParams.apply { height = tall }
+        fade.invalidateSelf()
+        stands(width)
+    }
+
+    /** The capsule's place in a window of that [width]. */
+    private fun stands(width: Int) {
+        if (width == 0) return
+        val at = BarPlace.across(width, density, sides, under, corners.first, corners.second)
+        val place = capsule.layoutParams as LayoutParams
+        val bottom = under + dp(BarPlace.GAP)
+        if (place.leftMargin == at.first && place.width == at.last - at.first && place.bottomMargin == bottom) return
+        place.leftMargin = at.first
+        place.width = at.last - at.first
+        place.bottomMargin = bottom
+        capsule.layoutParams = place
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        stands(MeasureSpec.getSize(widthSpec))
+        super.onMeasure(widthSpec, heightSpec)
+    }
+
+    /** All names have one size, in which the longest of them stands in its entry. */
+    private fun fit(width: Int) {
+        val wide = (width - 2 * dp(BarPlace.INSIDE)) / items.size.coerceAtLeast(1) - 2 * dp(BESIDE)
+        // As far as the web's own bar lets the system's text size go: five names have to stand beside each other.
+        val size = minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics), 14 * density)
+        val paint = TextPaint().apply { textSize = size; typeface = CHOSEN }
+        val fitting = BarPlace.nameSize(size, LEAST * density, items.maxOfOrNull { paint.measureText(it.label.text.toString()) } ?: 0f, wide.toFloat())
+        items.forEach { if (it.label.textSize != fitting) it.label.setTextSize(TypedValue.COMPLEX_UNIT_PX, fitting) }
+    }
+
+    /** As dark as the page beside it, while another one slides over that. */
+    private fun shaded(color: Int): Int {
+        fun part(shift: Int) = ((color shr shift and 255) * (1 - shade)).roundToInt() shl shift
+        return 0xFF shl 24 or part(16) or part(8) or part(0)
     }
 
     /** [step]: the page's, for [BarMove.WITH_PAGE]. [isPageNew]: whether the web view has a picture that is not drawn yet. */
@@ -102,7 +197,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         animate().cancel()
         if (move == BarMove.WITH_PAGE && step != null && ValueAnimator.areAnimatorsEnabled()) return goWith(step, isPageNew)
         settle()
-        val away = (entriesHeight + paddingBottom).toFloat()
+        val away = layoutParams.height.toFloat()
         stands = move == BarMove.UNDER_KEYBOARD && !show
         if (stands) return
         if (move != BarMove.SLIDES) {
@@ -115,7 +210,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
     /** Over the window's lower edge, in or out. */
     private fun rise() {
-        val away = (entriesHeight + paddingBottom).toFloat()
+        val away = layoutParams.height.toFloat()
         if (shown && visibility != VISIBLE) translationY = away
         visibility = VISIBLE
         animate().translationY(if (shown) 0f else away).setDuration(MOVE).withEndAction { if (!shown) visibility = INVISIBLE }
@@ -171,7 +266,10 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private fun stand(place: BarSlide.Look) {
         translationX = place.x * width
         clipBounds = if (place.seen == 1f) null else Rect(0, 0, (place.seen * width).roundToInt(), height)
-        foreground = if (place.shade == 0f) null else ColorDrawable((place.shade * 255).roundToInt() shl 24)
+        // Only what is drawn here: the page darkens itself.
+        shade = place.shade
+        fade.invalidateSelf()
+        capsule.foreground = if (shade == 0f) null else GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor((shade * 255).roundToInt() shl 24) }
     }
 
     /** Whatever page it went with stands, or is no more. */
@@ -201,9 +299,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     override fun dispatchTouchEvent(event: MotionEvent) = alpha > 0 && (shown || slide == null) && super.dispatchTouchEvent(event)
 
     private inner class Item(val entry: NavEntry) : FrameLayout(context) {
-        /** Behind the icon of the chosen entry. */
+        /** Behind the chosen entry, as wide as that. */
         private val pill = View(context)
-        /** Where a press shows: the same shape, which does not grow. */
+        /** Where a press shows: the same shape. */
         private val touch = View(context)
         private val icon = ImageView(context)
         val label = TextView(context)
@@ -215,9 +313,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
         init {
             icon.scaleType = ImageView.ScaleType.FIT_CENTER
-            // As far as the web's own bar lets the system's text size go: five names have to stand beside each other.
-            val metrics = resources.displayMetrics
-            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, metrics), 14 * density))
             label.maxLines = 1
             label.ellipsize = TextUtils.TruncateAt.END
             label.gravity = Gravity.CENTER
@@ -228,15 +323,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             count.minWidth = dp(16)
             count.setPadding(dp(4), 0, dp(4), 0)
             for (part in listOf(pill, touch)) {
-                addView(part, LayoutParams(dp(56), dp(32), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
+                addView(part, LayoutParams(LayoutParams.MATCH_PARENT, dp(2 * ROUND), Gravity.CENTER_VERTICAL))
                 part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             pill.alpha = 0f
             touch.isDuplicateParentStateEnabled = true
             addView(icon, LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(10) })
-            addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(43); leftMargin = dp(2); rightMargin = dp(2) })
+            addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(36); leftMargin = dp(BESIDE); rightMargin = dp(BESIDE) })
             // Its left edge a little right of the icon's middle, however wide the number is.
-            addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.START).apply { topMargin = dp(8) })
+            addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.START).apply { topMargin = dp(6) })
             for (part in listOf(icon, label, count)) part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             isFocusable = true
             // The pill's shape shows it.
@@ -263,12 +358,12 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             icon.setImageResource(iconOf(entry.icon, active))
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
-            label.typeface = if (active) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.DEFAULT
+            label.typeface = if (active) CHOSEN else OTHERS
             // Dimmed, but it still takes a press: the web then says why there is nothing to make here.
             icon.alpha = if (dimmed) 0.4f else 1f
             label.alpha = icon.alpha
             isSelected = active
-            pill.background = shape(16, look.bar.pill)
+            pill.background = shape(ROUND, look.bar.pill)
             if (active != isActive) choose(active)
             stateDescription = if (dimmed) context.getString(R.string.not_here) else null
             count.visibility = if (unread > 0) VISIBLE else GONE
@@ -276,7 +371,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             count.setTextColor(look.bar.onCount)
             count.background = shape(8, look.bar.count)
             contentDescription = if (unread > 0) resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
-            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), if (isHeld) shape(16, look.bar.chosen and 0x00FFFFFF or 0x1F000000) else null, shape(16, look.bar.chosen))
+            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), if (isHeld) shape(ROUND, look.bar.chosen and 0x00FFFFFF or 0x1F000000) else null, shape(ROUND, look.bar.chosen))
         }
 
         fun holds(held: Boolean) {
@@ -302,15 +397,26 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
         private fun grow(progress: Float) {
             this.progress = progress
-            pill.scaleX = Pill.width(progress)
-            pill.alpha = Pill.alpha(progress, isActive)
+            pill.alpha = progress
         }
     }
 
     companion object {
         /** The entry that opens something over the page, and leads nowhere. */
         const val NEW = "new"
-        private const val HEIGHT = 64
+        /** Of the ground of the chosen entry, and half its height. */
+        private const val ROUND = 28
+        /** Beside a name in its entry. */
+        private const val BESIDE = 4
+        /** Over the capsule, for its shadow. */
+        private const val OVER = 24
+        private const val SHADOW = 8
+        /** The page begins to go over into the ground so far above the system's bar. */
+        private const val FADE = 48
+        /** The smallest size of a name. */
+        private const val LEAST = 10
+        private val CHOSEN = Typeface.create(Typeface.DEFAULT, 600, false)
+        private val OTHERS = Typeface.create(Typeface.DEFAULT, 500, false)
         private const val MOVE = 250L
         private const val PILL = 500L
 

@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.MotionEvent
+import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -62,6 +63,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val barWish = BarWish(Ticker(root)::after) { lay(if (stage.isBusy) BarMove.AT_ONCE else BarMove.SLIDES) }
     private var system = Sides.NONE
     private var keyboard = 0
+    /** How much of the window's lower edge are buttons of the system. */
+    private var buttons = 0
+    private var corners = Corner.NONE to Corner.NONE
     /** What of it lies over the page. */
     private var overPage = 0
     val back = Back(lastBack)
@@ -126,6 +130,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             val insets = believed(said)
             val bars = insets.getInsets(BARS)
             system = Sides(bars.left, bars.top, bars.right, bars.bottom)
+            buttons = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
+            corners = corner(insets, true) to corner(insets, false)
             val wasTyping = isTyping
             keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
             if (wasTyping && !isTyping) camera.shootLater()
@@ -158,6 +164,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) resized()
             if (right - left != oldRight - oldLeft) root.post { lay(BarMove.AT_ONCE) }
         }
+    }
+
+    /** Of the screen, where the window reaches into it. Before Android 12 the system does not say. */
+    private fun corner(insets: WindowInsets, isLeft: Boolean): Corner {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Corner.NONE
+        val corner = insets.getRoundedCorner(if (isLeft) RoundedCorner.POSITION_BOTTOM_LEFT else RoundedCorner.POSITION_BOTTOM_RIGHT) ?: return Corner.NONE
+        val window = activity.windowManager.currentWindowMetrics.bounds
+        return Corner(corner.radius, if (isLeft) corner.center.x else window.width() - corner.center.x, window.height() - corner.center.y)
     }
 
     /** A keyboard of a height that cannot be is none yet: the right one follows as it stands. */
@@ -501,19 +515,19 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun scaleNow() = activity.resources.configuration.run { densityDpi to fontScale }
 
     private fun addBar() {
-        root.addView(bottomBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, bottomBar.entriesHeight, android.view.Gravity.BOTTOM))
+        root.addView(bottomBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, bottomBar.room, android.view.Gravity.BOTTOM))
         bottomBar.paint(ground)
     }
 
     private fun lay(move: BarMove, tell: Boolean = true): Insets {
         val window = Window(root.width, activity.resources.displayMetrics.density, system, keyboard, pageClears)
-        val edges = Edges.of(window, bar.copy(visible = barWish.isWanted), bottomBar.entriesHeight, barWasShown)
+        val edges = Edges.of(window, bar.copy(visible = barWish.isWanted), bottomBar.room, barWasShown)
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
-        bottomBar.keepClear(system, edges.underBar)
+        bottomBar.keepClear(system, edges.underBar, buttons, corners)
         bottomBar.isCovered = edges.isBarCovered
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
-        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.entriesHeight else 0))
+        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.room else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
         if (!bottomBar.isUp || edges.isBarCovered) closeMenu()
         if (tell && root.width > 0) bridge.tell(edges.insets)

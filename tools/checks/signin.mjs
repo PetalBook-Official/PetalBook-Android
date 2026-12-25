@@ -32,9 +32,9 @@ const field = async (selector) => { await p.until(selector, `() => { const e = d
 /** The page has either asked for the password at once, or first offers a code by email. */
 const usePassword = async () => { await p.until('the next step', `() => !!document.querySelector('input[type=password]') || [...document.querySelectorAll('button,a')].some((e) => /Use a password|使用密码|用密码/i.test(e.textContent))`); if (!(await p.run(() => !!document.querySelector('input[type=password]')))) await press('Use a password|使用密码|用密码') }
 /** Of a page that may be gone: signing out replaces it. */
-const ifThere = (f) => Promise.race([p.run(f), sleep(2500).then(() => null)])
-const words = () => p.run(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 400))
-const session = () => p.run(async () => { const s = await (await fetch('/api/session')).json(); return { user: !!s.user, why: s.endedReason } })
+const ifThere = async (f) => Promise.race([p.run(f), sleep(2500).then(() => null)])
+const words = async () => p.run(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 400))
+const session = () => p.run(async () => { const s = await (await fetch('/api/session')).json(); return { user: !!s.user, client: s.client, why: s.endedReason } })
 const kept = () => p.run(() => Object.keys(localStorage).map((k) => k.replace(/\/.*/, '/…')).sort())
 const cookies = async () => (await p.send('Network.getAllCookies')).cookies.map(({ name, httpOnly, secure, sameSite, domain, path, expires }) => ({ name, httpOnly, secure, sameSite, ownHostOnly: !domain.startsWith('.'), path, days: Math.round((expires - Date.now() / 1000) / 86400) }))
 /** How often this device has been cleared. */
@@ -43,17 +43,28 @@ const step = () => sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null ||
 const endSessions = () => execFileSync('sh', ['-c', process.env.END_SESSIONS], { input: password + '\n', stdio: 'pipe' })
 const server = (what) => p.run(`() => fetch('/api/check/${what}').then((r) => r.status)`)
 /** Without a word to the app. Android 11 does not let the app's own user do it. */
-const kill = () => sh(`p=$(pidof ${APP}); run-as ${APP} kill -9 $p 2>/dev/null || su 0 kill -9 $p`)
+const kill = () => sh(`p=$(pidof ${APP}) || exit 0; run-as ${APP} kill -9 $p 2>/dev/null || su 0 kill -9 $p`)
 const away = (on) => { sh(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`); adb('reverse', ...(on ? ['--remove', `tcp:${port}`] : [`tcp:${port}`, `tcp:${port}`])) }
 
+/** Who it is and their password, up to the last key. The page knows whoever was here last, and asks them for the password at once. */
+const enter = async () => {
+  const known = await p.until('the first step', () => { const t = document.body.innerText; return document.querySelector('input[type=password]') ? t : document.querySelector('input') ? ' ' : null })
+  if (known !== ' ' && !known.includes(email)) await press('Use another account')
+  if (known === ' ' || !known.includes(email)) { await field('input[type=email], input[name=username], input[autocomplete*=username]'); await type(username); await press('^\\|?(Continue|继续)') }
+  await usePassword(); await field('input[type=password]'); await type(password)
+  // A key that comes as the keyboard does is lost.
+  await sleep(1500)
+}
 const signIn = async () => {
   await open('/login')
   if ((await session()).user) { await checks.out(); await open('/login') }
-  await field('input[type=email], input[name=username], input[autocomplete*=username]'); await type(username); await press('^\\|?(Continue|继续)')
-  await usePassword(); await field('input[type=password]'); await type(password)
+  await enter()
   sh('input keyevent 66')
   const before = clearings()
   await p.until('home', () => location.pathname !== '/login')
+  await sleep(1500)
+  const { user, client } = await session()
+  if (!user || client === 'signin') { await sleep(3000); throw new Error(`not signed in: ${await words()}`) }
   await noTour()
   if (clearings() !== before) throw new Error('cleared by a sign-in')
 }
@@ -210,7 +221,7 @@ const checks = {
   },
 }
 const now = () => p
-export { adb, as, away, checks, endSessions, field, join, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
+export { adb, as, away, checks, endSessions, enter, field, join, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
 if (process.argv[1].endsWith('/signin.mjs')) {
   for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => null) }); shot(`failed-${name}`); break }
   process.exit(0)

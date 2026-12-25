@@ -1,7 +1,7 @@
 // The app's own sign-in, against PetalBook's own server on this computer (docs/checks.md): appsignin.mjs <check>…, with what
 // signin.mjs is given, CHECK_PORT (the third of tools/dev-server/server.mjs) and DATA_PORT. The server knows the build by its certificate (--android-app) and has `id.<host>` as a provider named Company.
 import { readFileSync } from 'node:fs'
-import { adb, as, away, checks as before, cookies, endSessions, field, join, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
+import { adb, as, away, checks as before, cookies, endSessions, enter, field, join, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
 import { APP, page } from './lib.mjs'
 
 const HOST = 'https://' + new URL(JSON.parse(readFileSync(new URL('../../server.json', import.meta.url))).origin).host
@@ -52,13 +52,24 @@ const checks = {
   /** Android's own keeper of the keys is not there for a while (an emulator that gives us root). */
   async silent() {
     const daemon = Number(sh('getprop ro.build.version.sdk')) < 31 ? 'keystore' : 'keystore2'
-    await signIn(); await noCookies(); sh(`su 0 stop ${daemon}`)
-    try { await open().catch(() => {}); await sleep(6000); shot('app-keystore-away'); note('without a keystore', { at: await at(), text: await words() }) } finally { sh(`su 0 start ${daemon}`) }
-    await sleep(4000); await again(); note('keystore back', { who: await who(), at: await at() })
-    await open('/me'); sh(`su 0 stop ${daemon}`)
-    try { await press('Sign out|退出登录'); await sleep(5000); note('signed out without a keystore', { at: await at() }) } finally { sh(`su 0 start ${daemon}`) }
-    const seen = Number(await direct('/api/check/count?path=/oauth/revoke')); await sleep(4000); await again(); await sleep(3000)
-    note('keystore back again', { who: await who(), at: await at(), told: (await direct('/api/check/count?path=/oauth/revoke')) - seen })
+    // Whether Android gives a key again before the phone has started anew is its own affair: looked at first, and then after a restart.
+    const back = async () => {
+      sh(`su 0 start ${daemon}`); await sleep(3000)
+      try { await open(); await sleep(5000); note('the service is back', { who: await who(), at: await at(), file: file() }) } catch (e) { note('the service is back', { failed: e.message, front: front() }) }
+      adb('reboot'); adb('wait-for-device'); await until('the phone', () => { try { return sh('getprop sys.boot_completed') === '1' } catch { return false } }, 180_000); await sleep(8000)
+      sh('input keyevent 82'); adb('reverse', `tcp:${process.env.SERVER_PORT}`, `tcp:${process.env.SERVER_PORT}`); await sleep(2000)
+    }
+    await signIn(); note('signed in', { who: await who(), file: file() }); await noCookies(); sh(`su 0 stop ${daemon}`)
+    try { await open().catch(() => {}); await sleep(6000); shot('app-keystore-away'); note('without a keystore', { front: front(), at: await at(), text: await words() }) } catch (e) { note('without a keystore', { failed: e.message, front: front() }) } finally { await back() }
+    await open(); await sleep(3000); note('and the phone started anew', { who: await who(), at: await at(), file: file() })
+    await open('/me'); sh(`su 0 stop ${daemon}`); const seen = Number(await direct('/api/check/count?path=/oauth/revoke'))
+    try { await press('Sign out|退出登录'); await sleep(5000); await join(); note('signed out without a keystore', { at: await at() }) } finally { await back() }
+    await open(); await sleep(4000); note('and started anew', { who: await who(), at: await at(), told: (await direct('/api/check/count?path=/oauth/revoke')) - seen })
+  },
+  /** Somebody who has added as many devices today as they may. */
+  async limit() {
+    await open('/login'); await enter(); sh('input keyevent 66'); await sleep(7000); shot('app-limit'); note('too many devices', { at: await at(), text: await words(), file: file() })
+    await open(); await sleep(2000); note('after another start', { at: await at(), who: await who(), file: file() })
   },
   /** The file cannot be opened any more, as after a key that was lost. */
   async damaged() {
@@ -84,9 +95,7 @@ const checks = {
   /** Ended at each step of a sign-in: what the server has done and the app has not heard, and the other way round. */
   async cutIn() {
     for (const path of ['/api/login', '/api/app/signin/finish', '/api/app/session']) for (const what of ['before', 'after']) {
-      await signedOut(); await field('input'); await type('ann'); await press('^\\|?(Continue|继续)'); await now().until('the password', () => !!document.querySelector('input[type=password]') || /password/i.test(document.body.innerText))
-      if (!(await run(() => !!document.querySelector('input[type=password]')))) await press('Use a password')
-      await field('input[type=password]'); await type(JSON.parse(readFileSync(process.env.ACCOUNTS)).ann.password)
+      await signedOut(); await enter()
       await held(path, `hold=${what}`); sh('input keyevent 66'); await sleep(3500); kill(); await held(path, 'hold=no'); await sleep(1200); await open(); await sleep(3500)
       const is = await who(); note('sign-in cut off', { path, what, who: is, at: await at() })
       if (is === null) { await signIn(); note('and once more', { who: await who() }) }
@@ -102,16 +111,15 @@ const checks = {
       const seen = { who: await who(), at: await at(), saved: saved(), list: await run(() => window.petalbookShell.call('downloads.state', {})), ann: /\bann\b/i.test(text), kept: await kept(), recent: await run(`() => Object.keys(localStorage).filter((k) => (k + localStorage.getItem(k)).includes('${place.page}')).map((k) => k.replace(/\\/.*/, '/…'))`) }
       switcher(); await sleep(2500); shot(`next-switcher-${name}`); sh('input keyevent 3'); await sleep(1000); note(name, seen)
     }
-    const types = async () => { await field('input'); await type('bob'); await press('^\\|?(Continue|继续)'); await now().until('the next step', () => !!document.querySelector('input[type=password]') || /Use a password/.test(document.body.innerText)); if (!(await run(() => !!document.querySelector('input[type=password]')))) await press('Use a password'); await field('input[type=password]'); await type(JSON.parse(readFileSync(process.env.ACCOUNTS)).bob.password) }
     for (const what of ['before', 'after']) {
       as('ann'); await signIn(); await open(`/s/${place.space}/p/${place.page}`); await sleep(2500)
       await now().touched(() => { const a = document.createElement('a'); a.href = '/api/check/file?size=20000&name=ann-saved.txt'; a.download = 'ann-saved.txt'; document.body.append(a); a.click(); a.remove() }); await sleep(4000)
       await run(() => localStorage.setItem('pb.left-behind', 'x')); await sleep(6000); await look(`first ${what}`)
       endSessions(); await sleep(1000); await open('/login'); await sleep(4000); note('ended', { who: await who(), at: await at(), saved: saved() })
-      await types(); await held('/api/app/signin/finish', `hold=${what}`); sh('input keyevent 66'); await sleep(4000); kill(); await held('/api/app/signin/finish', 'hold=no'); await sleep(1000)
+      as('bob'); await enter(); await held('/api/app/signin/finish', `hold=${what}`); sh('input keyevent 66'); await sleep(4000); kill(); await held('/api/app/signin/finish', 'hold=no'); await sleep(1000)
       switcher(); await sleep(2500); shot(`next-switcher-cut-${what}`); sh('input keyevent 3'); await sleep(800)
       await open(); await sleep(4000); note('cut off', { what, who: await who(), at: await at(), saved: saved() }); shot(`next-cut-${what}`)
-      as('bob'); if ((await who()) !== 'bob') await signIn(); await sleep(5000); await open(); await sleep(4000); shot(`next-second-${what}`); await look(`second ${what}`)
+      if ((await who()) !== 'bob') await signIn(); await sleep(5000); await open(); await sleep(4000); shot(`next-second-${what}`); await look(`second ${what}`)
       await open('/me'); await before.out(); as('ann')
     }
     sh('rm -f /sdcard/Download/ann-saved*')
@@ -140,8 +148,8 @@ const checks = {
   /** Signing out without a network, ended at once, and told to the server when there is one. */
   async offlineOut() {
     await signIn(); await run(() => localStorage.setItem('pb.left-behind', 'x')); await open('/me'); away(true); await sleep(1500)
-    const from = Date.now(); await press('Sign out|退出登录'); await now().until('the sign-in', () => location.pathname === '/login'); shot('app-out-offline')
-    note('signed out without a network', { ms: Date.now() - from, kept: await kept(), cookies: (await cookies()).map((c) => c.name), step: step() })
+    await press('Sign out|退出登录'); await sleep(6000); await join(); shot('app-out-offline')
+    note('signed out without a network', { at: await at(), kept: await kept(), cookies: (await cookies()).map((c) => c.name), step: step() })
     kill(); away(false); await sleep(1000); const seen = await direct('/api/check/count?path=/oauth/revoke'); await open(); await sleep(4000)
     note('with a network again', { told: (await direct('/api/check/count?path=/oauth/revoke')) - seen, who: await who(), at: await at() })
   },
@@ -172,8 +180,8 @@ const checks = {
   },
   /** What a page's script can do with the ways that are there for the sign-in. */
   async forged() {
-    const call = (name, payload) => run(`() => new Promise((r) => { const id = 9e6 + Math.random(), p = window.petalbookNative, old = p.onmessage; p.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === id) { p.onmessage = old; r(m.code ? 'refused: ' + m.code : 'answered: ' + JSON.stringify(m.result)) } else old?.(e) }; p.postMessage(JSON.stringify({ id, name: ${JSON.stringify(name)}, payload: ${JSON.stringify(payload ?? null)} })) })`)
-    const get = (method, path, headers = {}, body) => run(`() => new Promise((r) => { const x = new XMLHttpRequest(); x.open(${JSON.stringify(method)}, ${JSON.stringify(path)}); for (const [k, v] of Object.entries(${JSON.stringify(headers)})) x.setRequestHeader(k, v); x.onload = () => r(x.status + ' ' + x.responseText.slice(0, 80)); x.onerror = () => r('refused'); x.send(${JSON.stringify(body ?? null)}) })`)
+    const call = (name, payload) => run(`() => new Promise((r) => { const id = 9e6 + Math.floor(Math.random() * 1e6), p = window.petalbookNative, old = p.onmessage; p.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === id) { p.onmessage = old; r(m.code ? 'refused: ' + m.code : 'answered: ' + JSON.stringify(m.result)) } else old?.(e) }; p.postMessage(JSON.stringify({ id, name: ${JSON.stringify(name)}, payload: ${JSON.stringify(payload ?? {})} })) })`)
+    const get = (method, path, headers = {}, body) => run(`() => new Promise((r) => { const x = new XMLHttpRequest(); x.open(${JSON.stringify(method)}, ${JSON.stringify(path)}); x.setRequestHeader('Content-Type', 'application/json'); for (const [k, v] of Object.entries(${JSON.stringify(headers)})) x.setRequestHeader(k, v); x.onload = () => r(x.status + ' ' + x.responseText.slice(0, 80)); x.onerror = () => r('refused'); x.send(${JSON.stringify(body ?? null)}) })`)
     const text = JSON.stringify({ identifier: 'x', password: 'y' })
     await signIn(); note('signed in, none open', { body: await call('request.body', { text }), session: await get('POST', '/api/app/session'), token: await get('POST', '/oauth/token'), slashes: await get('POST', '//api//app/signin'), upper: await get('POST', '/API/app/signin') })
     await before.out(); await open('/login'); await call('account.signIn', {})
@@ -188,10 +196,12 @@ const checks = {
   /** An app from before this sign-in, with a session and a text that was not sent, is replaced by this one: OLD and NEW are the two builds. */
   async update() {
     const place = JSON.parse(readFileSync(process.env.PLACE)), path = `/s/${place.space}/p/${place.page}`, mark = 'heron' + (Date.now() % 1e5)
-    adb('uninstall', APP); adb('install', process.env.OLD); sh(`cmd locale set-app-locales ${APP} --locales en-US 2>/dev/null || true`); await signIn(); note('before', { who: await who(), file: file() })
+    sh(`pm uninstall ${APP} || true`); adb('install', process.env.OLD); sh(`cmd locale set-app-locales ${APP} --locales en-US 2>/dev/null || true`); await signIn(); note('before', { who: await who(), file: file() })
     await open(path); await now().until('the editor', () => !!document.querySelector('.ProseMirror[contenteditable=true]')); await server('drafts?hold=yes'); await run(() => document.querySelector('.ProseMirror').focus()); await type(mark); await sleep(7000)
     note('typed', { page: await run(`() => document.body.innerText.includes('${mark}')`), kept: await kept() })
-    adb('install', '-r', process.env.NEW); sh(`pm set-app-links --package ${APP} 1 all 2>/dev/null || true`); await open(path); await now().until('the editor', () => !!document.querySelector('.ProseMirror')); await sleep(4000); shot('app-update')
+    adb('install', '-r', process.env.NEW); sh(`pm set-app-links --package ${APP} 1 all 2>/dev/null || true`)
+    // Android opens an app again by itself that it has ended for the update.
+    await sleep(8000); await open(path); await now().until('the editor', () => !!document.querySelector('.ProseMirror')); await sleep(4000); shot('app-update')
     note('updated', { who: await who(), at: await at(), page: await run(`() => document.body.innerText.includes('${mark}')`), file: file(), app: await run(() => window.petalbookShell.calls?.includes('account.signIn') ?? null) })
     endSessions(); await press('Show or hide the sidebar').catch(() => {}); await open(path); await sleep(6000); note('session ended', { at: await at(), who: await who(), kept: await kept() })
     await signIn(); await open(path); await sleep(6000); note('signed in to the app', { who: await who(), file: file(), page: await run(`() => document.body.innerText.includes('${mark}')`) })

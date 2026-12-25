@@ -67,7 +67,7 @@ const site = createSecure(keys, (req, res) => {
   if (at === '/api/check/returned') return res.writeHead(200, { 'content-type': 'text/plain' }).end(returned ?? '')
   secrets(req.headers['petalbook-signin'], req.headers.authorization?.slice(7), sessions(req.headers.cookie))
   const { hold: isHeld = 'no', status } = holds.get(at) ?? {}
-  if (/^\/(api\/(app|login|logout)|oauth|app)\b/.test(at)) console.log('signs', JSON.stringify({ method: req.method, at, secret: 'petalbook-signin' in req.headers, bearer: 'authorization' in req.headers, session: /petalbook_session=/.test(req.headers.cookie ?? ''), app: req.headers['petalbook-client'], held: isHeld, status }))
+  if (/^\/(api\/(app|login|logout)|oauth|app)\b/.test(at) || 'petalbook-signin' in req.headers) console.log('signs', JSON.stringify({ method: req.method, at, secret: 'petalbook-signin' in req.headers, bearer: 'authorization' in req.headers, session: /petalbook_session=/.test(req.headers.cookie ?? ''), app: req.headers['petalbook-client'], held: isHeld, status }))
   if (status) return res.writeHead(status, { 'content-type': 'application/json' }).end('{"error":"not_found"}')
   const to = req.url.startsWith('/api/check/redirect?') && new URL(req.url, 'https://x').searchParams.get('to')
   if (to) return res.writeHead(307, { location: to }).end()

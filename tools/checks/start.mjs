@@ -38,7 +38,7 @@ const checks = {
   async cold() { for (let i = 1; i <= Number(process.env.TIMES ?? 5); i++) await cold(`cold-${i}`) },
   async dark() { sh('cmd uimode night yes'); await sleep(1500); await cold('dark'); await cold('dark-2'); sh('cmd uimode night no'); await sleep(1000) },
   async slow() { await server('2500'); await cold('slow', 12); await server('0') },
-  async never() { await server('never'); await cold('never', 25); note('after 25 s', { up: up() }); await server('0') },
+  async never() { await server('never'); await cold('never', 45); note('after 45 s', { up: up() }); await server('0') },
   async offline() {
     stop(); sh('cmd connectivity airplane-mode enable'); adb('reverse', '--remove', `tcp:${port}`); await sleep(1500)
     await cold('offline', 12)

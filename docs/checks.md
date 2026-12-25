@@ -3,7 +3,7 @@
 [简体中文](checks.zh-CN.md)
 
 On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Tried with the Core commit in `core.json`
-(`14e8bf2a`) and packages made with Gradle: the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
+(`14e8bf2a`) and packages made with Gradle: the windows of all sizes, the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
 downloads. With `8b79bdf2`: three backs at once, a page that is busy, back right after a page was opened, and the lists with the keyboard. The answers that are late, missing or `stayed` were tried with `845ceeb3`, which is the same in
 both; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
 
@@ -59,6 +59,29 @@ changes lint asked for.
 | The icon of the downloads, as the first file is saved | It is there within half a second, at its whole width, and stays (also on Android 11) |
 | The lists of tags and sources, with the keyboard | Five whole rows clear of it. With the phone on its side two: of 411 px the keyboard leaves 150, and the list has 74 of them |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
+
+### In windows of all sizes
+
+With `tools/checks/sizes.mjs`: a note of 25 paragraphs, the cursor in the middle of one, a word just typed. After each change the script looks whether
+it is the same page, and at its width, the text, the cursor, the editing bar, the app's bar and the lines in view. No text was lost, no page loaded again, nothing covered a button, and the app
+never ended by itself. The editing bar was where Core wants it: at the top from 768 × 600 px on, and in lower windows as wide while the keyboard is away; else above the keyboard.
+
+| Android 17, WebView 149 | Result |
+|---|---|
+| Phone turned, with the keyboard and without | The same cursor and keyboard. On its side the keyboard leaves 150 px: two lines, eight without it |
+| Phone in split screen, both halves, the line between them pulled: 411 × 304 to 411 × 599 px | Five lines and more without the keyboard. Android lifts the lower half when the keyboard comes there. **If the keyboard was up already as the split began, it does not,** and the lower half shows two lines, or lies wholly under the keyboard; closing the keyboard shows it again |
+| Phone in a window of its own, 320 × 220 to 411 × 700 px | Three lines at the smallest, with the keyboard up |
+| Unfolded and folded, 841 × 701 and 411 × 900 px: a note being written, home, a dialog open, a back held by the finger | The cursor and the keyboard stay, and so does the dialog; the app's bar is on home when folded alone. The back is given up, and the page stays. In a film, dark, no white or black picture; for some pictures the page still has its width from before |
+| Tablet turned, 1280 × 800 and 800 × 1280 px | The sidebar at 1280, none at 800; the app's bar at neither. With the keyboard 9 lines on its side, 24 upright |
+| Tablet in split screen, 417, 635 and 853 px wide | 8 to 10 lines with the keyboard |
+| Tablet in a window of its own with Android's line of buttons above it, 320 × 172 to 800 × 652 px | The page begins below that line. With the keyboard six lines from 320 × 352 on, two at the smallest |
+| Ended in the background, opened in another size | The note is there with what was typed |
+| A keyboard and a mouse | Ctrl with Z, B, S and K reach the page, Escape closes the search, the wheel scrolls, the right button opens the system's menu for text, the mouse's back button goes back one step |
+
+**Android 11, WebView 147, the phone alone:** turned, ended and opened in another size, and the upper half of a split screen (411 × 255 to 657 px): the same. The lower half was tried at one size, with the keyboard
+up from before: two lines, and the cursor 19 px above what is in view until the next letter.
+
+Not tried: a fold between two real screens (the emulator has one, whose size was changed along with the fold), Samsung's own windows, a real phone.
 
 ### Signing in and out
 
@@ -352,6 +375,6 @@ For signing in, the server is PetalBook's own, in accounts mode with `--public-u
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,
-`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs` and `split.sh`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
+`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh` and `sizes.mjs <check>…`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
 what they found to `results.jsonl`, beside the pictures. `scripts/dev-server.sh off` ends the debug builds' talk to this
 computer.

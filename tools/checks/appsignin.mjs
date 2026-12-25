@@ -2,7 +2,7 @@
 // signin.mjs is given, CHECK_PORT (the third of tools/dev-server/server.mjs) and DATA_PORT. The server knows the build by its certificate (--android-app) and has `id.<host>` as a provider named Company.
 import { readFileSync } from 'node:fs'
 import { adb, as, away, checks as before, cookies, endSessions, enter, submit, field, join, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
-import { APP, page } from './lib.mjs'
+import { APP, page, start } from './lib.mjs'
 
 const HOST = 'https://' + new URL(JSON.parse(readFileSync(new URL('../../server.json', import.meta.url))).origin).host
 const run = (f) => now().run(f)
@@ -82,6 +82,46 @@ const checks = {
     sh(`run-as ${APP} sh -c 'f=no_backup/sign-in; head -c 60 $f > $f.x; mv $f.x $f'`); await open(); await sleep(3000); note('damaged', { who: await who(), at: await at() })
     await noCookies(); await open(); await sleep(2500); note('and no session', { who: await who(), at: await at(), kept: (await kept()).includes('pb.left-behind') })
     await signIn(); await again(); note('signed in again', { who: await who(), kept: (await kept()).includes('pb.left-behind') })
+  },
+  /** Signing out where the file cannot be opened: the page's session ends on the server at least. */
+  async damagedOut() {
+    await signIn(); await sleep(1000); await open('/me')
+    sh(`run-as ${APP} sh -c 'f=no_backup/sign-in; head -c 60 $f > $f.x; mv $f.x $f'`)
+    const count = () => direct('/api/check/count?path=/api/logout').then(Number), seen = await count()
+    await press('Sign out|退出登录'); await sleep(8000); await join(); note('signed out with a damaged file', { at: await at(), who: await who(), told: (await count()) - seen, step: step() })
+    await again(); note('after another start', { who: await who(), at: await at(), told: (await count()) - seen })
+    await signIn(); await again(); note('signed in again', { who: await who() })
+  },
+  /** Nothing can be written: before the server is asked to complete the sign-in, and only once it has. */
+  async full() {
+    const mode = (m) => sh(`run-as ${APP} chmod ${m} no_backup`), count = (path) => direct(`/api/check/count?path=${path}`).then(Number)
+    await open('/login'); mode(500)
+    try {
+      const seen = await count('/api/app/signin/finish'); await enter(); await submit(); await sleep(6000); shot('app-full')
+      note('nothing can be written', { asked: (await count('/api/app/signin/finish')) - seen, who: await who(), at: await at(), text: await words(), file: file() })
+    } finally { mode(700) }
+    await signIn(); note('and once more', { who: await who() }); await before.out(); await open('/login')
+    const [finished, revoked] = [await count('/api/app/signin/finish'), await count('/oauth/revoke')]
+    await held('/api/app/signin/finish', 'slow=3000'); await enter()
+    try {
+      await submit(); await until('the end of the sign-in', async () => (await count('/api/app/signin/finish')) > finished); mode(500); await sleep(8000); await held('/api/app/signin/finish', 'hold=no')
+      note('not after the answer', { asked: (await count('/api/app/signin/finish')) - finished, revoked: (await count('/oauth/revoke')) - revoked, at: await at(), text: await words() })
+      // More than a minute, and then the app comes to the front.
+      sh('input keyevent 3'); await sleep(60_000); start('/login'); await sleep(8000)
+      note('a minute later', { asked: (await count('/api/app/signin/finish')) - finished, revoked: (await count('/oauth/revoke')) - revoked })
+    } finally { mode(700) }
+    await signIn(); await again(); note('with room again', { who: await who() })
+  },
+  /** A temporary password, and longer than ten minutes until there is a new one: `dan` of ACCOUNTS has both. The server's refusal is made up by the proxy, once; the rest is the server's own. */
+  async password() {
+    const { dan } = JSON.parse(readFileSync(process.env.ACCOUNTS)); as('dan'); await open('/login'); await enter(); await submit()
+    await now().until('a new password', () => document.querySelectorAll('input[type=password]').length === 3); await sleep(1500); shot('app-password'); note('a new password is asked for', { at: await at(), file: file() })
+    const refusal = JSON.stringify({ error: 'reverify_required', message: 'Verify yourself to do this. It is asked every time.', purpose: 'password', methods: ['password'], addresses: [], signin: [] })
+    await held('/api/account/password', `status=403&json=${encodeURIComponent(refusal)}`)
+    for (const [n, text] of [dan.password, dan.next, dan.next].entries()) { await run(`() => document.querySelectorAll('input[type=password]')[${n}].focus()`); await type(text) }
+    await run(() => document.querySelector('input[type=password]').form.requestSubmit()); await sleep(4000); shot('app-verify'); note('and who it is', { text: await words() })
+    await field('[role=dialog] input[type=password]'); await type(dan.password); await run(() => document.querySelector('[role=dialog] input[type=password]').form.requestSubmit()); await until('home', async () => (await run(() => document.querySelectorAll('input[type=password]').length)) === 0); await sleep(4000); await home()
+    note('with the new one', { who: await who(), at: await at(), file: file() }); await again(); note('after another start', { who: await who() }); await before.out(); as('ann')
   },
   /** Addresses that nobody asked for, from another app: before, while and after a sign-in is open. */
   async foreign() {

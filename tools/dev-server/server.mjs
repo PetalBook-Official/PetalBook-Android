@@ -11,7 +11,7 @@
 // SECRETS names a file outside the repository that gets every token, session and code that passes, so that they can be looked for in the
 // phone's log (made-up accounts only); /api/check/returned gives the last address a provider's sign-in came back with.
 // /api/check/hold?path=…&hold=before|after|no does the same for any one path, and status=404 (or another) answers it in the server's place:
-// for a server without a sign-in for apps, /api/app/signin. What the app's sign-in asks for is printed, with the names of what it carries.
+// for a server without a sign-in for apps, /api/app/signin; with json=… it says that, once. slow=… lets the answer wait so many milliseconds. What the app's sign-in asks for is printed, with the names of what it carries.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { createServer as createSecure } from 'node:https'
@@ -59,16 +59,19 @@ const site = createSecure(keys, (req, res) => {
   const at = req.url.split('?')[0]
   if (at === '/api/check/hold') {
     const q = new URL(req.url, 'https://x').searchParams
-    holds.set(q.get('path'), { hold: q.get('hold') ?? 'no', status: Number(q.get('status') ?? 0) })
+    holds.set(q.get('path'), { hold: q.get('hold') ?? 'no', status: Number(q.get('status') ?? 0), json: q.get('json'), slow: Number(q.get('slow') ?? 0) })
     return res.writeHead(204).end()
   }
   if (at === '/api/check/count') return res.writeHead(200, { 'content-type': 'text/plain' }).end(String(counts.get(new URL(req.url, 'https://x').searchParams.get('path')) ?? 0))
   counts.set(at, (counts.get(at) ?? 0) + 1)
   if (at === '/api/check/returned') return res.writeHead(200, { 'content-type': 'text/plain' }).end(returned ?? '')
   secrets(req.headers['petalbook-signin'], req.headers.authorization?.slice(7), sessions(req.headers.cookie))
-  const { hold: isHeld = 'no', status } = holds.get(at) ?? {}
+  const { hold: isHeld = 'no', status, json, slow } = holds.get(at) ?? {}
   if (/^\/(api\/(app|login|logout)|oauth|app)\b/.test(at) || 'petalbook-signin' in req.headers) console.log('signs', JSON.stringify({ time: new Date().toISOString().slice(11, 23), method: req.method, at, secret: 'petalbook-signin' in req.headers, bearer: 'authorization' in req.headers, session: /petalbook_session=/.test(req.headers.cookie ?? ''), app: req.headers['petalbook-client'], held: isHeld, status }))
-  if (status) return res.writeHead(status, { 'content-type': 'application/json' }).end('{"error":"not_found"}')
+  if (status) {
+    if (json) holds.delete(at)
+    return res.writeHead(status, { 'content-type': 'application/json' }).end(json ?? '{"error":"not_found"}')
+  }
   const to = req.url.startsWith('/api/check/redirect?') && new URL(req.url, 'https://x').searchParams.get('to')
   if (to) return res.writeHead(307, { location: to }).end()
   if (req.url.startsWith('/api/check/file?')) return void give(req, res)
@@ -83,8 +86,9 @@ const site = createSecure(keys, (req, res) => {
   if (drafts === 'yes' && req.method === 'PUT' && /\/pages\/[^/]+(\/draft)?$/.test(req.url.split('?')[0])) return res.writeHead(503).end()
   const held = req.url === '/api/logout' && hold !== 'no' ? hold : isHeld
   if (held === 'before') return
-  const on = request({ host: '127.0.0.1', port: data, path: req.url, method: req.method, headers: { ...req.headers, host: process.env.REAL ? host : `127.0.0.1:${data}` } }, (from) => {
+  const on = request({ host: '127.0.0.1', port: data, path: req.url, method: req.method, headers: { ...req.headers, host: process.env.REAL ? host : `127.0.0.1:${data}` } }, async (from) => {
     if (held === 'after') return from.resume()
+    if (slow) await new Promise((r) => setTimeout(r, slow))
     secrets(sessions(from.headers['set-cookie']))
     const to = from.headers.location
     if (to?.includes('/app/callback/')) { returned = to; secrets(new URL(to).searchParams.get('code'), new URL(to).searchParams.get('state')) }

@@ -6,19 +6,20 @@ const out = path.resolve(process.env.OUT ?? 'build/checks'), tag = process.env.T
 const size = process.env.FILM_SIZE ?? '540x1200'
 const icon = () => {
   sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
-  const node = [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => /text="PetalBook/.test(n) && /launcher/.test(n))
+  const node = [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => /text="PetalBook"/.test(n) && /launcher/.test(n))
   if (!node) return null
   const [a, b, c, d] = /bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]/.exec(node).slice(1).map(Number)
   return [(a + c) >> 1, (b + d) >> 1]
 }
-/** The list of all apps, with ours in it. */
+/** The list of all apps, with ours in it: by the key for it, or by a swipe where the launcher does not know the key. */
 async function launcher() {
-  sh('input keyevent 3'); await sleep(1200)
   const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').at(-1)).slice(1).map(Number)
-  sh(`input swipe ${w >> 1} ${Math.round(h * 0.75)} ${w >> 1} ${Math.round(h * 0.2)} 250`); await sleep(1500)
-  const at = icon()
-  if (!at) throw new Error('no icon in the launcher')
-  return at
+  for (const open of ['keyevent 284', `swipe ${w >> 1} ${Math.round(h * 0.75)} ${w >> 1} ${Math.round(h * 0.2)} 250`, 'keyevent 284']) {
+    sh('input keyevent 3'); await sleep(1200); sh(`input ${open}`); await sleep(1500)
+    const at = icon()
+    if (at) return at
+  }
+  throw new Error('no icon in the launcher')
 }
 async function film(name, seconds, act) {
   sh(`rm -f /data/local/tmp/f.mp4; screenrecord --size ${size} --bit-rate 16000000 --time-limit ${seconds} /data/local/tmp/f.mp4 >/dev/null 2>&1 &`); await sleep(1200)

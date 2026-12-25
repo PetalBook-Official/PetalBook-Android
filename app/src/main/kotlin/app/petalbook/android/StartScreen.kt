@@ -11,6 +11,7 @@ import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import android.view.animation.AnimationSet
@@ -75,7 +76,13 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
     private fun afterPicture() {
         // A view that is not in the window yet keeps this until it is.
         post {
-            viewTreeObserver.registerFrameCommitCallback { post(::tell) }
+            // Told once the picture is handed over, not once it is drawn: from there on the motion goes on by itself.
+            viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
+                override fun onDraw() {
+                    // It cannot be taken away while it is being called.
+                    post { viewTreeObserver.removeOnDrawListener(this); tell() }
+                }
+            })
             invalidate()
         }
     }

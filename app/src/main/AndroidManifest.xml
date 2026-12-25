@@ -54,11 +54,12 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Return">
+            <!-- Without a port: Android takes 443 here for another address than one that names none, and no browser's link would come. The app looks at the port itself. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="${host}" android:port="${port}" android:path="/app/callback/android" />
+                <data android:scheme="https" android:host="${host}" android:path="/app/callback/android" />
             </intent-filter>
         </activity>
         <!-- Open to nobody but the app that is given the one file. -->

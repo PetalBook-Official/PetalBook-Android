@@ -1,7 +1,9 @@
 package app.petalbook.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserTest {
@@ -19,5 +21,12 @@ class BrowserTest {
         assertEquals(old, Browser.pick(listOf(own, old), "own", "own"))
         assertNull(Browser.pick(listOf(own), "own", "own"))
         assertNull(Browser.pick(emptyList(), null, "own"))
+    }
+
+    /** With one, Android 11 gave the way back to the browser: a link of a browser's names no port, and is not the same to it. */
+    @Test fun theWayBackNamesNoPortInAnyBuild() {
+        val all = java.io.File("src").listFiles()!!.map { java.io.File(it, "AndroidManifest.xml") }.filter { it.exists() }
+        assertTrue(all.any { "/app/callback/android" in it.readText() })
+        for (one in all) assertFalse(one.path, "android:port" in one.readText())
     }
 }

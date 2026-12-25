@@ -16,7 +16,8 @@ const until = async (what, f, ms = 30_000) => { const end = Date.now() + ms; whi
 const direct = (path) => fetch(`http://127.0.0.1:${process.env.CHECK_PORT}${path}`).then((r) => r.text())
 const company = (what) => direct(`/company/check?${what}`)
 const held = (path, what) => direct(`/api/check/hold?path=${path}&${what}`)
-const comeBack = (address, to = `-n ${APP}/app.petalbook.android.ReturnActivity`) => sh(`am start -W -a android.intent.action.VIEW ${to} -d '${address}'`)
+// Not -W: Android 11 waits for ever for a window that this activity never shows.
+const comeBack = (address, to = `-n ${APP}/app.petalbook.android.ReturnActivity`) => sh(`am start -a android.intent.action.VIEW ${to} -d '${address}'`)
 /** What the app holds: whether there is a file, and nothing of it, which is closed to us as well. */
 const file = () => sh(`run-as ${APP} ls no_backup 2>/dev/null || true`).split('\n').filter((f) => /sign-in/.test(f))
 const signedOut = async () => { await open('/login'); if ((await who()) !== null) { await before.out(); await open('/login') } }

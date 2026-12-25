@@ -35,6 +35,15 @@ class ProviderRequestTest {
         assertEquals(ProviderRequest.Answer.Refused("expired"), request.read("$back?error=expired&iss=$OURS"))
     }
 
+    /** Android gives the app any port of its host. Which one is right is said here. */
+    @Test fun aServerWithAPortOfItsOwn() {
+        val ours = "$OURS:8443"
+        val one = ProviderRequest(ours, "a1", "acme", null, null)
+        val state = one.url.substringAfter("&state=").substringBefore('&')
+        assertTrue(one.read("$ours/app/callback/android?code=c&state=$state&iss=$ours") is ProviderRequest.Answer.Code)
+        for (other in listOf(OURS, "$OURS:443", "$OURS:8444")) assertEquals(other, foreign, one.read("$other/app/callback/android?code=c&state=$state&iss=$ours"))
+    }
+
     @Test fun whatWasNotAskedForIsNotTaken() {
         val good = "code=c&state=$state&iss=$OURS"
         for (address in listOf(

@@ -13,6 +13,7 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
@@ -53,6 +54,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private var bar = NavBar()
     private var barWasShown = false
+    /** The page's step that the bar may go with. */
+    private var step: PageStep? = null
     private val barWish = BarWish(Ticker(root)::after) { lay(if (stage.isBusy) BarMove.AT_ONCE else BarMove.SLIDES) }
     private var system = Sides.NONE
     private var keyboard = 0
@@ -201,6 +204,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun resized() {
         gesture.resized()
+        bottomBar.settle()
         pictures.drop()
         camera.shootLater()
     }
@@ -237,6 +241,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun documentStarts() {
         bar = NavBar()
         barWasShown = false
+        step = null
+        bottomBar.settle()
         barWish.forget()
         bottomBar.set(bar)
         hasLayer = false
@@ -388,8 +394,18 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             is Call.Page -> {
                 barWish.isOn(call.page.key)
-                camera.isElsewhere(pictures.page(call.page), slides = !gesture.isWaiting)
+                val before = pictures.current?.index
+                val isOther = pictures.page(call.page)
+                camera.isElsewhere(isOther, slides = !gesture.isWaiting)
+                // Under a picture of ours no page slides.
+                if (isOther) step = if (stage.isBusy) null else PageStep.of(before, call.page.index, SystemClock.uptimeMillis())
                 hides(call.page.isPrivate)
+            }
+            is Call.Slides -> {
+                val now = SystemClock.uptimeMillis()
+                // The page counts by the clock on the wall.
+                fun Long.here() = now - (System.currentTimeMillis() - this)
+                step?.heard(call.does, call.drawn?.here(), call.began?.here(), now)
             }
             is Call.BackDone -> gesture.answered(call.number, call.arrived)
             is Call.WentBack -> back.took(call.press)
@@ -399,11 +415,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             }
             is Call.Bar -> {
                 val first = !barWasShown
+                // A page with the bar and one without it keep another room free. For a dialog or the settings the page stays.
+                val withPage = bar.room != null && call.bar.room != null && bar.room != call.bar.room && step?.run { !isStill && !isOver(SystemClock.uptimeMillis()) } == true
                 bar = call.bar
                 barWish.says(bar.visible)
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
-                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving))
+                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving, withPage))
             }
         }
         return null
@@ -430,7 +448,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         bottomBar.keepClear(system, edges.underBar)
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
         message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar) bottomBar.entriesHeight else 0))
-        bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move)
+        bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
     }

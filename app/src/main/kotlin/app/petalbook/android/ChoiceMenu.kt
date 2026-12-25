@@ -36,6 +36,8 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
 class ChoiceMenu(private val activity: Activity, private val ground: Ground, private val name: CharSequence, choices: List<MenuChoice>, private val anchor: View, private val bar: View, private val chosen: (MenuChoice) -> Unit, private val closed: () -> Unit) {
     private val look = Look.of(ground.dark)
+    /** The icons grow with the words, and the room around both with them. */
+    private val growth = MenuPlace.growth(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LABEL, activity.resources.displayMetrics), dp(LABEL.toInt()).toFloat())
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
     private val card = ScrollView(activity).apply {
         background = GradientDrawable().apply { cornerRadius = dp(CORNER).toFloat(); setColor(look.bar.ground) }
@@ -81,12 +83,12 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
     }.apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(56)
-        setPadding(dp(16), dp(8), dp(24), dp(8))
+        setPadding(dp(16), large(8), dp(24), large(8))
         val picture = iconOf(choice.icon)
-        if (hasPictures) addView(ImageView(activity).apply { setImageResource(picture); imageTintList = ColorStateList.valueOf(look.bar.muted) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
+        if (hasPictures) addView(ImageView(activity).apply { setImageResource(picture); imageTintList = ColorStateList.valueOf(look.bar.muted) }, LinearLayout.LayoutParams(large(24), large(24)).apply { marginEnd = dp(16) })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(line(choice.label, 16f, look.text))
+            addView(line(choice.label, LABEL, look.text))
             choice.detail?.let { addView(line(it, 13f, look.bar.muted)) }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         contentDescription = listOfNotNull(choice.label, choice.detail).joinToString(", ")
@@ -138,7 +140,7 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
             val x = decor[0] - here[0]
             val y = decor[1] - here[1]
             val free = Box(x + insets.left, y + insets.top, x + activity.window.decorView.width - insets.right, y + activity.window.decorView.height - insets.bottom)
-            val most = minOf(dp(WIDEST), maxOf(0, free.right - free.left - 2 * dp(SIDE)))
+            val most = minOf(large(WIDEST), maxOf(0, free.right - free.left - 2 * dp(SIDE)))
             card.measure(MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
             val wide = maxOf(card.measuredWidth, minOf(most, dp(NARROWEST)))
             card.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
@@ -172,9 +174,12 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
     }
 
     private fun dp(value: Int) = activity.dp(value)
+    private fun large(value: Int) = (dp(value) * growth).roundToInt()
 
     companion object {
         private const val CORNER = 16
+        /** In sp. */
+        private const val LABEL = 16f
         private const val NARROWEST = 200
         private const val WIDEST = 320
         /** To the bar, and to the edge of what is free. */

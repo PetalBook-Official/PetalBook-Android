@@ -153,6 +153,12 @@ class FieldWait {
 data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 object MenuPlace {
+    /** Past this an icon would be larger than what it stands beside. The same as in the web's own menus. */
+    private const val MOST = 1.5f
+
+    /** How much larger an icon is beside words of [text] pixels that have [plain] at the usual size of the system's text. */
+    fun growth(text: Float, plain: Float) = (text / plain).coerceIn(1f, MOST)
+
     /** Over the entry from [from] to [to], whose bar begins at [top], inside what is [free]. [gap]: to the bar and to what is above; [side]: to the sides. */
     fun over(from: Int, to: Int, top: Int, free: Box, wide: Int, tall: Int, gap: Int, side: Int): Box {
         val room = free.left + side to free.right - side

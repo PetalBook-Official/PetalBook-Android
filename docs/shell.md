@@ -107,9 +107,9 @@ line for what a choice does, and its ground, corners and place are the device's,
 
 | Part | Measure |
 |---|---|
-| Menu | 200 to 320 dp wide, corners of 16 dp, in the bar's ground, 8 dp over the bar, 12 dp from the sides and clear of the camera. What does not fit scrolls |
+| Menu | 200 to 320 dp wide, wider with large text, corners of 16 dp, in the bar's ground, 8 dp over the bar, 12 dp from the sides and clear of the camera. What does not fit scrolls |
 | A choice | 56 dp high at least; label 16 sp, detail 13 sp, each on two lines at most |
-| Icon | 24 dp, Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
+| Icon | 24 dp, with large text as much larger as the label, 1.5 times at most. Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
 | Disabled | 38 % of the color, and cannot be pressed or reached by the keys |
 | Opens, closes | Grows out of the entry in 200 ms, fades in 100 ms; at once with the system's animations off |
 

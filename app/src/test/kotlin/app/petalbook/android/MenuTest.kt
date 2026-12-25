@@ -185,6 +185,14 @@ class MenuTest {
     /** A phone of 411 × 914 at three pixels to the dp; New is in the middle of its bar. */
     private fun place(wide: Int = 720, tall: Int = 400, from: Int = 540, to: Int = 700, top: Int = 2480) = MenuPlace.over(from, to, top, Box(0, 72, 1233, 2742), wide, tall, 24, 36)
 
+    @Test fun anIconGrowsWithTheWordsButNotWithoutEnd() {
+        assertEquals(1f, MenuPlace.growth(48f, 48f), 0f)
+        assertEquals(1.3f, MenuPlace.growth(62.4f, 48f), 0.001f)
+        assertEquals(1.5f, MenuPlace.growth(96f, 48f), 0f)
+        // Smaller text leaves it as it is.
+        assertEquals(1f, MenuPlace.growth(40.8f, 48f), 0f)
+    }
+
     @Test fun itStandsOverTheMiddleOfItsEntry() = assertEquals(Box(260, 2056, 980, 2456), place())
 
     @Test fun itKeepsClearOfTheEdges() {

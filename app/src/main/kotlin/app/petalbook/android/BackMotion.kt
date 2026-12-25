@@ -25,6 +25,9 @@ enum class BackMotion {
         FADE -> REST.copy(alpha = 1 - progress)
     }
 
+    /** How it moves once the finger lets go. */
+    val lets get() = if (this == LITTLE) Moving.BACK_ASKS else Moving.BACK
+
     /** Where it ends when the page goes. */
     val gone get() = when (this) {
         STILL, LITTLE -> REST
@@ -46,8 +49,9 @@ enum class BackMotion {
 
     companion object {
         val REST = Look(0f, 1f, 0f, 0f)
-        private const val BEHIND = 0.25f
-        private const val SHADE = 0.25f
+        /** As the web has the page below while another slides over it. */
+        private const val BEHIND = 1f / 3
+        private const val SHADE = 0.1f
         private const val PART = 0.12f
 
         fun of(isWide: Boolean, animates: Boolean, asks: Boolean, isKnown: Boolean) = when {

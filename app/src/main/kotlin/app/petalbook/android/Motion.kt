@@ -54,7 +54,13 @@ enum class Moving(private val timing: Timing) {
     MENU_GOES(Timing(Motion.BASE, Motion.OUT)),
     /** The bar, where it does not go with its page: as a sheet. */
     BAR_COMES(Timing(Motion.RISE, Motion.MOVE)),
-    BAR_GOES(Timing(Motion.SINK, Motion.MOVE));
+    BAR_GOES(Timing(Motion.SINK, Motion.MOVE)),
+    /** Back, once the finger lets go: the page goes on, or comes back. */
+    BACK(Timing(Motion.BASE, Motion.ENTER)),
+    /** And where it only gave way, as it would ask first. */
+    BACK_ASKS(Timing(Motion.FAST, Motion.ENTER)),
+    /** The picture that fades off the page that has arrived. */
+    LIFT(Timing(Motion.FAST, Motion.OUT));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

@@ -227,6 +227,10 @@ What counts is what the page had said when the finger came down: a touch can clo
 | `shell`, no picture of the page itself | Nothing: it would be blank once the finger lets go. So it is while a page may still slide in (twice its `ms`: 0.8 s with 400), and for one that shows a secret; and for a finger that comes down within 1 s of a tap, as that may have opened a page that has not said so yet. `nav.back` goes without `began`, and the page draws its own way back. Until that is done nothing else goes with a finger: twice the `ms` of the page after `arrived`, 4 s at the most |
 | `shell`, `asks` | The page, 16 dp at most, and back to its place |
 
+The page before stands as it does under a page that slides: a third of the width aside and 10 % darker. Once the finger
+lets go, the page goes on or comes back in 200 ms (`cubic-bezier(0.22, 1, 0.36, 1)`), in 150 where it only gave way as it
+would ask first, and the picture over the page that has arrived fades in 150.
+
 From 768 dp on nothing goes sideways: the page fades. With the system's animations off nothing is drawn at all, and
 `nav.back` goes without `began`.
 

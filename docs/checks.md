@@ -134,9 +134,17 @@ were switched on by hand: Android's own check needs the key's fingerprint at the
 | Text of one person that is not sent, kept at the web's question, and another person on the same page | The second sees and sends nothing. The first has it again, and it reaches the server |
 | More devices in a day than the server allows | The page says that the limit is reached |
 | The file with the credential damaged | The page goes on while its session holds; then the sign-in page. Nobody knows any more whose it was, so the next sign-in clears what is stored, but for unsent text |
+| Signed out with that file damaged | Out at once; the page's session ends on the server. The device stays in the list there |
+| Nothing can be written to the app's folder (it was made read-only) at a sign-in | "The sign-in could not be completed"; the server was never asked to complete it. Once there is room, the next try works |
+| The same, only after the server has completed it | The same words. A minute later, still without room, the server is told to end that device |
+| A temporary password, and more than ten minutes until there is a new one ¹ | The page asks for the password again, takes the new one and goes on signed in |
+| The app's sign-in gone between its beginning and the password ² | The page begins once more by itself, and the person is signed in to the app |
 | Android's keystore service stopped, then the app started | It starts, and the page says "This part could not be loaded. Try again", which does not name the reason. Opened again with the service running, the person is signed in, before and after a restart of the phone. Before `9bf86f2` the app ended itself at the start |
 | Signed out while the service is stopped | Out at once and for good; the server hears of the token once the service is back |
 | A script of the page hands over bodies or sends the sign-in's requests itself | With no sign-in open the app takes none. With one open only the requests of the sign-in are carried, each body once; the app's own addresses are refused, and a secret made up by the page is not passed on |
+
+¹ The refusal was made up by the server in the middle, once; what the page then asks is answered by the server itself. That the server refuses like that after ten minutes, and what it then takes, was seen without a phone.
+² Made to happen by a script in the page.
 
 Not looked at: whether the page that is open when the keystore comes back goes on by itself.
 

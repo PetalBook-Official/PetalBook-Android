@@ -92,8 +92,8 @@ const checks = {
     stop(); start(HOME); const p = await page(); await sleep(3000); await p.run(async () => { await fetch('/api/logout', { method: 'POST' }) }); await sleep(3000); p.close(); await cold('signedout')
   },
   async away() {
-    start(HOME); const p = await page(); await atHome(p); await sleep(2500); const at = await launcher()
-    await film('away', 5, () => press(at)); note('back from the background', { same: await p.run(() => location.pathname), up: up() }); p.close()
+    start(HOME); const p = await page(); await atHome(p); await sleep(2500); p.close(); const at = await launcher(), was = sh(`pidof ${APP}`)
+    await film('away', 5, () => press(at)); note('back from the background', { sameProcess: was === sh(`pidof ${APP}`), up: up() })
   },
   /** Ended by the system in the background, opened again. */
   async restored() {
@@ -107,10 +107,10 @@ const checks = {
   },
   /** The page's process ends once, and twice, before the page has said anything. */
   async crash() {
-    await server('2000')
     for (const times of [1, 2]) {
+      await server(times === 1 ? '500' : '2000')
       stop(); await sleep(800); const at = await launcher(), said = []
-      await film(`crash-${times}`, 14, async () => {
+      await film(`crash-${times}`, 30, async () => {
         press(at)
         for (let i = 0; i < times; i++) { const p = await page(); said.push(up()); p.send('Page.crash').catch(() => {}); await sleep(2500); p.close(); said.push(up()) }
       })

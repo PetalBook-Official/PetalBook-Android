@@ -128,6 +128,12 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         changed()
     }
 
+    /** Also with a window that another takes the place of: that one has a mark of its own. */
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        start.gone()
+    }
+
     override fun onDraw(canvas: Canvas) {
         // The middle of the window, whatever that becomes meanwhile.
         val side = minOf((SIDE * resources.displayMetrics.density).roundToInt(), width, height)

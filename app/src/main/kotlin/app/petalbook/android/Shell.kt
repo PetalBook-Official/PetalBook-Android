@@ -49,7 +49,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var lastMenu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::forgetPerson, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::forgetPerson, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after) { retry.pictured() }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
@@ -394,6 +394,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         if (unsupported?.isShowing == true) return
         unsupported = Card(activity, ground, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
     }
+
+    /** Not before the window has its size: the app may have been started for this. */
+    private fun sayLate() { root.post { if (isSeen) message.show(R.string.sign_in_late, "", android.R.string.ok, ground) {} } }
 
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 

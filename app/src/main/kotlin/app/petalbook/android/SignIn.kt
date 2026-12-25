@@ -35,6 +35,8 @@ class SignIn(
     /** Opens the page anew, which then goes on with the sign-in that it finds. */
     private val looksAgain: () -> Unit,
     private val unsupported: () -> Unit,
+    /** Somebody comes back from a provider to a sign-in that is not there any more, and is not signed in. */
+    private val saysLate: () -> Unit,
 ) {
     private val browser = Browser(activity)
     private val kept = activity.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
@@ -331,9 +333,16 @@ class SignIn(
     }
 
     /** The app is in front, or something is over it. */
-    fun inFront(isInFront: Boolean) = if (isInFront) outside.returned() else outside.left()
+    fun inFront(isInFront: Boolean) {
+        if (!isInFront) return outside.left()
+        outside.returned()
+        if (late.take()) leaver.execute { if (app.isNobody()) main(saysLate) }
+    }
 
-    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data, outside::answered)
+    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data) { address ->
+        // An Auth Tab gives its address to the app that Android has started anew, too.
+        if (address == null || outside.isOpen) outside.answered(address) else late.comes(address, outside, app)
+    }
 
     enum class Step {
         IN, OUT, DELETION;
@@ -375,8 +384,9 @@ class SignIn(
         // One for the whole app, not for each window: two would renew the same credential beside each other.
         private var one: AppSignIn? = null
         private var trips: Outside? = null
-        /** Whether an open sign-in has asked for this address. Then it goes on with it. */
-        fun takes(address: String) = trips?.takes(address) == true
+        private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
+        /** Whether the app is to come to the front for this address: an open sign-in has asked for it and goes on with it, or none is open. */
+        fun comes(address: String) = trips?.takes(address) == true || late.comes(address, trips, one)
         /** Asks the server, one after the other. */
         private val working = Executors.newSingleThreadExecutor()
         /** Tells the server what has ended here. Nothing waits for it. */

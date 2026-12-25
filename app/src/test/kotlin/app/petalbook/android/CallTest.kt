@@ -66,7 +66,7 @@ class CallTest {
     }
 
     @Test fun whatIsNotMadeIsUnsupported() {
-        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
+        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "app.show", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
         // But the word that the sign-out takes `keep`, which is no call.
         for (name in Call.names - "account.signOut.keep") assertTrue(name, refused(name) != "unsupported")

@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 242, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 352, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -298,6 +298,75 @@ In 3 more openings with the repair the app stayed open all the time: neither cam
 in 10 openings before the event and 10 with it. With so few, one of ten and four of nine may be chance. The system says that height to
 any app: it is in the window's insets, 2095 of 2400 of its pixels, until the keyboard stands.
 
+### The start of the app
+
+Not tried on a real phone. With `tools/checks/start.mjs`: the icon is pressed in the launcher, the screen is filmed, and each picture of the film is looked at. Core
+`9cc2cd64`, for the first two rows and the last three `5b9a039f` or `9f8cf88b`. Other work kept the computer busy at the same time, so times are far longer than on a
+phone, and what was timed is not given as a measure. A build with log lines said what took the mark away.
+
+Android 17, WebView 149:
+
+| What | Result |
+|---|---|
+| Cold, five times | Launcher, the red ground, the bud, the leaves, the mark at rest. No picture of another colour between. The motion begins after the system has handed its own screen over, each time |
+| Dark, twice | The same red. The films end while the mark still stands |
+| A page that takes 2.5 s for each answer | The mark stands until the page is there, then fades over it |
+| A server that never answers | The mark leaves by `app.shown`, over the words that it takes long and a button. Then the page that says the app cannot be reached, with nothing blank before it |
+| The system's animations off | The whole mark from its first picture on, then the fade |
+| Back from the background | The page as it was, no mark |
+| The page's process ends once | The mark stays, the page is loaded again, says `app.shown`, and the mark leaves by it. Tried with 60 s in place of the ten, as the emulator needs longer than that for loading twice |
+| It ends twice | The page that says it could not be loaded, and the mark gives way to it |
+| The window is made anew in the middle | The mark stands in the new one at rest, and leaves by the new page's `app.shown` |
+| No camera cutout and six shapes of one, upright and on the side | The ground to every edge, the mark in the middle. In 2 of 14 pictures the emulator had not turned as asked, so *none* on its side and *tall* upright are missing |
+| A fold: started folded and open; opened and folded while the mark stands | The ground to every edge and the mark, 96 × 108 dp, in the middle of the window each time; the motion begins once for each start. The steps between the two sizes were not filmed |
+| A tablet, both ways up; windows of 320 × 220 and 411 × 700 dp on it | The same. The smaller one was asked for as 200 × 200 |
+| A question of the system over the mark | None can come: the app asks Android for no permission |
+| Pressed three times while the mark stands, on the page and on the bar | The page hears nothing. In the same places afterwards it hears all three |
+| Back while the mark stands | Leaves the app |
+| A question of the page; a WebView that is too old; signed out | The mark still stands under the question; it gives way to the page that asks for an update; it fades over the page for signing in |
+
+Started by `adb`, by an intent of another app and from the list of recent apps after the process had ended, the system showed a screen of its own
+on Android 17 as well, and handed it over: the same as from the launcher. A start without one was not found.
+
+Android 11, WebView 147. The first four rows with the order that is in the app now, the others with the one before it, in which only the motion began earlier:
+
+| What | Result |
+|---|---|
+| Cold, light and dark | Launcher, the red ground, the bud, the leaves, the mark at rest, the page. No picture of another colour between |
+| Started by `adb`, by an intent of another app, from the recent apps after the process had ended | The same |
+| Signed out | It fades over the page for signing in |
+| The system's animations off | The whole mark at once, then the fade |
+| No network; a server that never answers | The page that says the app cannot be reached; for the silent server the mark leaves after ten seconds, over what the page has until then |
+| Back, and three presses while the mark stands | As on Android 17 |
+| The page's process ends once and twice | As on Android 17 |
+
+**On Android 11 the page comes first, and the motion later.** The system fades its own screen out after the window's first picture and does not say so.
+At first the motion began at once, and nobody saw the bud grow: the mark only faded in, almost finished. There are two ways to put that right: page and motion
+both wait for 300 ms, or the page is made at once and the motion waits. Making the page holds the main thread, so in the second way the motion sets
+out only when that is over, and the ground stands empty for longer. Cold starts in turns on an emulator with other work on the computer, medians in ms, from
+the system's own entry of the start (the mark first seen: in the film, from the press):
+
+| | Before | Both wait | Page first |
+|---|---|---|---|
+| **6 starts each,** load of the computer | 5.8 | 5.6 | 4.9 |
+| The page begins, after the first picture | 668 | 1184 | 708 |
+| The mark is first seen | 1030, almost finished | 1447 | 1730 |
+| The mark is gone | 6979 | 7424 | 7401 |
+| **8 starts each,** without a pause that only the debug build has: load | 11.4 | | 10.4 |
+| The page begins, after the first picture | 911 | | 832 |
+| The mark is first seen | 1382, almost finished | | 2509 |
+| Longest gap between two pictures of the motion | 64, in 2 or 3 pictures | | 110, in 6 |
+| The mark is gone | 10486 | | 10771 |
+
+In pairs, *page first* was slower than *before* 7 times and quicker 7 times, by 16 ms in the median; single pairs differ by seconds, so a small difference would
+not show. The app has *page first*. On a phone all of this is far shorter, but how much was not measured: should the ground stand empty for too long there, the
+other way is the one to take (`StartScreen.waitForTheSystem`: `tell` only with the motion).
+
+In two films of an earlier build, in which the mark set out while the system's screen was still there, a black strip as high as the status
+bar was seen for a moment. It was in none of 24 films after that was put right, and its cause is not known.
+
+**Not proven:** how smooth the motion is and what it costs in time on a phone, and that the page comes no later than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is).
+
 ### With the finger
 
 Android 17, WebView 149, with injected touches.
@@ -447,6 +516,6 @@ For signing in, the server is PetalBook's own, in accounts mode with `--public-u
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,
-`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh` and `sizes.mjs <check>…`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
+`slow.mjs`, `start.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh` and `sizes.mjs <check>…`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
 what they found to `results.jsonl`, beside the pictures. `scripts/dev-server.sh off` ends the debug builds' talk to this
 computer.

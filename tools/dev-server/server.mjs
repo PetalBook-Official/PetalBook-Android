@@ -5,9 +5,10 @@
 // `id.<host>` is a made-up company's sign-in (provider.mjs), for a server that is told to use it.
 //   node tools/dev-server/server.mjs [port] [port of the server with the data] [port for the checks: /api/check/… and /company/check without the page]
 // For the checks: /api/check/logout?hold=before|after|no has the next sign-outs wait for ever, before the server hears of them or
-// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/redirect?to=… sends on to another address, and the site `elsewhere.<host>`, or another port of the
-// host, prints what reaches it. /api/check/file?size=… is a file to save: name, type, status; seconds, how long it takes; cut, the byte
+// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/redirect?to=… sends on to another address, and the site
+// `elsewhere.<host>`, or another port of the host, prints what reaches it. /api/check/file?size=… is a file to save: name, type, status; seconds, how long it takes; cut, the byte
 // after which the line breaks, with once=yes the first time only, or with stalls=yes says nothing more; length=no, its size is not said. It prints whether the session came along.
+// And for this computer itself, not through the app: http://127.0.0.1:<port>/slow?ms=… has every answer wait that long, with ms=never for ever.
 // SECRETS names a file outside the repository that gets every token, session and code that passes, so that they can be looked for in the
 // phone's log (made-up accounts only); /api/check/returned gives the last address a provider's sign-in came back with.
 // /api/check/hold?path=…&hold=before|after|no does the same for any one path, and status=404 (or another) answers it in the server's place:
@@ -45,7 +46,7 @@ async function give(req, res) {
   else res.end()
 }
 
-let hold = 'no', drafts = 'no'
+let hold = 'no', drafts = 'no', pause = '0'
 const holds = new Map()
 let returned = null
 const counts = new Map()
@@ -53,7 +54,7 @@ const secrets = (...all) => { for (const s of all.flat()) if (process.env.SECRET
 const sessions = (cookies) => [cookies ?? []].flat().map((c) => /petalbook_session=([^;]+)/.exec(c)?.[1])
 /** Every string of an answer that a person or a page must not find. */
 const inside = (text) => { try { const { secret, access_token, refresh_token } = JSON.parse(text); return [secret, access_token, refresh_token] } catch { return [] } }
-const site = createSecure(keys, (req, res) => {
+const site = createSecure(keys, async (req, res) => {
   // The interface is in the app: whatever else is asked for here is a fault of the app.
   if (!/^\/(api|oauth|app\/callback|\.well-known)\//.test(req.url)) return res.writeHead(404).end()
   const at = req.url.split('?')[0]
@@ -83,6 +84,8 @@ const site = createSecure(keys, (req, res) => {
     drafts = req.url.split('=')[1]
     return res.writeHead(204).end()
   }
+  if (pause === 'never') return
+  if (pause !== '0') await new Promise((r) => setTimeout(r, Number(pause)))
   if (drafts === 'yes' && req.method === 'PUT' && /\/pages\/[^/]+(\/draft)?$/.test(req.url.split('?')[0])) return res.writeHead(503).end()
   const held = req.url === '/api/logout' && hold !== 'no' ? hold : isHeld
   if (held === 'before') return
@@ -114,7 +117,11 @@ if (checkPort)
     else if (req.url.startsWith('/api/check/')) site.emit('request', req, res)
     else res.writeHead(404).end()
   }).listen(checkPort, '127.0.0.1')
-const proxy = createServer((_, res) => res.writeHead(403).end())
+const proxy = createServer((req, res) => {
+  if (!req.url.startsWith('/slow?ms=')) return res.writeHead(403).end()
+  pause = req.url.split('=')[1]
+  res.writeHead(204).end()
+})
 proxy.on('connect', (req, socket, head) => {
   socket.on('error', () => {})
   const [name, asked] = req.url.split(':')

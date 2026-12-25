@@ -64,21 +64,27 @@ names and icons come from Core's `navEntries.json` in the package; an app withou
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
 - The names are in the system's language. The web's are in the account's; the two can differ.
 
-It looks and moves as Material 3's navigation bar in the low form, drawn with plain views, in our colors and not the ones
-of the wallpaper (`Look.Bar`):
+It floats over the page, drawn with plain views, in our colors and not the ones of the wallpaper (`Look.Bar`):
 
 | Part | Measure |
 |---|---|
-| Bar | 64 dp and what is under it, no line. Its ground reaches the window's lower edge and sides, also under the three buttons |
-| Pill behind the chosen icon | 56 × 32 dp, 6 dp from the top |
-| Icon | 24 dp, filled where chosen |
-| Name | 12 sp, 14 dp at most however large the system's text is; semibold where chosen |
-| Count | 16 dp high, over the icon's upper right |
-| A press | A ripple in the pill's shape |
+| Capsule | 64 dp high with fully round ends, no line, a soft shadow. 16 dp from the window's sides, 12 in a window narrower than 360 dp, and 480 dp wide at most, in the middle. 8 dp above the system's bar |
+| Behind it | The page fades into the bar's ground, from 48 dp above the system's bar down to the window's lower edge. The three buttons of the system stand on the full ground |
+| Ground of the chosen entry | As wide as the entry (a fifth of the capsule without 8 dp), 56 dp high, corners of 28 dp, 4 dp from the capsule's edge |
+| Icon | 24 dp, 10 dp from the top, filled where chosen |
+| Name | 36 dp from the top. 12 sp, 14 dp at most however large the system's text is, semibold where chosen. If the longest name does not fit in its entry, all are smaller, 10 dp at least |
+| Count | 16 dp high, 6 dp from the top, over the icon's upper right |
+| A press | A ripple in the shape of the chosen entry's ground |
 
-The pill grows sideways out of the icon's middle, from 40 % of its width, in 500 ms with Material's emphasized easing. It is
-fully seen after the first fifth of that, and the one before is gone by then (`Pill`). With the system's animations off it
-is there at once.
+`insets.bottom` counts 80 dp for it over the system's bar: 8 under it, the capsule, and 8 above. Only the capsule takes a finger;
+beside it, also beside its round ends, the page does.
+
+The screen's round corners come from the system (`RoundedCorner`, from Android 12 on; before, there is no saying). Where one would cut the
+capsule or come nearer to it than 8 dp, the capsule stands further in on that side. No device and no measure of one is in the code: `BarPlace`
+works all of this out, and its test has made-up windows and corners.
+
+The ground of the chosen entry fades in and the one before fades out, in 500 ms with Material's emphasized easing. With the system's animations
+off it is there at once.
 
 Where the web slides one page over another, and one of the two has no bar, the bar goes with the page it belongs to, as Core's
 own bar does in a browser (`BarSlide`). How long and by which curve the page says itself (`ms`, `curve`; `Pace`). Where it says neither, or what cannot be (`ms`
@@ -109,7 +115,7 @@ line for what a choice does, and its ground, corners and place are the device's,
 
 | Part | Measure |
 |---|---|
-| Menu | 200 to 320 dp wide, wider with large text, corners of 16 dp, in the bar's ground, 8 dp over the bar, 12 dp from the sides and clear of the camera. What does not fit scrolls |
+| Menu | 200 to 320 dp wide, wider with large text, corners of 16 dp, in the bar's ground, 10 dp over the capsule, 12 dp from the sides and clear of the camera. What does not fit scrolls |
 | A choice | 56 dp high at least; label 16 sp, detail 13 sp, each on two lines at most |
 | Icon | 24 dp, with large text as much larger as the label, 1.5 times at most. Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
 | Disabled | 38 % of the color, and cannot be pressed or reached by the keys |

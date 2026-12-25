@@ -38,16 +38,15 @@ data class Slide(val opens: Boolean, val began: Long)
  * the page before; else back. [said]: when the app heard of it.
  */
 class PageStep(val opens: Boolean, began: Long, private val said: Long) {
-    /** When it began. (Whoever sets the clock moves nothing.) */
+    /** When the web asked for it, and once it is seen, since when. (Whoever sets the clock moves nothing.) */
     var began = began.coerceIn(said - LONGEST, said)
         private set
     private var isSeen = false
 
-    /** The web view has a new picture. A slow page has its first one late, and then still shows the slide from its beginning. */
+    /** The web view has a new picture. The first one shows the page where it starts, 30 ms after it was asked for or 300. */
     fun pictured(now: Long) {
-        if (isSeen) return
+        if (!isSeen) began = maxOf(began, now)
         isSeen = true
-        began = maxOf(began, now - MOMENT)
     }
 
     /** By now the web has ended it, whatever became of it. */
@@ -55,6 +54,5 @@ class PageStep(val opens: Boolean, began: Long, private val said: Long) {
 
     companion object {
         const val LONGEST = 640L
-        const val MOMENT = 48L
     }
 }

@@ -83,8 +83,8 @@ own bar does in a browser (`BarSlide`): 320 ms, `cubic-bezier(0.32, 0.72, 0, 1)`
 third of the width, 10 % darker, and is seen as far as that page does not cover it; back is the same the other way round. The bar
 of a page that comes in over a document moves the whole width with it. Turned round halfway it goes on from where it is. Between
 two pages that both have it, it stays. `nav.page` says which way a page goes and when it began (`how`, `began`); where it says neither,
-nothing goes with the page. The bar moves only in frames in which the web view has a new picture, so that it is never far ahead of a
-slow page, and one whose first picture comes late takes the bar's beginning along (`PageStep`). By the finger, the bar is part of the page's
+nothing goes with the page. The motion is seen later than it began, by 30 ms or by 300 where the page is
+slow: the bar starts with the web view's first new picture after it, and moves only in frames in which there is another one (`PageStep`). By the finger, the bar is part of the page's
 [picture](#back) and follows it.
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or

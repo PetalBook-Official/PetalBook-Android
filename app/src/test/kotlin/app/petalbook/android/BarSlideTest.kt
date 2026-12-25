@@ -39,20 +39,14 @@ class BarSlideTest {
         assertEquals(HERE, BarSlide.at(HERE, away, -5))
     }
 
-    @Test fun aSlideBeginsWhenThePageSays() {
+    @Test fun aSlideBeginsWithThePagesFirstPicture() {
         val step = PageStep(true, 990, 1000)
-        step.pictured(1010)
-        step.pictured(1200)
         assertEquals(990L, step.began)
+        step.pictured(1030)
+        step.pictured(1200)
+        assertEquals(1030L, step.began)
         assertFalse(step.isOver(1000 + PageStep.LONGEST))
         assertTrue(step.isOver(1001 + PageStep.LONGEST))
-    }
-
-    @Test fun aLatePictureIsNotSkippedOver() {
-        val step = PageStep(true, 990, 1000)
-        step.pictured(1300)
-        step.pictured(1400)
-        assertEquals(1300 - PageStep.MOMENT, step.began)
     }
 
     @Test fun aClockThatWasSetIsNotFollowed() {

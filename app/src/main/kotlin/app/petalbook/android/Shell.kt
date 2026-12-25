@@ -63,8 +63,6 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val barWish = BarWish(Ticker(root)::after) { lay(if (stage.isBusy) BarMove.AT_ONCE else BarMove.SLIDES) }
     private var system = Sides.NONE
     private var keyboard = 0
-    /** How much of the window's lower edge are buttons of the system. */
-    private var buttons = 0
     private var corners = Corner.NONE to Corner.NONE
     /** What of it lies over the page. */
     private var overPage = 0
@@ -130,7 +128,6 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             val insets = believed(said)
             val bars = insets.getInsets(BARS)
             system = Sides(bars.left, bars.top, bars.right, bars.bottom)
-            buttons = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
             corners = corner(insets, true) to corner(insets, false)
             val wasTyping = isTyping
             keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
@@ -524,7 +521,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         val edges = Edges.of(window, bar.copy(visible = barWish.isWanted), bottomBar.room, barWasShown)
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
-        bottomBar.keepClear(system, edges.underBar, buttons, corners)
+        bottomBar.keepClear(system, edges.underBar, corners)
         bottomBar.isCovered = edges.isBarCovered
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
         message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.room else 0))

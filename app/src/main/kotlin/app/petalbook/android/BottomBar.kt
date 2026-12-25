@@ -69,8 +69,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     val room = dp(BarPlace.ROOM)
     /** The system's bar, or the strip of a keyboard on the desk. */
     private var under = 0
-    /** The buttons of the system's bar, which stand on a full ground. */
-    private var buttons = 0
     private var shade = 0f
     private var sides = Sides.NONE
     private var corners = Corner.NONE to Corner.NONE
@@ -79,16 +77,12 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private val fade = object : Drawable() {
         private val paint = Paint()
         override fun draw(canvas: Canvas) {
-            val end = (bounds.bottom - buttons).toFloat()
-            val from = (bounds.bottom - under - dp(FADE)).toFloat()
+            val end = (bounds.bottom - under).toFloat()
+            val from = end - dp(FADE)
             val color = shaded(look.bar.ground)
-            if (end > from) {
-                paint.shader = LinearGradient(0f, from, 0f, end, color and 0x00FFFFFF, color, Shader.TileMode.CLAMP)
-                canvas.drawRect(bounds.left.toFloat(), from, bounds.right.toFloat(), end, paint)
-            }
-            paint.shader = null
-            paint.color = color
-            canvas.drawRect(bounds.left.toFloat(), maxOf(from, end), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
+            // Clamped: full from the system's bar down.
+            paint.shader = LinearGradient(0f, from, 0f, end, color and 0x00FFFFFF, color, Shader.TileMode.CLAMP)
+            canvas.drawRect(bounds.left.toFloat(), from, bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
         }
         override fun setAlpha(alpha: Int) = Unit
         override fun setColorFilter(filter: ColorFilter?) = Unit
@@ -140,15 +134,16 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     fun paint(ground: Ground) {
         look = Look.of(ground.dark)
         capsule.background = GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor(look.bar.ground) }
+        // Soft: on a light page as light as this, on a dark one there is little to see of it anyway.
+        capsule.outlineSpotShadowColor = if (ground.dark) 0xFF000000.toInt() else 0xB0000000.toInt()
         fade.invalidateSelf()
         draw()
     }
 
-    /** [buttons]: how much of what is [under] it are buttons of the system. */
-    fun keepClear(sides: Sides, under: Int, buttons: Int, corners: Pair<Corner, Corner>) {
+    /** [sides]: what the system has beside it. [under]: what it has under it. */
+    fun keepClear(sides: Sides, under: Int, corners: Pair<Corner, Corner>) {
         this.sides = sides
         this.under = under
-        this.buttons = buttons
         this.corners = corners
         val tall = under + dp(BarPlace.GAP + BarPlace.HEIGHT + OVER)
         if (layoutParams.height != tall) layoutParams = layoutParams.apply { height = tall }

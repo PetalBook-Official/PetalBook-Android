@@ -69,7 +69,7 @@ It floats over the page, drawn with plain views, in our colors and not the ones 
 | Part | Measure |
 |---|---|
 | Capsule | 64 dp high with fully round ends, no line, a soft shadow. 16 dp from the window's sides, 12 in a window narrower than 360 dp, and 480 dp wide at most, in the middle. 8 dp above the system's bar |
-| Behind it | The page fades into the bar's ground, from 48 dp above the system's bar down to the window's lower edge. The three buttons of the system stand on the full ground |
+| Behind it | The page fades into the bar's ground, from 48 dp above the system's bar, and is wholly covered from there to the window's lower edge, also behind the system's three buttons |
 | Ground of the chosen entry | As wide as the entry (a fifth of the capsule without 8 dp), 56 dp high, corners of 28 dp, 4 dp from the capsule's edge |
 | Icon | 24 dp, 10 dp from the top, filled where chosen |
 | Name | 36 dp from the top. 12 sp, 14 dp at most however large the system's text is, semibold where chosen. If the longest name does not fit in its entry, all are smaller, 10 dp at least |

@@ -30,6 +30,16 @@ class BarPlaceTest {
         assertEquals(0, across(100, Sides(60, 0, 60, 0)).run { last - first })
     }
 
+    /** Counted from the left, whatever way the language is written: the buttons are at the side where they are. */
+    @Test fun aWindowTurnedRoundHasTheMirroredPlace() {
+        for (width in listOf(320, 360, 412, 600, 711)) for (side in listOf(0, 48, 90)) {
+            val one = across(width, Sides(side, 0, 0, 0), left = Corner(80, 80, 80), right = Corner.NONE, under = 0)
+            val other = across(width, Sides(0, 0, side, 0), left = Corner.NONE, right = Corner(80, 80, 80), under = 0)
+            assertEquals(one.last - one.first, other.last - other.first)
+            assertEquals("$width $side", width - one.last.toDouble(), other.first.toDouble(), 1.0)
+        }
+    }
+
     private fun round(radius: Int) = Corner(radius, radius, radius)
     /** How far the capsule's round end is from the corner of the screen. */
     private fun gap(radius: Int, side: Int, under: Int): Double {

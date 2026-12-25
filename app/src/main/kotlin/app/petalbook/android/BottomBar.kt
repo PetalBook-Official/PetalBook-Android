@@ -111,12 +111,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         capsule.isClickable = true
         capsule.isFocusable = false
         capsule.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(capsule, LayoutParams(0, dp(BarPlace.HEIGHT), Gravity.BOTTOM or Gravity.LEFT))
+        addView(capsule, placeOfCapsule())
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = INVISIBLE
         items.forEach { capsule.addView(it, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)) }
         name()
     }
+
+    @SuppressLint("RtlHardcoded") // Counted from the left in every language: the screen's corners and cutouts do not change sides.
+    private fun placeOfCapsule() = LayoutParams(0, dp(BarPlace.HEIGHT), Gravity.BOTTOM or Gravity.LEFT)
 
     /** The names are in the language of the system; the page's is the account's. */
     fun name() {

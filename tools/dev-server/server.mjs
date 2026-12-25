@@ -70,7 +70,7 @@ const site = createSecure(keys, (req, res) => {
   if (/^\/(api\/(app|login|logout)|oauth|app)\b/.test(at) || 'petalbook-signin' in req.headers) console.log('signs', JSON.stringify({ time: new Date().toISOString().slice(11, 23), method: req.method, at, secret: 'petalbook-signin' in req.headers, bearer: 'authorization' in req.headers, session: /petalbook_session=/.test(req.headers.cookie ?? ''), app: req.headers['petalbook-client'], held: isHeld, status }))
   if (status) {
     if (json) holds.delete(at)
-    return res.writeHead(status, { 'content-type': 'application/json' }).end(json ?? '{"error":"not_found"}')
+    return res.writeHead(status, { 'content-type': 'application/json', 'petalbook-api': '1' }).end(json ?? '{"error":"not_found"}')
   }
   const to = req.url.startsWith('/api/check/redirect?') && new URL(req.url, 'https://x').searchParams.get('to')
   if (to) return res.writeHead(307, { location: to }).end()

@@ -123,6 +123,14 @@ const checks = {
     await field('[role=dialog] input[type=password]'); await type(dan.password); await run(() => document.querySelector('[role=dialog] input[type=password]').form.requestSubmit()); await until('home', async () => (await run(() => document.querySelectorAll('input[type=password]').length)) === 0); await sleep(4000); await home()
     note('with the new one', { who: await who(), at: await at(), file: file() }); await again(); note('after another start', { who: await who() }); await before.out(); as('ann')
   },
+  /** The app's sign-in is gone between its beginning and the password: the page has to begin once more, and no session of a browser is made. */
+  async dropped() {
+    await signedOut(); await enter()
+    await held('/api/session', `status=409&json=${encodeURIComponent('{"error":"signin_expired"}')}`); const count = () => direct('/api/check/count?path=/api/app/signin').then(Number), seen = await count()
+    await run(() => { const as = window.fetch; window.fetch = async (at, how) => { if (at === '/api/login') { window.fetch = as; window.__said = [(await as('/api/session')).status]; const answer = await as(at, how); window.__said.push(answer.status, await answer.clone().text()); return answer } return as(at, how) } })
+    await submit(); await sleep(1500); const said = await run(() => window.__said); await home()
+    note('dropped', { said, begun: (await count()) - seen, who: await who(), file: file(), cookies: (await cookies()).map((c) => c.name) }); await again(); note('after another start', { who: await who() })
+  },
   /** Addresses that nobody asked for, from another app: before, while and after a sign-in is open. */
   async foreign() {
     await signedOut(); const bad = `${HOST}/app/callback/android?code=forged&state=forged&iss=${encodeURIComponent(HOST)}`

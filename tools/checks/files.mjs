@@ -65,7 +65,8 @@ const sumOfSaved = (name) => sh(`sha256sum ${quote(`/sdcard/Download/${name}`)}`
 const empty = () => sh('rm -rf /sdcard/Download/* /sdcard/Download/.pending*; content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true')
 const state = () => p.run(() => window.petalbookShell.call('downloads.state', {}))
 const list = () => { try { return JSON.parse(sh(`run-as ${APP} cat shared_prefs/downloads.xml`).match(/name="list">([^<]*)</)[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')) } catch { return [] } }
-const settled = (ms = 60_000) => waitFor('the download', async () => { const s = await state(); return s.state !== 'active' && s }, ms)
+/** The list is on the disk, where these checks read it, a moment after the page has heard. */
+const settled = async (ms = 60_000) => { const s = await waitFor('the download', async () => { const s = await state(); return s.state !== 'active' && s }, ms); await sleep(500); return s }
 /** Presses a link of the page's, as its own code makes them. */
 const link = (href, name) => p.touched(`() => { const a = document.createElement('a'); a.href = ${JSON.stringify(href)}; a.download = ${JSON.stringify(name ?? '')}; document.body.append(a); a.click(); a.remove() }`)
 const file = (o) => '/api/check/file?' + new URLSearchParams(o)

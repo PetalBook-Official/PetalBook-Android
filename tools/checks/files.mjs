@@ -190,7 +190,7 @@ const checks = {
     const slow = () => link(file({ name: '慢.bin', size: 30_000_000, seconds: 30 }))
     await slow(); await sleep(4000); note('under way', { ...(await state()), there: saved() }); shot('icon-active'); await showList(); await sleep(1000); shot('list-running')
     // Android 11 reads no window that changes all the time: there the place is pressed where it always is.
-    await tap(/^(Cancel|取消)$/, 5000).catch(() => { const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1); sh(`input tap ${Math.round(w * 0.945)} ${Math.round(h * 0.891)}`) }); await sleep(1500); note('cancelled', { ...(await state()), there: saved(), listed: list().length })
+    await tap(/^(Cancel|取消)$/, 5000).catch(() => { const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1); sh(`input tap ${Math.round(w * 0.883)} ${Math.round(h * 0.864)}`) }); await sleep(1500); note('cancelled', { ...(await state()), there: saved(), listed: list().length })
     await slow(); await sleep(4000); const before = saved(); kill(); await sleep(1500); const between = saved(); await go('/drop'); await sleep(1000); note('the app ended', { before, between, there: saved(), ...(await state()), why: list()[0]?.why }); await forget()
     await slow(); await sleep(4000); await p.run(() => location.reload()); await sleep(3000); p = await page(); note('another document', { ...(await state()), there: saved().length }); await settled(); note('and then', { there: saved(), whole: sumOfSaved('慢.bin') === sumOfServer(30_000_000) })
   },

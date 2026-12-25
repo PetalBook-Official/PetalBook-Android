@@ -22,6 +22,13 @@ class Origin(val text: String) {
     /** Another port of our host, or it without encryption. A cookie knows no port: ours would be sent there. */
     fun isBeside(url: String): Boolean = parts(url).let { it != null && it.host == own.host && it != own }
 
+    /** [url] of ours, written anew under our address so that it cannot lead elsewhere, and without its fragment. Null: it is not ours. */
+    fun own(url: String): String? {
+        if (place(url) != Place.INSIDE) return null
+        val rest = url.substringAfter("//").substringBefore('#').let { it.drop(it.indexOfFirst { c -> c in "/?" }.takeIf { at -> at >= 0 } ?: it.length) }
+        return text + if (rest.startsWith("/")) rest else "/$rest"
+    }
+
     private data class Parts(val scheme: String, val host: String, val port: Int)
 
     companion object {

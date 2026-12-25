@@ -8,6 +8,25 @@
     <string name="try_again">重试</string>
     <string name="sign_in_unsupported">此应用暂不支持这种登录方式</string>
     <string name="not_here">此处不可用</string>
+    <string name="downloads">下载</string>
+    <string name="downloads_clear">清空列表</string>
+    <string name="close">关闭</string>
+    <string name="share">分享</string>
+    <string name="download_of">%1$s / %2$s</string>
+    <string name="show">查看</string>
+    <string name="download_begins">正在下载“%1$s”</string>
+    <string name="download_done">“%1$s”已保存到“下载”</string>
+    <string name="download_failed">“%1$s”未能下载</string>
+    <string name="download_network">网络连接已中断</string>
+    <string name="download_signed_out">请重新登录后再试</string>
+    <string name="download_gone">文件已不存在</string>
+    <string name="download_stopped">下载已中断</string>
+    <string name="download_refused">无法下载</string>
+    <string name="no_space">存储空间不足</string>
+    <string name="no_app">此设备上没有可以打开该文件的应用</string>
+    <string name="file_moved">文件已不在“下载”中</string>
+    <string name="reading_file">正在读取文件…</string>
+    <string name="not_read">无法读取该文件</string>
     <plurals name="unread">
         <item quantity="other">%1$s，%2$d 条未读</item>
     </plurals>

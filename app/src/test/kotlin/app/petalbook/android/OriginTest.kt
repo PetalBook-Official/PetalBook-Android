@@ -49,4 +49,18 @@ class OriginTest {
         assertEquals("test", Origin.channel(isDebug = false, isOfficial = false))
         assertEquals("development", Origin.channel(isDebug = true, isOfficial = true))
     }
+
+    @Test fun anAddressOfOursIsWrittenAnew() {
+        for (own in listOf("https://app.petalbook.test", "https://app.petalbook.test:8443")) {
+            val origin = Origin(own)
+            assertEquals("$own/api/a?b=1", origin.own("$own/api/a?b=1#c"))
+            assertEquals("$own/api/a", origin.own(own.uppercase() + "/api/a"))
+            assertEquals("$own/?x", origin.own("$own?x"))
+            assertEquals("$own/", origin.own("$own#/api/x"))
+            for (other in listOf("https://app.petalbook.test:444/api/a", "http://app.petalbook.test/api/a", "https://app.petalbook.test@evil.test/api/a", "https://evil.test/https://app.petalbook.test/api", "https://app.petalbook.test.evil.test/a", "/api/a", "blob:$own/x", ""))
+                assertEquals(other, null, origin.own(other))
+            // A browser reads "\\" as "/": it is our host, and stays so.
+            assertEquals("$own/", origin.own("$own\\@evil.test/"))
+        }
+    }
 }

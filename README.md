@@ -6,8 +6,8 @@
 
 The PetalBook app for Android phones, tablets and foldables.
 
-**Status: the web interface inside the app, with the bar at the bottom, the system's back, and signing in with a password or
-a code by email. The app does not talk to the official server yet, and there is nothing to install.**
+**Status: the web interface inside the app, with the bar at the bottom, the system's back, signing in with a password or
+a code by email, and files: choosing, saving, sharing. The app does not talk to the official server yet, and there is nothing to install.**
 
 ## What this repository holds
 
@@ -15,8 +15,9 @@ A thin native shell around PetalBook's own web interface, which comes from
 [PetalBook Core](https://github.com/PetalBook-Official/PetalBook-Core) and is packed into the app. Only data comes from
 the server.
 
-- **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page.
-  Later: sign-in over another site and with passkeys, the share sheet, files, notifications, quick capture.
+- **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page,
+  choosing, saving and sharing files.
+  Later: sign-in over another site and with passkeys, notifications, quick capture.
 - **Web:** everything else. A new feature is written once, for the web, and every platform has it.
 
 The design is in Core's
@@ -26,6 +27,7 @@ contract between an app and the web content. What was measured before this app w
 
 - [`docs/shell.md`](docs/shell.md): how the shell behaves
 - [`docs/packaged-web.md`](docs/packaged-web.md): the interface in the package, and what the carrier lets through
+- [`docs/test-build.md`](docs/test-build.md): the build for testers, and what Google Play needs for it
 - [`docs/checks.md`](docs/checks.md): what was checked, on what, and how to do it again
 
 ## Needs

@@ -36,4 +36,9 @@ class RouteTest {
         assertFalse(Route.isShown(false, mapOf("Accept" to "*/*", "Sec-Fetch-Dest" to "empty")))
         assertFalse(Route.isShown(false, mapOf("Accept" to "application/json")))
     }
+
+    @Test fun aFileOfASpace() {
+        for (file in listOf("/api/spaces/s/files/assets/a/x.pdf", "/api/shared/s/p/files/x.png")) assertTrue(file, Route.isFile(file))
+        for (other in listOf("/api/spaces/s/files", "/api/spaces/s/pages/files/x", "/api/auth/oidc/files/start", "/api/shared/s/files/x", "/s/s/files/x", "/api/spaces/s/files/../x", "/api")) assertFalse(other, Route.isFile(other))
+    }
 }

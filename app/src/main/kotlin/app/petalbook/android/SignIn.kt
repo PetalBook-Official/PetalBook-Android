@@ -15,6 +15,8 @@ class SignIn(
     private val clear: () -> Unit,
     /** Has the page ask the server whether the session still is. */
     private val ask: () -> Unit,
+    /** Somebody has signed in, perhaps another person than before. */
+    private val came: () -> Unit,
 ) {
     private val kept = context.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
     private val cookies = CookieManager.getInstance()
@@ -22,6 +24,7 @@ class SignIn(
     private var isWatching = false
     private var written: String? = null
     private var clearings = 0
+    @Volatile private var signsIn = false
 
     val signingOut = SigningOut(object : SigningOut.Kept {
         override var state: SigningOut.State
@@ -40,7 +43,7 @@ class SignIn(
     fun sends(method: String, path: String) {
         when (Step.of(method, path)) {
             Step.OUT, Step.DELETION -> signingOut.asked(session(), clock.now(), Step.of(method, path) == Step.DELETION)
-            Step.IN -> {}
+            Step.IN -> if (Step.isNew(path)) signsIn = true
             null -> return
         }
         clock.after(0) { watch() }
@@ -65,6 +68,10 @@ class SignIn(
         if (session != written) {
             cookies.flush()
             written = session
+            if (signsIn && session != null) {
+                signsIn = false
+                came()
+            }
         }
         when (signingOut.sees(session, clock.now())) {
             SigningOut.Todo.CLEAR -> clearSoon()
@@ -122,6 +129,9 @@ class SignIn(
 
         companion object {
             private val starts = setOf("login", "setup", "register", "auth", "invites", "email", "password", "session", "account")
+
+            /** Whether it may make a session of its own, and not only change the one there is. */
+            fun isNew(path: String) = path.split('/').filter { it.isNotEmpty() }.getOrNull(1) in starts - setOf("session", "account", "password")
 
             /** What a request to the server may do to the session. Null: nothing. [path] is decoded. */
             fun of(method: String, path: String): Step? {

@@ -11,10 +11,11 @@
 
 - **分支**从最新的 `origin/main` 开始，每个任务一个。不直接推送到 `main`，已推送的历史不改写。
 - **App 不改动随包带来的 Core 网页**：不另存副本，也不往页面里加样式或脚本。`bridge.js` 只提供约定的对象，读取一个颜色、
-  历史记录中的位置和页面开始滑动的时间，并丢弃来得太迟的返回。
+  历史记录中的位置和页面开始滑动的时间，丢弃来得太迟的返回，
+  并接管要保存的文件和其他网站的链接。
 - **约定只有一处**，即 Core 的 `docs/design/apps.md` §7。同一个调用或事件，在这里和在 iOS 版里名称相同、行为相同。
   App 需要改约定时，先向 Core 提出。
-- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Pictures`、`Ground`、`SigningOut`、`Elsewhere` 是普通的 Kotlin，有单元测试。
+- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Pictures`、`Ground`、`SigningOut`、`Elsewhere`、`FileName`、`Download`、`Picking` 是普通的 Kotlin，有单元测试。
   改变行为时，先改这些测试。
 - **本仓库是公开的。** 不写入内部地址、电脑名、邮箱、本机路径、证书或密钥，截图里也不能有。只用 Core 的示例数据测试，
   不用真实账户。

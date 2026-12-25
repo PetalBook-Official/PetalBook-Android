@@ -32,6 +32,19 @@ sealed interface Call {
     /** [number]: of the back that it answers. Null: a web that knows of none. */
     data class BackDone(val number: Int?, val arrived: Boolean) : Call
 
+    data object AskDownloads : Call
+    data object ShowDownloads : Call
+    /** At least one of the two is there. */
+    data class Share(val text: String?, val url: String?) : Call
+
+    /** Of the app's own script: the person pressed a link that saves a file. [name]: the one that the link gives it. */
+    data class Fetch(val url: String, val name: String?) : Call
+
+    /** Of the app's own script: a file that the page made itself. It comes in parts. */
+    data class FileBegins(val name: String, val type: String, val size: Long) : Call
+    class FilePart(val file: Int, val bytes: ByteArray) : Call
+    data class FileEnds(val file: Int, val isWhole: Boolean) : Call
+
     /** Of the app's own script, not of the contract: a new document is there. */
     data object Starts : Call
 
@@ -55,8 +68,9 @@ sealed interface Call {
 
     companion object {
         /** What the page is told it may call. */
-        val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done")
-        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard")
+        val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
+            "downloads.state", "downloads.show", "share.send")
+        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed")
 
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
@@ -74,6 +88,17 @@ sealed interface Call {
                 arrived = (payload["result"] as? String)?.takeIf { it in listOf("arrived", "stayed", "asking") }?.equals("arrived") ?: throw Refusal.denied(),
             )
             "nav.bar" -> Bar(bar(payload, entries))
+            "downloads.state" -> AskDownloads
+            "downloads.show" -> if (listOf("x", "y", "width", "height").all { (payload[it] as? Number)?.toDouble()?.isFinite() == true }) ShowDownloads else throw Refusal.denied()
+            "share.send" -> share(payload)
+            "file.fetch" -> Fetch(payload["url"] as? String ?: throw Refusal.denied(), payload["name"] as? String)
+            "file.begin" -> FileBegins(
+                name = payload["name"] as? String ?: throw Refusal.denied(),
+                type = payload["type"] as? String ?: throw Refusal.denied(),
+                size = (payload["size"] as? Number)?.toLong()?.takeIf { it >= 0 } ?: throw Refusal.denied(),
+            )
+            "file.part" -> FilePart(payload["file"] as? Int ?: throw Refusal.denied(), bytes(payload["data"]))
+            "file.end" -> FileEnds(payload["file"] as? Int ?: throw Refusal.denied(), payload["whole"] as? Boolean ?: throw Refusal.denied())
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
             "document.slides" -> Slides(
@@ -110,6 +135,17 @@ sealed interface Call {
         }
 
         private const val MOST = 200
+
+        private fun share(payload: Map<String, Any?>): Share {
+            fun words(of: String, most: Int) = payload[of]?.let { (it as? String)?.takeIf { text -> text.length <= most } ?: throw Refusal.denied() }?.takeIf { it.isNotBlank() }
+            val url = words("url", Origin.MOST)
+            if (url != null && !Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).matches(url)) throw Refusal.denied()
+            return Share(words("text", MOST_TEXT), url).takeIf { it.text != null || it.url != null } ?: throw Refusal.denied()
+        }
+
+        private const val MOST_TEXT = 50_000
+
+        private fun bytes(data: Any?) = try { java.util.Base64.getDecoder().decode(data as? String ?: throw Refusal.denied()) } catch (_: IllegalArgumentException) { throw Refusal.denied() }
 
         private fun bar(payload: Map<String, Any?>, entries: Set<String>): NavBar {
             val room = payload["room"]

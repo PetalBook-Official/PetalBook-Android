@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 225, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 352, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -301,10 +301,47 @@ Android 17, WebView 149:
 | Back while the mark stands | Leaves the app |
 | A question of the page; a WebView that is too old; signed out | The mark still stands under the question; it gives way to the page that asks for an update; it fades over the page for signing in |
 
+Started by `adb`, by an intent of another app and from the list of recent apps after the process had ended, the system showed a screen of its own
+on Android 17 as well, and handed it over: the same as from the launcher. A start without one was not found.
+
+Android 11, WebView 147. The first four rows with the order that is in the app now, the others with the one before it, in which only the motion began earlier:
+
+| What | Result |
+|---|---|
+| Cold, light and dark | Launcher, the red ground, the bud, the leaves, the mark at rest, the page. No picture of another colour between |
+| Started by `adb`, by an intent of another app, from the recent apps after the process had ended | The same |
+| Signed out | It fades over the page for signing in |
+| The system's animations off | The whole mark at once, then the fade |
+| No network; a server that never answers | The page that says the app cannot be reached; for the silent server the mark leaves after ten seconds, over what the page has until then |
+| Back, and three presses while the mark stands | As on Android 17 |
+| The page's process ends once and twice | As on Android 17 |
+
+**On Android 11 the page comes first, and the motion later.** The system fades its own screen out after the window's first picture and does not say so.
+At first the motion began at once, and nobody saw the bud grow: the mark only faded in, almost finished. There are two ways to put that right: page and motion
+both wait for 300 ms, or the page is made at once and the motion waits. Making the page holds the main thread, so in the second way the motion sets
+out only when that is over, and the ground stands empty for longer. Cold starts in turns on an emulator with other work on the computer, medians in ms, from
+the system's own entry of the start (the mark first seen: in the film, from the press):
+
+| | Before | Both wait | Page first |
+|---|---|---|---|
+| **6 starts each,** load of the computer | 5.8 | 5.6 | 4.9 |
+| The page begins, after the first picture | 668 | 1184 | 708 |
+| The mark is first seen | 1030, almost finished | 1447 | 1730 |
+| The mark is gone | 6979 | 7424 | 7401 |
+| **8 starts each,** without a pause that only the debug build has: load | 11.4 | | 10.4 |
+| The page begins, after the first picture | 911 | | 832 |
+| The mark is first seen | 1382, almost finished | | 2509 |
+| Longest gap between two pictures of the motion | 64, in 2 or 3 pictures | | 110, in 6 |
+| The mark is gone | 10486 | | 10771 |
+
+In pairs, *page first* was slower than *before* 7 times and quicker 7 times, by 16 ms in the median; single pairs differ by seconds, so a small difference would
+not show. The app has *page first*. On a phone all of this is far shorter, but how much was not measured: should the ground stand empty for too long there, the
+other way is the one to take (`StartScreen.waitForTheSystem`: `tell` only with the motion).
+
 In two films of an earlier build, in which the mark set out while the system's screen was still there, a black strip as high as the status
 bar was seen for a moment. It was in none of 24 films after that was put right, and its cause is not known.
 
-**Not proven:** how smooth the motion is and what it costs in time on a phone, and that the page comes no later than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is); Android 11.
+**Not proven:** how smooth the motion is and what it costs in time on a phone, and that the page comes no later than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is).
 
 ### With the finger
 

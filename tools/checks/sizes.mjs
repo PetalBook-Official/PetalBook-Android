@@ -89,7 +89,8 @@ const write = async (path = DOCUMENT) => {
 }
 /** Where the window is on the screen, in the system's pixels. */
 const bounds = () => { const m = /mBounds=Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)/.exec(activity().split('\n').filter((l) => /mCurrentConfig|mBounds/.test(l)).join('\n')); return m ? m.slice(1).map(Number) : [0, 0, 0, 0] }
-const tap = async ([x, y]) => { const b = bounds(), at = await p.run(() => ({ dpr: devicePixelRatio, top: visualViewport.offsetTop })); sh(`input tap ${Math.round(b[0] + x * at.dpr)} ${Math.round(b[1] + (y - at.top) * at.dpr + Number(process.env.PAGE_TOP ?? 0))}`) }
+/** A window of its own has the system's line with its buttons above the page. */
+const tap = async ([x, y]) => { const b = bounds(), at = await p.run(() => ({ dpr: devicePixelRatio, top: visualViewport.offsetTop, height: innerHeight })); if (b[3]) b[1] = Math.max(b[1], Math.round(b[3] - at.height * at.dpr)); sh(`input tap ${Math.round(b[0] + x * at.dpr)} ${Math.round(b[1] + (y - at.top) * at.dpr + Number(process.env.PAGE_TOP ?? 0))}`) }
 const task = (name) => { const all = sh('am stack list'), id = new RegExp(`taskId=(\\d+): ${name.replaceAll('.', '\\.')}/`).exec(all)?.[1]; if (!id) throw new Error(`no task of ${name}`); return id }
 /** The middle of the line between the two windows, and whether it lies across; it is no window that the system names. */
 const divider = () => { const [l, t, r, b] = bounds(), [w, h] = display(); return r - l === w && b - t < h ? [w >> 1, t > 0 ? t - 13 : b + 13, true] : b - t === h && r - l < w ? [l > 0 ? l - 13 : r + 13, h >> 1, false] : null }
@@ -143,7 +144,9 @@ const checks = {
   /** A foldable: the states that the system names, with a note written in, on home, and with a dialog. */
   async fold() {
     const states = [...sh('cmd device_state print-states').matchAll(/identifier=(\d+), name='([A-Z_]+)'/g)].map((m) => [m[1], m[2]]); note('fold: states', { states })
-    const set = async (name) => { const s = states.find(([, n]) => n.includes(name)); if (s) { sh(`cmd device_state state ${s[0]}; input keyevent 224`); await sleep(5000) } return !!s }
+    // The emulator changes its state without another display: the size of the outer one is set along with it.
+    const fold = ([id, name]) => `cmd device_state state ${id}; wm size ${name === 'CLOSED' ? '1080x2364' : 'reset'}; input keyevent 224`
+    const set = async (name) => { const s = states.find(([, n]) => n.startsWith(name)); if (s) { sh(fold(s)); await sleep(5000) } return !!s }
     await set('OPENED')
     const before = await write(); await say('fold: open', before)
     for (const name of ['HALF', 'OPENED', 'CLOSED', 'OPENED', 'CLOSED']) { if (await set(name)) await say(`fold: ${name.toLowerCase()}, a note`, { ...before, keyboard: false }) }
@@ -154,8 +157,8 @@ const checks = {
     // Back under the finger as it folds.
     stop(); start(HOME); p = await page(); await atHome(p); await sleep(3500); await listen(); await set('CLOSED')
     await p.run(() => document.querySelector('main a[href*="/p/"]').click()); await sleep(4000)
-    const finger = hold(0.5); await sleep(300); sh(`cmd device_state state ${states.find(([, n]) => n.includes('OPENED'))[0]}`); await sleep(4000); shot('sizes-fold-held'); await say('fold: opened under the finger'); finger.letGo(); await sleep(3500); await say('fold: let go'); shot('sizes-fold-let-go')
-    sh('cmd device_state state reset')
+    const finger = hold(0.5); await sleep(300); sh(fold(states.find(([, n]) => n === 'OPENED'))); await sleep(4000); shot('sizes-fold-held'); await say('fold: opened under the finger'); finger.letGo(); await sleep(3500); await say('fold: let go'); shot('sizes-fold-let-go')
+    sh('cmd device_state state reset; wm size reset')
   },
   /** Turned, with the keyboard up and down. */
   async turned() {

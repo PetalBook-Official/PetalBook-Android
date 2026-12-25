@@ -63,8 +63,9 @@ class SealedFile(private val folder: File, private val name: String, belongs: St
         try { sealed(key, byteArrayOf(1)) } finally { drop(key) }
     }
 
-    private fun newKey() = "$name.${UUID.randomUUID()}".also(keys::make)
-    private fun drop(key: String) { try { keys.delete(key) } catch (_: IOException) {} }
+    // An answer that a key is lost says nothing of the file, where the key is new or not wanted any more.
+    private fun newKey() = "$name.${UUID.randomUUID()}".also { try { keys.make(it) } catch (_: Keys.Lost) { throw IOException("no new key") } }
+    private fun drop(key: String) { try { keys.delete(key) } catch (_: IOException) {} catch (_: Keys.Lost) {} }
 
     /** And can be opened again: a key that is broken may show only then. */
     private fun sealed(key: String, bytes: ByteArray): ByteArray = try {
@@ -161,9 +162,10 @@ object KeystoreKeys : Keys {
     private fun store() = KeyStore.getInstance(STORE).apply { load(null) }
     private fun key(name: String) = store().getKey(name, null) as SecretKey? ?: throw Keys.Lost()
 
-    private fun <T> guarded(work: () -> T): T = try { work() } catch (e: GeneralSecurityException) {
+    fun <T> guarded(work: () -> T): T = try { work() } catch (e: GeneralSecurityException) {
         if (isLost(e)) throw Keys.Lost() else throw IOException("the keystore does not answer")
-    } catch (_: java.security.ProviderException) {
+    } catch (_: RuntimeException) {
+        // A ProviderException, or an IllegalStateException where Android's service itself is away.
         throw IOException("the keystore does not answer")
     }
 

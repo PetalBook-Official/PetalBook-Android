@@ -22,7 +22,8 @@ class SealedFileTest {
             if (name !in there) throw Keys.Lost()
             if (name in broken) throw IOException("some error")
         }
-        override fun make(name: String) { if (isSilent) throw IOException("silent"); there += name }
+        var isLosing = false
+        override fun make(name: String) { if (isLosing) throw Keys.Lost(); if (isSilent) throw IOException("silent"); there += name }
         override fun seal(name: String, bytes: ByteArray, belongs: ByteArray): ByteArray { check(name); return belongs + name.toByteArray() + bytes.map { (it.toInt() xor 90).toByte() } }
         override fun open(name: String, sealed: ByteArray, belongs: ByteArray): ByteArray {
             check(name)
@@ -30,7 +31,7 @@ class SealedFileTest {
             if (sealed.size < head.size || !sealed.copyOf(head.size).contentEquals(head)) throw Keys.Lost()
             return sealed.drop(head.size).map { (it.toInt() xor 90).toByte() }.toByteArray()
         }
-        override fun delete(name: String) { if (isSilent) throw IOException("silent"); there -= name }
+        override fun delete(name: String) { if (isLosing) throw Keys.Lost(); if (isSilent) throw IOException("silent"); there -= name }
     }
 
     private val folder = File.createTempFile("vault", "").apply { delete(); mkdir() }
@@ -106,6 +107,27 @@ class SealedFileTest {
         assertTrue(KeystoreKeys.isGone(KeyStoreException.ERROR_KEY_DOES_NOT_EXIST))
         assertTrue(KeystoreKeys.isGone(KeyStoreException.ERROR_KEY_CORRUPTED))
         for (code in listOf(KeyStoreException.ERROR_KEYSTORE_FAILURE, KeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR, KeyStoreException.ERROR_KEYMINT_FAILURE, KeyStoreException.ERROR_OTHER, 0)) assertFalse(KeystoreKeys.isGone(code))
+    }
+
+    @Test fun aNewKeyThatIsLostAtOnceIsOnlyAFailure() {
+        keys.isLosing = true
+        assertThrows(IOException::class.java) { write("one") }
+        keys.isLosing = false
+        write("one")
+        keys.broken += keys.there
+        keys.isLosing = true
+        assertThrows(IOException::class.java) { read() }
+        keys.isLosing = false
+        write("two")
+        keys.broken.clear()
+        keys.isLosing = true
+        file.aside { }
+        assertEquals("two", read())
+    }
+
+    @Test fun aKeystoreThatIsAwayEndsNothing() {
+        for (what in listOf(IllegalStateException("no service"), java.security.ProviderException(), java.security.UnrecoverableKeyException())) assertThrows(IOException::class.java) { KeystoreKeys.guarded { throw what } }
+        assertThrows(Keys.Lost::class.java) { KeystoreKeys.guarded { throw java.security.InvalidKeyException(javax.crypto.AEADBadTagException()) } }
     }
 
     @Test fun clearingWritesNothingOverWhatCannotBeRead() {

@@ -433,6 +433,15 @@ class AppSignInTest {
         assertEquals("pbr_0", server.to("/oauth/revoke").single().field("token"))
     }
 
+    @Test fun signingOutWithTheKeyGone() {
+        signIn()
+        file.isUseless = true
+        val session = jar.session
+        app.leave()
+        // The token cannot be read, so the page's session is all that the server can be told of.
+        assertEquals(listOf("session:$session"), vault.read().revoke)
+    }
+
     @Test fun aRenewalThatIsOnItsWay() {
         signIn()
         val isAsked = CountDownLatch(1)

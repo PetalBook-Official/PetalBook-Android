@@ -357,7 +357,9 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** `account.signOut`: from any thread. [keep]: texts stay, and with them all that is stored. Throws where the person could still be signed in after it. What the page has is the caller's to clear. */
     fun leave(keep: Boolean = false) {
         synchronized(account.lock) {
-            account.signOut(ownSession(), keep)
+            // Where the token cannot be read any more, at least the page's session ends.
+            val isLost = try { account.held().isLost } catch (_: IOException) { false }
+            account.signOut(if (isLost) jar.session else ownSession(), keep)
             drop()
             entered = null
             former = null

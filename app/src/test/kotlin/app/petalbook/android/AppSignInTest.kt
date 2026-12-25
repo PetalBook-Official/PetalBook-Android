@@ -26,7 +26,7 @@ class AppSignInTest {
         it.hearer = object : AppSignIn.Hearer {
             override fun carries(carries: Boolean) { told += "carries $carries" }
             override fun changed(user: String?) { told += "changed $user" }
-            override fun clears(whose: String, by: String?) { told += "clears $whose" }
+            override fun clears(whose: String, by: String) { told += "clears $whose" }
             override fun replaced(old: String?, new: String) {}
         }
     }

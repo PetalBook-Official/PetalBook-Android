@@ -248,7 +248,7 @@ error. `/api/app/…` and `/oauth/…` are refused to the page, however they are
 - **A key that is broken for good does not always say so,** above all before Android 13. So when a key fails without a reason, the app makes a new one: if that fails too, it is the
   keystore, and all stays as it is; if the new one works and the old one still does not, nobody is signed in. The next sign-in gets the new key, which must first have
   opened what it sealed. The old file is set aside, and if it can be read one day, the server is told that its sign-in is over.
-- **Whose stored data is on the device** is kept beside the credential, also of somebody who was signed in by the page's own session, and also where nobody can say who it was. When somebody else signs in, it goes, but for text that no server has.
+- **Whose stored data is on the device** is kept beside the credential, also of somebody who was signed in by the page's own session, and also where nobody can say who it was, or it was more than one person. When somebody else signs in, it goes, but for text that no server has.
 - **One renewal at a time.** All that asks the server for the credential runs on one thread. The new refresh token is on the disk before the access token that came
   with it is used; the server takes the one before until then. So an app that is ended at any moment in between is still signed in.
 - **Only the server's own word ends a sign-in:** `invalid_grant`. Where it does not say why, or the reason may pass, the page asks for a sign-in but the token is kept, and tried at the next start. An answer of something on the way, or none, changes nothing.

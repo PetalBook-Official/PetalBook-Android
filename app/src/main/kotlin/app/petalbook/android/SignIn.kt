@@ -180,7 +180,7 @@ class SignIn(
             signingOut.renewed(old, new)
             signingOut.isFollowed()
         }
-        override fun clears(whose: String, by: String?) = main {
+        override fun clears(whose: String, by: String) = main {
             val done = "$whose $by"
             if (cleared == done) return@main
             // Once: by the next start there may be something of the new person's.
@@ -191,7 +191,7 @@ class SignIn(
             // Kept as still to do until the web view has written it.
             this@SignIn.clears {
                 cleared = done
-                clock.after(WRITTEN) { work { app.account.cleared(whose) } }
+                clock.after(WRITTEN) { work { app.account.cleared(whose, by) } }
             }
         }
     }

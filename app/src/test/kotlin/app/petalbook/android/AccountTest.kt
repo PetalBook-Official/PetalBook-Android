@@ -270,6 +270,78 @@ class AccountTest {
         }
     }
 
+    /** Signs in on a device of their own, with the name if the server has said it by then. */
+    private fun comes(user: String, isNamed: Boolean = true) {
+        account.adopt(account.turn, "of-$user", Account.Tokens("a", "r-$user", 600))
+        server.works(user = user)
+        if (isNamed) account.identify()
+    }
+
+    @Test fun twoWhoseTextsStay() {
+        for (isNamed in listOf(true, false)) {
+            vault.change { Vault.Held() }
+            comes("a")
+            account.signOut(null, keep = true)
+            comes("b", isNamed)
+            assertEquals("a", vault.read().leftover)
+            account.signOut(null, keep = true)
+            assertEquals(Vault.UNKNOWN, vault.read().leftover)
+            // The page has done what it was asked for the first, but the second has left meanwhile.
+            account.cleared("a", "of-b")
+            comes("c")
+            assertEquals(Vault.UNKNOWN, vault.read().leftover)
+            account.cleared(Vault.UNKNOWN, "of-c")
+            assertNull(vault.read().leftover)
+        }
+    }
+
+    @Test fun theFirstOfTwoComesBack() {
+        comes("a")
+        account.signOut(null, keep = true)
+        comes("b")
+        account.signOut(null, keep = true)
+        comes("a")
+        assertEquals("a", account.user)
+        // Of the second there may still be something.
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+    }
+
+    @Test fun oneWhoIsReplacedBesideOneWhoLeft() {
+        comes("a")
+        account.signOut(null, keep = true)
+        comes("b")
+        comes("c")
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+        account.cleared(Vault.UNKNOWN, "of-c")
+        // The same device again leaves nothing, and nobody who left stays as they were.
+        comes("c")
+        assertNull(vault.read().leftover)
+    }
+
+    @Test fun oneWhomTheServerEndedBesideOneWhoLeft() {
+        comes("a")
+        account.signOut(null, keep = true)
+        comes("b", isNamed = false)
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("device_signed_out") }
+        now += 3_600_000
+        assertThrows(Account.Trouble.Ended::class.java) { account.token() }
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+    }
+
+    @Test fun whatWasClearedForOneWhoHasLeftIsNotAll() {
+        vault.change { Vault.Held(leftover = Vault.UNKNOWN) }
+        comes("b")
+        account.signOut(null, keep = true)
+        // Told of what was there before the second left, some 30 s late.
+        account.cleared(Vault.UNKNOWN, "of-b")
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+        comes("c")
+        account.cleared(Vault.UNKNOWN, "of-b")
+        assertEquals(Vault.UNKNOWN, vault.read().leftover)
+        account.cleared(Vault.UNKNOWN, "of-c")
+        assertNull(vault.read().leftover)
+    }
+
     @Test fun oneThatTheServerSaysNothingOfIsNotInTheWay() {
         signedIn()
         account.signOut("own")

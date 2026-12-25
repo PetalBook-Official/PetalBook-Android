@@ -45,7 +45,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         fun carries(carries: Boolean)
         fun changed(user: String?)
         /** What somebody else has stored in the page goes, but for text that no server has. [by]: the device it is now. Said again until [Account.cleared]. */
-        fun clears(whose: String, by: String?)
+        fun clears(whose: String, by: String)
         /** The page's session is another one of the same person's. Called at once, on whatever thread it is. */
         fun replaced(old: String?, new: String)
     }
@@ -229,7 +229,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         // While the end of a sign-in is open, the credential must not be used.
         if (lost == null && account.isSignedIn && account.user == null) account.identify()
         val held = try { account.held() } catch (_: IOException) { return }
-        if (held.refresh != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover, held.device)
+        if (held.refresh != null && held.device != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover, held.device)
     }
 
     private fun until() = now() + 55_000

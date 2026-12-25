@@ -52,7 +52,7 @@ class Vault(private val file: Sealed) {
         /** Nobody is signed in any more. [keep]: what the person has stored stays until somebody else signs in. */
         fun left(keep: Boolean) = with(user = null, refresh = null, revoke = revoke + listOfNotNull(refresh?.let { TOKEN + it }),
             // Of one who left before, that is as it was.
-            leftover = if (refresh == null && user == null) leftover else if (keep) leftover ?: user ?: UNKNOWN else null)
+            leftover = if (refresh == null && user == null) leftover else if (keep) both(leftover, user ?: UNKNOWN) else null)
     }
 
     /** What is of no use is as nothing: nobody is signed in. */
@@ -114,6 +114,9 @@ class Vault(private val file: Sealed) {
     }
 
     companion object {
+        /** Who may still have something here, when [another] leaves it too. */
+        fun both(one: String?, another: String?) = if (one == null || one == another) another else if (another == null) one else UNKNOWN
+
         const val TOKEN = "token:"
         const val SESSION = "session:"
         /** Whoever has the page's own session, until the server has said who that is. */

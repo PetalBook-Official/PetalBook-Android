@@ -75,7 +75,7 @@ class Account(private val server: AppServer, private val vault: Vault, private v
             if (answer.status != 400 || answer.error != "invalid_grant") throw Trouble.Offline()
             val reason = answer.text("petalbook_reason")
             access = null
-            if (reason in final) try { vault.change { it.with(refresh = null, leftover = it.leftover ?: Vault.UNKNOWN.takeIf { _ -> it.user == null }) } } catch (_: IOException) {}
+            if (reason in final) try { vault.change { it.with(refresh = null, leftover = if (it.user == null) Vault.UNKNOWN else it.leftover) } } catch (_: IOException) {}
             if (reason == null) unknown = old
             throw Trouble.Ended(reason)
         }
@@ -127,18 +127,23 @@ class Account(private val server: AppServer, private val vault: Vault, private v
         vault.change { before ->
             val isSame = before.device == device
             val old = before.refresh.takeIf { !isSame }?.let { listOf(Vault.TOKEN + it) }.orEmpty()
-            Vault.Held(device, before.user.takeIf { isSame }, tokens.refresh, before.leftover ?: if (isSame) null else before.user ?: Vault.UNKNOWN.takeIf { before.refresh != null }, before.revoke + old + listOfNotNull(former?.let { Vault.SESSION + it }))
+            val replaced = if (isSame) null else before.user ?: Vault.UNKNOWN.takeIf { before.refresh != null }
+            Vault.Held(device, before.user.takeIf { isSame }, tokens.refresh, Vault.both(before.leftover, replaced), before.revoke + old + listOfNotNull(former?.let { Vault.SESSION + it }))
         }
         changeTurn()
         take(tokens)
         true
     } ?: false
 
-    /** Nothing of what [whose] had stored is here any more. */
-    fun cleared(whose: String) {
+    /**
+     * Nothing of what [whose] had stored is here any more. [by]: only if that is still the device that is signed in. Whoever left
+     * meanwhile may have left something after it was cleared.
+     */
+    fun cleared(whose: String, by: String? = null) {
+        fun Vault.Held.isIt() = leftover == whose && (by == null || refresh != null && device == by)
         try {
             // What only cannot be read now is not written over for this.
-            if (held().run { leftover == whose && !isLost }) vault.change { if (it.leftover == whose) it.with(leftover = null) else it }
+            if (held().run { isIt() && !isLost }) vault.change { if (it.isIt()) it.with(leftover = null) else it }
         } catch (_: IOException) {}
     }
 

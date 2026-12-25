@@ -12,7 +12,7 @@ Changes to the page editor or the rest of the web app go to Core; this repositor
 - **Branches** start from the newest `origin/main`, one for each task. Nothing is pushed to `main` directly, and pushed
   history is not rewritten.
 - **The app never changes Core's web on its way in:** no copy of it, and no styles or scripts put into the page.
-  `bridge.js` offers the contract's object, reads one color, the place in the history and the start of a page's slide, drops a back that comes too late,
+  `bridge.js` offers the contract's object, reads one color and the place in the history, drops a back that comes too late,
   and takes the presses on links to files to be saved and to other sites.
 - **The contract has one home,** Core's `docs/design/apps.md` §7. A call or an event has the same name and does the same
   here and in PetalBook for iOS. What this app needs changed there is asked for in Core first.
@@ -58,4 +58,4 @@ refuses an interface of another commit than the one named there.
 
 Look at three things in Core at the same time: the policy its server gives the page (`client/webui/webui.go`), which
 `Carrier.kt` repeats; where the router keeps the place of an entry (`history.state.idx`), which `bridge.js` reads;
-and how a page slides (`web/src/components/ui/slide.ts`), which `BarSlide.kt` repeats and whose animation of `main` `bridge.js` looks for.
+and how a page slides (`web/src/components/ui/slide.ts`), which `BarSlide.kt` repeats.

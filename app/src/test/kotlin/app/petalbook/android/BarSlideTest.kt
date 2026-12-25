@@ -4,7 +4,6 @@ import app.petalbook.android.BarSlide.HERE
 import app.petalbook.android.BarSlide.TIME
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,56 +39,24 @@ class BarSlideTest {
         assertEquals(HERE, BarSlide.at(HERE, away, -5))
     }
 
-    @Test fun aStepBeginsWithThePagesFirstPicture() {
-        val step = PageStep.of(0, 1, 1000)!!
-        assertTrue(step.opens)
-        // Still the page before.
+    @Test fun aSlideBeginsWhenThePageSays() {
+        val step = PageStep(true, 990, 1000)
         step.pictured(1010)
-        assertNull(step.began(1020))
-        step.heard(true, 1028, null, 1030)
-        assertNull(step.began(1040))
-        step.pictured(1050)
         step.pictured(1200)
-        assertEquals(1028L, step.began(1070))
-        // The page says it better, once it has time.
-        step.heard(true, null, 1044, 1200)
-        step.pictured(1210)
-        assertEquals(1044L, step.began(1210))
-        assertFalse(step.isStill)
+        assertEquals(990L, step.began)
         assertFalse(step.isOver(1000 + PageStep.LONGEST))
         assertTrue(step.isOver(1001 + PageStep.LONGEST))
     }
 
     @Test fun aLatePictureIsNotSkippedOver() {
-        val step = PageStep.of(0, 1, 1000)!!
-        step.heard(true, 1028, null, 1030)
+        val step = PageStep(true, 990, 1000)
         step.pictured(1300)
-        assertEquals(1300 - PageStep.MOMENT, step.began(1300))
+        step.pictured(1400)
+        assertEquals(1300 - PageStep.MOMENT, step.began)
     }
 
     @Test fun aClockThatWasSetIsNotFollowed() {
-        assertEquals(1230L, PageStep.of(0, 1, 1000)!!.apply { heard(true, null, 90_000, 1230) }.began(1300))
-        assertEquals(1000L, PageStep.of(0, 1, 1000)!!.apply { heard(true, null, -90_000, 1230) }.began(1300))
-    }
-
-    @Test fun aPageThatDoesNotSlideTakesNothingAlong() {
-        val step = PageStep.of(0, 1, 1000)!!
-        step.heard(false, null, null, 1020)
-        step.pictured(1030)
-        assertTrue(step.isStill)
-        assertNull(step.began(1040))
-    }
-
-    @Test fun nothingWaitsForAWordThatNeverComes() {
-        val step = PageStep.of(1, 0, 1000)!!
-        assertEquals(2000L, step.began(2000))
-        assertEquals(2000L, step.began(2016))
-    }
-
-    @Test fun onlyAStepInTheHistoryHasAWay() {
-        assertFalse(PageStep.of(2, 1, 0)!!.opens)
-        assertNull(PageStep.of(1, 1, 0))
-        assertNull(PageStep.of(null, 1, 0))
-        assertNull(PageStep.of(1, null, 0))
+        assertEquals(1000L, PageStep(false, 90_000, 1000).began)
+        assertEquals(1000 - PageStep.LONGEST, PageStep(false, -90_000, 1000).began)
     }
 }

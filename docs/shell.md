@@ -82,11 +82,9 @@ Where the web slides one page over another, and one of the two has no bar, the b
 own bar does in a browser (`BarSlide`): 320 ms, `cubic-bezier(0.32, 0.72, 0, 1)`. Under a page that is opened it gives way by a
 third of the width, 10 % darker, and is seen as far as that page does not cover it; back is the same the other way round. The bar
 of a page that comes in over a document moves the whole width with it. Turned round halfway it goes on from where it is. Between
-two pages that both have it, it stays. Which way a page goes the app knows from its place in the history (`index` in `nav.page`).
-When it goes the contract does not say: up to 0.3 s after `nav.page` where the page is slow. So `bridge.js` looks whether `main`
-has a sideways animation, says so once that is drawn, and says the exact start when the page has time again. The bar begins with
-the web view's next new picture, counted from when the page had drawn it, and the exact start corrects it (`PageStep`).
-It moves only in frames in which the web view has a new picture, so that it is never ahead of a slow page. By the finger, the bar is part of the page's
+two pages that both have it, it stays. `nav.page` says which way a page goes and when it began (`how`, `began`); where it says neither,
+nothing goes with the page. The bar moves only in frames in which the web view has a new picture, so that it is never far ahead of a
+slow page, and one whose first picture comes late takes the bar's beginning along (`PageStep`). By the finger, the bar is part of the page's
 [picture](#back) and follows it.
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or

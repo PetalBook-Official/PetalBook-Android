@@ -57,7 +57,8 @@ it and reports every press, also of the entry that is on. It never selects one b
 names and icons come from Core's `navEntries.json` in the package; an app without that file has no bar and does not list
 `nav.bar`, and the web then draws its own.
 
-- It shows where the page is narrower than 768 dp, no keyboard is up, and the web asks for it.
+- It shows where the page is narrower than 768 dp and the web asks for it. The keyboard lies over it: the bar stays where it
+  is, is not pushed up, and is found neither by a screen reader nor by a key while it is covered.
 - `room` in `nav.bar`: with `false` the page is told of the system's bar alone, with `true` the height of the bar counts
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
 - The names are in the system's language. The web's are in the account's; the two can differ.
@@ -90,8 +91,8 @@ slow: the bar starts with the web view's first new picture after it, and moves o
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or
 out over the window's lower edge. With the system's animations off it is there or gone at once. Under the keyboard it
-stands still: that moves over it and off it (`BarMove`). The page takes the bar away while one types, and asks for it again
-only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
+stands still: that moves over it and off it (`BarMove`). In the search the page leaves the bar there, with 搜索 marked. On other
+pages it takes the bar away while one types, and asks for it again only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
 back as the keyboard begins to go, if the page wanted it before and has not opened another page or a dialog since. If the
 page has not asked for it 2 seconds after the keyboard has gone, the bar goes again (`BarWish`). The names have at least 4.5:1 against the ground and the icons 3:1; `BottomBarTest` counts it.
 

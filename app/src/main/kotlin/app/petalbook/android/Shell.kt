@@ -418,7 +418,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 barWish.says(bar.visible)
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
-                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving, withPage))
+                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving, isTyping, withPage))
             }
         }
         return null
@@ -443,8 +443,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
         bottomBar.keepClear(system, edges.underBar)
+        bottomBar.isCovered = edges.isBarCovered
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
-        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar) bottomBar.entriesHeight else 0))
+        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.entriesHeight else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets

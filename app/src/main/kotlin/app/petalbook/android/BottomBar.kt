@@ -48,6 +48,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     /** Still to be seen, until the keyboard has covered it. */
     private var stands = false
 
+    /** The keyboard lies over it: nobody finds it there, a screen reader or a key as little as a finger. */
+    var isCovered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            importantForAccessibility = if (value) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
+            descendantFocusability = if (value) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
+        }
+
     /** Of the entries, without what is under them. */
     val entriesHeight = dp(HEIGHT)
 

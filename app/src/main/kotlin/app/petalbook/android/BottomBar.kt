@@ -41,8 +41,8 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     private var look = Look.of(false)
     private var shown = false
     val isUp get() = shown
-    /** Where it is at a time, as it goes with its page, and what goes on moving it. */
-    private var path: (Long) -> BarSlide.Look = { BarSlide.HERE }
+    /** Where it is while it goes with its page, and what goes on moving it. */
+    private var place = BarSlide.HERE
     private var slide: Runnable? = null
     private var watch: ViewTreeObserver.OnPreDrawListener? = null
     /** Still to be seen, until the keyboard has covered it. */
@@ -127,32 +127,26 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
      */
     private fun goWith(step: PageStep, isPageNew: () -> Boolean) {
         val away = BarSlide.away(step.opens, shown)
-        val before = if (slide != null) path else { _ -> if (shown) away else BarSlide.HERE }
+        val from = if (slide != null) place else if (shown) away else BarSlide.HERE
         val to = if (shown) BarSlide.HERE else away
-        var from: BarSlide.Look? = null
         var isOver = false
         leave()
         stands = false
         translationY = 0f
         visibility = VISIBLE
-        path = before
-        stand(before(AnimationUtils.currentAnimationTimeMillis()))
+        stand(from)
         val pictured = ViewTreeObserver.OnPreDrawListener {
-            val now = AnimationUtils.currentAnimationTimeMillis()
             if (isPageNew()) {
-                step.pictured(now)
-                val start = from ?: before(step.began).also { from = it }
-                path = { BarSlide.at(start, to, it - step.began, step.pace) }
-                stand(path(now))
-                isOver = now - step.began >= step.pace.time
+                val passed = step.pictured(AnimationUtils.currentAnimationTimeMillis())
+                stand(BarSlide.at(from, to, passed, step.pace))
+                isOver = passed >= step.pace.time
             }
             true
         }
         val next = object : Runnable {
             override fun run() {
-                val now = AnimationUtils.currentAnimationTimeMillis()
                 // (A page that draws nothing more does not keep it.)
-                if (isOver || now - step.began > step.pace.longest) settle() else postOnAnimation(this)
+                if (isOver || step.isStill(AnimationUtils.currentAnimationTimeMillis())) settle() else postOnAnimation(this)
             }
         }
         slide = next
@@ -169,6 +163,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     }
 
     private fun stand(place: BarSlide.Look) {
+        this.place = place
         translationX = place.x * width
         clipBounds = if (place.seen == 1f) null else Rect(0, 0, (place.seen * width).roundToInt(), height)
         foreground = if (place.shade == 0f) null else ColorDrawable((place.shade * 255).roundToInt() shl 24)

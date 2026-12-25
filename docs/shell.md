@@ -288,6 +288,9 @@ with a password or a code by email needs none of it. Passkeys need the same, and
 
 A server without `/api/app/signin` (404): the page signs in by itself, and its ordinary session is all there is, as before. For a provider the app says that it does not support this way of signing in yet.
 
+A server that had a sign-in for apps and loses it, by a setting or by going back to an older version, does not sign anybody out: only its own word does that. Whoever is signed in through the app
+finds that the page cannot be reached, and no sign-in, until the server has it again. Then all is as before.
+
 Somebody who was signed in like that when the app was updated stays so until the server ends the session; the contract says nothing about it. Then the page asks for a sign-in, with unsent text untouched, and that is the
 app's own. As long as there are both, the page's session is left alone, and a sign-out ends both.
 If they, or somebody else, begin another sign-in and leave it, they are signed in as before. The app remembers that session in memory only: if Android ends the app in the middle of the other sign-in, they have to sign in again, and the server

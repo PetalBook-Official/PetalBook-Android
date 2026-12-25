@@ -268,13 +268,22 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         if (start?.isUp != true) camera.shootLater()
     }
 
-    /** Painted is not yet on the screen: that is what the web view is asked. */
+    /** What the page has painted is not on the screen yet: the web view says when it is in its next picture. */
     private fun pageIsThere() {
         val start = start?.takeIf { it.isUp } ?: return
         val view = page.view ?: return
         view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
-            override fun onComplete(id: Long) { if (view === page.view) start.pageIsThere() }
+            override fun onComplete(id: Long) { whenDrawn(view, PICTURES) { if (view === page.view) start.pageIsThere() } }
         })
+    }
+
+    /** After the next picture. A page's first ones can take long, and what fades meanwhile would be gone at once: so after one that did not, or after [most]. */
+    private fun whenDrawn(view: WebView, most: Int, then: () -> Unit) {
+        val asked = SystemClock.uptimeMillis()
+        view.viewTreeObserver.registerFrameCommitCallback {
+            view.post { if (most > 1 && SystemClock.uptimeMillis() - asked > SLOW) whenDrawn(view, most - 1, then) else then() }
+        }
+        view.invalidate()
     }
 
     private fun sayFailed() {
@@ -544,6 +553,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         private const val STATE = "page"
         /** The web's bar over the keyboard, in dp. */
         private const val EDITING = 56
+        private const val PICTURES = 4
+        /** For one picture, in milliseconds. */
+        private const val SLOW = 100L
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
         /** [start]: what may lie over that ground. */

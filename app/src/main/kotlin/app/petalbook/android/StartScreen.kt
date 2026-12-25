@@ -70,7 +70,6 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
     fun pageIsThere() = start.pageIsThere()
 
     private fun leave() {
-        changed()
         // Not a property animator: with the system's animations off that would take the mark away at once, and it is to fade.
         startAnimation(AnimationSet(true).apply {
             addAnimation(AlphaAnimation(1f, 0f))
@@ -78,13 +77,22 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
             duration = LEAVES
             interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
             fillAfter = true
+            setAnimationListener(object : Animation.AnimationListener {
+                // With its first picture, which can be late. And not in the middle of drawing it.
+                override fun onAnimationStart(animation: Animation) { post(changed) }
+                override fun onAnimationRepeat(animation: Animation) {}
+                override fun onAnimationEnd(animation: Animation) { post(::goes) }
+            })
         })
-        // Not the animation's own end: there is none while nobody sees the window.
-        Ticker(this).after(LEAVES) {
-            start.gone()
-            (parent as? ViewGroup)?.removeView(this)
-            changed()
-        }
+        // It has no end while nobody sees the window.
+        Ticker(this).after(4 * LEAVES, ::goes)
+    }
+
+    private fun goes() {
+        if (!start.isUp) return
+        start.gone()
+        (parent as? ViewGroup)?.removeView(this)
+        changed()
     }
 
     override fun onDraw(canvas: Canvas) {

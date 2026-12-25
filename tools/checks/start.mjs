@@ -34,7 +34,7 @@ async function server(ms) {
   if (slowed === ms) return
   start(HOME); const p = await page(); await sleep(1500); await p.run((ms) => { fetch(`/api/check/slow?ms=${ms}`).catch(() => {}) }, ms); await sleep(500); p.close(); slowed = ms
 }
-const cold = async (name, seconds = 7) => { stop(); await sleep(800); const at = await launcher(); await film(name, seconds, () => press(at)) }
+const cold = async (name, seconds = 12) => { stop(); await sleep(800); const at = await launcher(); await film(name, seconds, () => press(at)) }
 const up = () => /StartScreen/.test(sh('dumpsys activity top | grep StartScreen || true'))
 
 const checks = {

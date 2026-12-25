@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 208, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 226, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -82,6 +82,27 @@ never ended by itself. The editing bar was where Core wants it: at the top from 
 up from before: two lines, and the cursor 19 px above what is in view until the next letter.
 
 Not tried: a fold between two real screens (the emulator has one, whose size was changed along with the fold), Samsung's own windows, a real phone.
+
+### The menu of New
+
+With Core `9327da5c`, on Android 17 (WebView 149) and Android 11 (WebView 147), `tools/checks/menu.mjs`. The keys were sent over adb. No screen reader was used, only what the
+system tells one.
+
+| What | Result |
+|---|---|
+| Quick note: the first thing after a cold start, straight after signing in, and after the page was touched | The field has the cursor and the keyboard comes up by itself, every time: on Android 17 eighteen times of eighteen, on Android 11 ten of ten. Without the app's help it never came |
+| Page | The new page opens, with the cursor in it and the keyboard, on Android 17 eight times of eight, on Android 11 three of three |
+| Closed by a second press on New, a press beside it, back, back with the finger, Escape | The menu alone goes, the page and the app stay, and the next press opens it again. The page's own entry stays marked in the bar |
+| Two presses at once | One menu, or none where it was open before the second; the next press opens it |
+| Two presses, or New and then another entry, 0 to 0.3 s apart | No menu is left that does nothing: one that is open does what it says |
+| Another page while it is open, and back | It does not come up again |
+| The home screen, turned, another theme, another page, loaded again, asked again while it is open | It closes; one answer each, `null` |
+| None, 21, two with one `id`, no list, no label, an entry that is not there | `denied`; the bar stays as it is |
+| Asked on a page without a bar | `failed` |
+| One that is disabled | Grey, a press does nothing and it stays open; the arrow keys pass over it, and the system names it as disabled |
+| Two arrows and Enter | The choice is made |
+| 20 with very long words | Two lines each with dots at the end, clear of the status bar and the bar, and it scrolls |
+| Dark, text twice as large, a phone of 711 × 320 dp on its side; on Android 17 also right to left and animations off | Whole, over its entry. The keyboard comes as well |
 
 ### Signing in and out
 

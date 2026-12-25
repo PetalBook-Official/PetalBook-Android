@@ -39,12 +39,14 @@ class MenuTurn {
     private var answer: ((String?) -> Unit)? = null
     private var pressed: Long? = null
     private var hasFailed = false
+    private var takenBack: Long? = null
 
     val isOpen get() = answer != null
 
     /** The page asks. A call that still waits is answered: nothing was chosen. */
     fun begins(answer: (String?) -> Unit) {
         pressed = null
+        hasFailed = false
         val before = this.answer
         this.answer = answer
         before?.invoke(null)
@@ -69,14 +71,20 @@ class MenuTurn {
      */
     fun presses(asks: Boolean, now: Long): Boolean {
         val before = pressed
-        if (asks && !hasFailed && before != null && now - before in 0 until WAITS) return false
+        val waits = !hasFailed && before != null && now - before in 0 until WAITS
+        if (asks && waits) return false
+        takenBack = now.takeIf { !asks && waits }
         pressed = now.takeIf { asks }
         return true
     }
 
+    /** False: another entry was pressed before the page could ask. It has gone on to that one and waits for no menu any more. */
+    fun isWanted(now: Long): Boolean = (takenBack?.let { now - it in 0 until WAITS } != true).also { takenBack = null }
+
     /** Another document is there. */
     fun forget() {
         pressed = null
+        takenBack = null
         hasFailed = false
         ends(null)
     }

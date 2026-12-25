@@ -104,11 +104,37 @@ class MenuTest {
         assertTrue(turn.presses(true, 1210))
     }
 
+    @Test fun aMenuThatThePageHasGoneOnFromIsNotShown() {
+        val turn = MenuTurn()
+        assertTrue(turn.isWanted(900))
+        turn.presses(true, 1000)
+        turn.presses(false, 1100)
+        assertFalse(turn.isWanted(1200))
+        // Once: what is asked for after that has a press of its own.
+        assertTrue(turn.isWanted(1300))
+        turn.presses(true, 2000)
+        turn.presses(false, 2100)
+        turn.presses(true, 2200)
+        assertTrue(turn.isWanted(2300))
+        // It never asked, and this is another time.
+        turn.presses(false, 2400)
+        assertTrue(turn.isWanted(2400 + MenuTurn.WAITS))
+        // Without a press on New before it, nothing was taken back.
+        turn.asks("a")
+        turn.presses(false, 9000)
+        assertTrue(turn.isWanted(9100))
+    }
+
     @Test fun whereThePageDrawsItsOwnEveryPressIsSent() {
         val turn = MenuTurn()
         turn.failed()
         assertTrue(turn.presses(true, 1000))
         assertTrue(turn.presses(true, 1100))
+        // It asks again, and that works.
+        turn.asks("a")
+        turn.ends(null)
+        assertTrue(turn.presses(true, 1110))
+        assertFalse(turn.presses(true, 1120))
         // Another document asks for the app's again.
         turn.forget()
         assertTrue(turn.presses(true, 1200))

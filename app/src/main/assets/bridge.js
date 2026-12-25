@@ -37,7 +37,9 @@
   }
   // After a choice in the app's menu: tells of the first field that the page enters, for the keyboard. (The one that had the
   // focus before hears of it again as the menu goes, which is no entering.)
+  let stopWatching = () => {}
   const watchFields = () => {
+    stopWatching()
     const before = document.activeElement
     const heard = (event) => {
       const field = event.composedPath()[0]
@@ -46,6 +48,7 @@
       ask('field.entered').catch(() => {})
     }
     const stop = () => removeEventListener('focusin', heard, true)
+    stopWatching = stop
     addEventListener('focusin', heard, true)
     setTimeout(stop, 5000)
   }

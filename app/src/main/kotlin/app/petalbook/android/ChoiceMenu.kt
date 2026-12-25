@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /**
  * A menu over an entry of the bar, in the measures of Material 3 and the colors of the bar. The system's own
@@ -33,7 +34,7 @@ import android.widget.TextView
  * the entry it came from. It takes the focus, so that back, Escape, the arrow keys and a screen reader are in it.
  */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
-class ChoiceMenu(private val activity: Activity, private val ground: Ground, private val name: CharSequence, choices: List<MenuChoice>, private val anchor: View, private val chosen: (MenuChoice) -> Unit, private val closed: () -> Unit) {
+class ChoiceMenu(private val activity: Activity, private val ground: Ground, private val name: CharSequence, choices: List<MenuChoice>, private val anchor: View, private val bar: View, private val chosen: (MenuChoice) -> Unit, private val closed: () -> Unit) {
     private val look = Look.of(ground.dark)
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
     private val card = ScrollView(activity).apply {
@@ -64,7 +65,7 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
     fun show(): Boolean {
         val decor = activity.window.decorView
         if (activity.isFinishing || decor.windowToken == null) return false
-        window.showAtLocation(decor, Gravity.TOP or Gravity.LEFT, 0, 0)
+        window.showAtLocation(decor, Gravity.NO_GRAVITY, 0, 0)
         area.requestFocus()
         return window.isShowing
     }
@@ -124,12 +125,16 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
-        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        @SuppressLint("DrawAllocation") // It is laid out when it opens, and not again and again.
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             // Both in the same window's measures: this one need not begin where the app's does.
             val here = IntArray(2).also(::getLocationOnScreen)
             val at = IntArray(2).also(anchor::getLocationOnScreen)
             val insets = activity.window.decorView.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) ?: android.graphics.Insets.NONE
             val decor = IntArray(2).also(activity.window.decorView::getLocationOnScreen)
+            // Where the entry is when the bar has come to rest.
+            val entry = at[0] - here[0] - bar.translationX.roundToInt()
+            val top = at[1] - here[1] - bar.translationY.roundToInt()
             val x = decor[0] - here[0]
             val y = decor[1] - here[1]
             val free = Box(x + insets.left, y + insets.top, x + activity.window.decorView.width - insets.right, y + activity.window.decorView.height - insets.bottom)
@@ -137,10 +142,10 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
             card.measure(MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
             val wide = maxOf(card.measuredWidth, minOf(most, dp(NARROWEST)))
             card.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
-            val place = MenuPlace.over(at[0] - here[0], at[0] - here[0] + anchor.width, at[1] - here[1], free, wide, card.measuredHeight, dp(GAP), dp(SIDE))
+            val place = MenuPlace.over(entry, entry + anchor.width, top, free, wide, card.measuredHeight, dp(GAP), dp(SIDE))
             card.measure(MeasureSpec.makeMeasureSpec(place.right - place.left, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(place.bottom - place.top, MeasureSpec.EXACTLY))
             card.layout(place.left, place.top, place.right, place.bottom)
-            if (isNew) grow((at[0] - here[0] + anchor.width / 2 - place.left).toFloat())
+            if (isNew) grow((entry + anchor.width / 2 - place.left).toFloat())
             isNew = false
         }
 

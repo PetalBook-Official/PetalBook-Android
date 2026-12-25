@@ -248,7 +248,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
         fun draw() {
             val active = entry.id == bar.active && !entry.opensOver
-            val dimmed = entry.id == "new" && !bar.canCreate
+            val dimmed = entry.id == NEW && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
             val color = if (active) look.bar.chosen else look.bar.muted
             icon.setImageResource(iconOf(entry.icon, active))
@@ -299,6 +299,8 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     }
 
     companion object {
+        /** The entry that opens something over the page, and leads nowhere. */
+        const val NEW = "new"
         private const val HEIGHT = 64
         private const val MOVE = 250L
         private const val PILL = 500L

@@ -45,6 +45,17 @@ await sleep(1500); tap(bar); await sleep(1200)
 note('page', { what: 'and the one after', open: isOpen() })
 sh('input keyevent 4'); await sleep(900)
 
+// Within one touch's time, and another entry before the page has asked: no menu may stay that does nothing.
+const home = seek((n) => n.role === 'Button' && n.box[1] === bar.box[1] && n.x < bar.x)[0]
+for (const [what, second] of [['two presses within 0.1 s', bar], ['another entry right after it', home]]) for (const gap of [0, 0.05, 0.15, 0.3]) {
+  sh(`input tap ${bar.x} ${bar.y} & sleep ${gap}; input tap ${second.x} ${second.y}; wait`); await sleep(1800)
+  const open = isOpen(), row = open && seek((n) => n.role === 'Button' && n.box[3] < bar.box[1] && n.name.includes(', '))[1]
+  // If one is open, it must still do what it says: the second choice opens the box of the quick note.
+  if (row) { tap(row); await sleep(2500) }
+  note('page', { what, gap, open, works: open && await p.run(() => !!document.querySelector('[role=dialog]')) })
+  if (open) { await p.run(() => document.activeElement?.blur()); sh('input keyevent 4'); await sleep(1500); if (await p.run(() => !!document.querySelector('[role=dialog]'))) { sh('input keyevent 4'); await sleep(1500) } }
+}
+
 await fresh(two)
 note('tree', { rows: seek((n) => n.name.startsWith('Choice')).map(({ name, role, enabled, box }) => ({ name, role, enabled, box })), bar: bar.box })
 shot('menu-disabled')
@@ -57,12 +68,19 @@ await fresh(two); sh('settings put system accelerometer_rotation 0; settings put
 sh('settings put system user_rotation 0'); await sleep(2500)
 await fresh(two); sh('cmd uimode night yes'); await sleep(2000); await result('theme'); sh('cmd uimode night no'); await sleep(1500)
 if (isOpen()) sh('input keyevent 4')
-await fresh(two); await p.run(() => document.querySelector('main a[href*="/p/"]').click()); await sleep(1500); await result('another page'); if (isOpen()) sh('input keyevent 4')
+await fresh(two); await p.run(() => document.querySelector('main a[href*="/p/"]').click()); await sleep(1500); await result('another page'); await p.run(() => { setTimeout(() => history.back(), 100) }); await sleep(2500); note('menu', { what: 'and back to the one before', open: isOpen(), at: await p.run(() => location.pathname) })
+// The same with the page's own menu.
+tap(bar); await sleep(1200); await p.run(() => { document.querySelector('main a[href*="/p/"]').click() }); await sleep(2000)
+const left = isOpen(); await p.run(() => { setTimeout(() => history.back(), 100) }); await sleep(2500)
+note('page', { what: 'another page, and back', left, open: isOpen(), at: await p.run(() => location.pathname) })
+if (isOpen()) sh('input keyevent 4')
+await sleep(900)
 await fresh(two); await p.run(() => location.reload()); await sleep(6000); note('menu', { what: 'loaded again', open: isOpen() })
 await sleep(2000)
 for (const [what, choices, entry] of [['none', []], ['too many', Array.from({ length: 21 }, (_, i) => one(`${i}`))], ['twice the same', [one('a'), one('a')]], ['no list', 'x'], ['no label', [{ id: 'a' }]], ['another entry', two, 'calendar']]) {
   await p.run(() => { window.__answers = [] }); await ask(choices, entry); await result(what)
 }
+await p.run(() => { document.querySelector('main a[href*="/p/"]').click() }); await sleep(2000)
 await fresh(two); await result('a document, which has no bar')
 await p.run(() => { setTimeout(() => { location.href = '/s/default' }, 200) }).catch(() => {}); await sleep(6000)
 await fresh(Array.from({ length: 20 }, (_, i) => one(`${i}`, { label: `Long ${'word '.repeat(300)}` }))); shot('menu-long')

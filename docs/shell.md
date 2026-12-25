@@ -114,12 +114,13 @@ line for what a choice does, and its ground, corners and place are the device's,
 | Opens, closes | Grows out of the entry in 200 ms, fades in 100 ms; at once with the system's animations off |
 
 - **One answer to each call** (`MenuTurn`). `null` where it closes without a choice: a press beside it or on the entry, back, Escape, the app
-  left, the window turned or of another size, another theme, another page, a dialog that hides the bar, a new document, a page that asks again.
+  left, the window turned or of another size, another theme, another page, a dialog that hides the bar, New no longer allowed (`canCreate`), a new document, a page that asks again.
 - While it is open its window has the focus: back and the finger's gesture close the menu alone, and a press beside it does nothing else.
 - A second press on New before the page has asked is not sent, for 1.5 seconds at most. The page would take it for the wish to
-  close, and the menu would come up with nobody waiting for it.
-- Refused (`denied`): no choice, more than 20, two with the same `id`, a missing `id` or `label`, another type than agreed, an entry that the bar has not.
-  Label and detail are cut after 200 characters.
+  close, and the menu would come up with nobody waiting for it. If another entry is pressed in that time, the page has gone on, and what
+  it had asked for is answered with `null` and not shown.
+- Refused (`denied`): no choice, more than 20, two with the same `id`, a missing `id` or `label`, another type than agreed (an icon of another type is only left out), an entry that the bar has not.
+  An `id` has 200 characters at most. Label and detail are cut after 200 characters.
 
 ### The keyboard after a choice
 
@@ -130,7 +131,7 @@ the cursor into the field. So the app brings the keyboard up itself (`FieldWait`
 2. The app asks for the keyboard as soon as the web view says that it is in a field. One request is not enough: the web view may take
    the keyboard away again within 0.1 seconds. The app looks every 0.1 seconds, and stops when the keyboard was up twice in a row, or after 1.5 seconds.
 
-A touch, another document or leaving the app ends it. Without a field, and after a menu closed without a choice, no keyboard comes.
+A touch, back, another document or leaving the app ends it. Without a field, and after a menu closed without a choice, no keyboard comes.
 
 ## The edges of the window
 

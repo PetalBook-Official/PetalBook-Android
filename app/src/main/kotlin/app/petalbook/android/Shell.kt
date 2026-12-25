@@ -363,11 +363,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** Under a bar that is not there nothing can stand, and the page draws its own. */
     private fun choose(call: Call.Choose): Any {
-        if (!isSeen) return mapOf("id" to null)
+        if (!isSeen || !menuTurn.isWanted(SystemClock.uptimeMillis())) return mapOf("id" to null)
         val anchor = bottomBar.entry(call.entry)?.takeIf { bottomBar.isUp } ?: throw menuFailed()
         closeMenu()
         lateinit var new: ChoiceMenu
-        new = ChoiceMenu(activity, ground, anchor.contentDescription, call.choices, anchor, { choice ->
+        new = ChoiceMenu(activity, ground, anchor.contentDescription, call.choices, anchor, bottomBar, { choice ->
             // The window goes first: the page may want the keyboard, which only the window in front gets.
             menu = null
             bottomBar.holds(null)
@@ -474,6 +474,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 // A page with the bar and one without it keep another room free. For a dialog or the settings the page stays.
                 val withPage = bar.room != null && call.bar.room != null && bar.room != call.bar.room && step?.isOver(SystemClock.uptimeMillis()) == false
                 bar = call.bar
+                if (!bar.canCreate) closeMenu()
                 barWish.says(bar.visible)
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
@@ -486,7 +487,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     // ---- The edges and the bar
 
     private fun makeBar() = BottomBar(activity, entries) {
-        if (!menuTurn.presses(it.id == "new" && bar.canCreate, SystemClock.uptimeMillis())) return@BottomBar
+        // The press was on its way as the menu came up. To the page it would close what the app still shows.
+        val asks = it.id == BottomBar.NEW
+        val wasOpen = menuTurn.isOpen
+        closeMenu()
+        if (wasOpen && asks) return@BottomBar
+        if (!menuTurn.presses(asks && bar.canCreate, SystemClock.uptimeMillis())) return@BottomBar
         gesture.pressed()
         bridge.send("nav.select", mapOf("id" to it.id))
     }
@@ -545,6 +551,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     // ---- Back
 
     private fun sendBack(began: Long?): Int {
+        fieldWait.forget()
         val press = back.press(System.currentTimeMillis())
         lastBack = press.number
         // A page that hangs must not hold the person.

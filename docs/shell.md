@@ -284,6 +284,10 @@ Android gives such a link to the app only where the server names the app and its
 `--android-app package:sha256`. **Until the official server has the fingerprint of the key the app is signed with, a provider's sign-in ends in the browser** and does not come back; signing in
 with a password or a code by email needs none of it. Passkeys need the same, and are not offered.
 
+**Known: in a Custom Tab the way back needs a tap.** It concerns Chrome where it has no Auth Tab; others built on it were not tried. Somebody who is signed in at the provider already comes back without touching anything. Chrome then
+does not open the app: it stays on the server's page "Return to the PetalBook app to continue", the app goes on waiting, and beginning again ends the same way. One tap at the provider avoids it, and an Auth Tab does not have it.
+The app cannot change this; the server's page can. With a made-up page in its place, a link with the same https address stayed in Chrome also after a tap, and an `intent:` address that names the package opened the app.
+
 ### From before, and older servers
 
 A server without `/api/app/signin` (404): the page signs in by itself, and its ordinary session is all there is, as before. For a provider the app says that it does not support this way of signing in yet.

@@ -44,6 +44,12 @@ class ProviderRequestTest {
         for (other in listOf(OURS, "$OURS:443", "$OURS:8444")) assertEquals(other, foreign, one.read("$other/app/callback/android?code=c&state=$state&iss=$ours"))
     }
 
+    /** A page on the way may write the address anew. */
+    @Test fun theOrderAndTheWritingOfThePartsDoNotMatter() {
+        for (query in listOf("iss=https%3A%2F%2Fapp.petalbook.test&state=$state&code=c%2B1", "state=$state&code=c%2b1&iss=$OURS"))
+            assertEquals("c+1", (request.read("$back?$query") as ProviderRequest.Answer.Code).code)
+    }
+
     @Test fun whatWasNotAskedForIsNotTaken() {
         val good = "code=c&state=$state&iss=$OURS"
         for (address in listOf(

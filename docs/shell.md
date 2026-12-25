@@ -254,7 +254,8 @@ everything away that lies over the page.
 
 ### Pictures of pages
 
-`Pictures` keeps at most five, at half the width and height, in memory only: 2.5 MB each on a phone. One is taken when a page has
+`Pictures` keeps at most ten, at half the width and height, in memory only: 2.5 MB each on a phone, some 25 MB in all. Ten, because who goes back page
+by page past the last picture sees a plain ground under the finger instead of the page before; with five that was soon reached. When Android asks for memory, all are dropped. One is taken when a page has
 come to rest and when a finger comes down, but not while a page may still slide in (twice its `ms`), nor with the keyboard up or a layer open. All are dropped when `scope`
 or the size of the window changes, and when the app goes to the background. Light and dark, the language and the person are
 all in `scope`.

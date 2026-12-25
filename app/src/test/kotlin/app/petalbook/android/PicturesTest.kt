@@ -130,10 +130,10 @@ class PicturesTest {
         assertEquals("safe", before())
     }
 
-    @Test fun theFiveClosestAreKept() {
-        for (n in 0..6) { at(n); shoot("$n") }
-        assertEquals(5, pictures.count)
-        for (n in 6 downTo 3) { at(n); assertEquals("${n - 1}", before()) }
+    @Test fun theTenClosestAreKept() {
+        for (n in 0..11) { at(n); shoot("$n") }
+        assertEquals(10, pictures.count)
+        for (n in 11 downTo 3) { at(n); assertEquals("${n - 1}", before()) }
         at(2)
         assertNull(before())
     }

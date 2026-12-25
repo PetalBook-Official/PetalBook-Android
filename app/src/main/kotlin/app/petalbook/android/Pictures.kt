@@ -114,6 +114,7 @@ class Pictures<B : Any> {
     }
 
     companion object {
-        const val MOST = 5
+        /** Some 25 MB on a phone. */
+        const val MOST = 10
     }
 }

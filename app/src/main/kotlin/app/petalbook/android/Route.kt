@@ -14,6 +14,9 @@ sealed interface Route {
             val parts = path.split('/').filter { it.isNotEmpty() }
             return when {
                 parts.any { it == "." || it == ".." } || '\\' in path || '\u0000' in path -> Nothing
+                // The app's own, with credentials that the page never sees. However it is written: something on the way to the
+                // server may not mind the case.
+                parts.firstOrNull().equals("oauth", ignoreCase = true) || parts.size > 1 && parts[0].equals("api", ignoreCase = true) && parts[1].equals("app", ignoreCase = true) -> Nothing
                 parts.firstOrNull() == "api" -> Server
                 // The engine's, which a phone does not have.
                 parts.firstOrNull() == "device" -> Nothing
@@ -28,6 +31,25 @@ sealed interface Route {
             val at = when (parts.getOrNull(1)) { "spaces" -> 3; "shared" -> 4; else -> return false }
             return of(path) == Server && parts.size > at + 1 && parts[at] == "files"
         }
+
+        /**
+         * What the page asks for in a sign-in: what makes a session, and what one that is not finished still reaches (Core's
+         * docs/api.md, "The sign-in of an app"). Only these go with its secret, and of no other write the app is handed the body.
+         */
+        fun isSignIn(method: String, path: String) = path in signIns[method].orEmpty()
+
+        /** What makes a session: the same as Core's `MAKES_SESSION`. */
+        val makesSession = setOf("/api/setup", "/api/login", "/api/register/confirm", "/api/invites/accept", "/api/auth/passkey/finish", "/api/auth/email/finish", "/api/auth/email/signup")
+
+        val signIns = mapOf(
+            "GET" to setOf("/api/session", "/api/meta", "/api/auth/providers", "/api/account", "/api/account/passkeys", "/api/session/reverify"),
+            "POST" to makesSession + setOf(
+                "/api/account/terms", "/api/account/password", "/api/account/passkeys/begin", "/api/account/passkeys/finish", "/api/logout",
+                // Who takes long to choose a new password is asked who they are.
+                "/api/session/reverify/password", "/api/session/reverify/email/begin", "/api/session/reverify/email/finish",
+                "/api/session/reverify/passkey/begin", "/api/session/reverify/passkey/finish", "/api/session/reverify/signin/start",
+            ),
+        )
 
         /** Whether the interface draws a page there. */
         fun isInterface(path: String) = of(path) == File("index.html")

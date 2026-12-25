@@ -12,13 +12,13 @@ class Store extends Map {
   getItem(k) { return this.get(k) ?? null }
   removeItem(k) { this.delete(k) }
 }
-async function run(name, { local = {}, session = {}, answer, frame = false } = {}) {
+async function run(name, { takes, local = {}, session = {}, answer, frame = false } = {}) {
   const said = [], asked = []
   const window = { petalbookNative: { postMessage: (m) => said.push(JSON.parse(m)) } }
   window.top = frame ? {} : window
   const localStorage = new Store(Object.entries(local)), sessionStorage = new Store(Object.entries(session))
   const fetch = async (...a) => { asked.push(a); if (!answer) throw new TypeError('no network'); return answer }
-  vm.runInNewContext(script(name), { window, localStorage, sessionStorage, fetch })
+  vm.runInNewContext(takes ? script(name).replace('__TAKES__', takes) : script(name), { window, localStorage, sessionStorage, fetch })
   await new Promise((r) => setTimeout(r, 5))
   return { said, asked, local: [...localStorage.keys()].sort(), session: sessionStorage.size }
 }
@@ -32,6 +32,14 @@ test('everything goes but text that was not sent', async () => {
   assert.equal(r.session, 0)
   assert.deepEqual(r.said.map((m) => m.name), ['storage.cleared'])
   assert.equal(r.asked.length, 0)
+})
+test('where no text is to stay everything goes', async () => {
+  const r = await run('signout.js', { takes: 'ALL', local: { 'pb.draft.u/s/p': '{}', 'pb.capture.u.s': 'a', x: '1' }, session: { a: '1' } })
+  assert.deepEqual([r.local, r.session, r.said.length], [[], 0, 1])
+})
+test('in a page that goes on for somebody else, what was typed and the page itself stay', async () => {
+  const r = await run('signout.js', { takes: 'IN_PLACE', local: { 'pb.draft.u/s/p': '{}', x: '1' }, session: { a: '1' } })
+  assert.deepEqual([r.local, r.session, r.said], [['pb.draft.u/s/p'], 1, []])
 })
 test('a frame does nothing', async () => {
   const r = await run('signout.js', { local: { a: '1' }, frame: true })

@@ -20,10 +20,11 @@ The page's address is the server's own, [compiled into the app](#the-servers-add
 | Address | Answer |
 |---|---|
 | `/api/…` | The web view sends it to the server itself. The app is not given what a request carries, so it could not pass on a write |
+| `/api/app/…`, `/oauth/…` | 404: these are between the app and the server ([signing in](shell.md#signing-in)) |
 | `/device/…` | 404: a phone has no engine |
 | Everything else | A file of the interface; a page of the app's own (`/me`, `/s/…`) is `index.html`, by the same rule as Core's server |
 
-Since the web view sends `/api` itself, uploads and answers that go on for long, such as events, need nothing from the app.
+Since the web view sends `/api` itself, uploads and answers that go on for long, such as events, need nothing from the app. The few requests of a sign-in [are sent by the app](shell.md#what-the-page-asks-the-server-meanwhile).
 
 ## The server's address
 

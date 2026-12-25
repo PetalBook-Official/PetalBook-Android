@@ -38,8 +38,10 @@ for (const [what, close] of [['press on the entry', () => tap(bar)], ['press bes
   note('page', { what, seen, front: inFront(), at: await p.run(() => location.pathname) })
 }
 tap(bar); tap(bar); await sleep(1500)
+// Open where the second came before the page had asked, closed where the menu was there already.
 note('page', { what: 'two presses at once', open: isOpen() })
-sh('input keyevent 4'); await sleep(900); tap(bar); await sleep(1200)
+if (isOpen()) sh('input keyevent 4')
+await sleep(1500); tap(bar); await sleep(1200)
 note('page', { what: 'and the one after', open: isOpen() })
 sh('input keyevent 4'); await sleep(900)
 
@@ -61,6 +63,8 @@ await sleep(2000)
 for (const [what, choices, entry] of [['none', []], ['too many', Array.from({ length: 21 }, (_, i) => one(`${i}`))], ['twice the same', [one('a'), one('a')]], ['no list', 'x'], ['no label', [{ id: 'a' }]], ['another entry', two, 'calendar']]) {
   await p.run(() => { window.__answers = [] }); await ask(choices, entry); await result(what)
 }
+await fresh(two); await result('a document, which has no bar')
+await p.run(() => { setTimeout(() => { location.href = '/s/default' }, 200) }).catch(() => {}); await sleep(6000)
 await fresh(Array.from({ length: 20 }, (_, i) => one(`${i}`, { label: `Long ${'word '.repeat(300)}` }))); shot('menu-long')
 note('menu', { what: 'long', rows: seek((n) => n.name.startsWith('Long')).map((n) => n.box) }); sh('input keyevent 4'); await result('long, closed')
 p.close()

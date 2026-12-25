@@ -65,6 +65,7 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
         val decor = activity.window.decorView
         if (activity.isFinishing || decor.windowToken == null) return false
         window.showAtLocation(decor, Gravity.TOP or Gravity.LEFT, 0, 0)
+        area.requestFocus()
         return window.isShowing
     }
 
@@ -112,8 +113,15 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
         private var isNew = true
 
         init {
-            accessibilityPaneTitle = name
+            card.accessibilityPaneTitle = name
             addView(card, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            // Without a view that has the focus no key arrives, and on a touch screen a choice cannot have it. The first arrow key
+            // passes it on to the first choice, as in the system's lists.
+            isFocusable = true
+            isFocusableInTouchMode = true
+            descendantFocusability = FOCUS_AFTER_DESCENDANTS
+            defaultFocusHighlightEnabled = false
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {

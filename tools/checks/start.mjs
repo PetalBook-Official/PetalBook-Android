@@ -88,6 +88,31 @@ const checks = {
     }
     sh('settings put system user_rotation 0'); await sleep(1500); await server('0')
   },
+  /** A foldable: started folded and open, and opened and folded while the mark stands. The emulator does not change the display by itself. */
+  async fold() {
+    await server('never')
+    const states = [...sh('cmd device_state print-states').matchAll(/identifier=(\d+), name='([A-Z_]+)'/g)]
+    const set = (name) => sh(`cmd device_state state ${states.find((s) => s[2] === name)[1]}; wm size ${name === 'CLOSED' ? '1080x2364' : 'reset'}; input keyevent 224`)
+    for (const [from, to] of [['CLOSED', null], ['OPENED', null], ['CLOSED', 'OPENED'], ['OPENED', 'CLOSED']]) {
+      stop(); set(from); await sleep(4000); start(HOME); await standing(); await sleep(1500)
+      if (to) set(to)
+      for (let i = 1; i <= 3; i++) { const stands = up(); shot(`fold-${from}${to ? `-${to}` : ''}-${i}`); note(`fold: ${from} ${to ?? ''} ${i}`, { stands: stands && up() }); await sleep(500) }
+    }
+    sh('cmd device_state state reset; wm size reset'); await server('0')
+  },
+  /** Both ways up, and windows of its own, one as small as the system lets it be. */
+  async small() {
+    await server('never'); sh('settings put global enable_freeform_support 1; settings put global force_resizable_activities 1; settings put system accelerometer_rotation 0')
+    const bounds = () => /Rect\((-?\d+), (-?\d+) - (\d+), (\d+)\)/.exec(sh(`dumpsys activity activities | grep -A40 ${APP}/.MainActivity | grep -m1 mBounds`))?.slice(1).map(Number)
+    for (const side of [0, 1]) { sh(`settings put system user_rotation ${side}`); stop(); await sleep(3000); start(HOME); await standing(); await sleep(2500); shot(`side-${side}`); note(`side ${side}`, { stands: up() }) }
+    sh('settings put system user_rotation 0'); await sleep(2000)
+    for (const [w, h] of [[200, 200], [411, 700]]) {
+      stop(); await sleep(800); sh(`am start --windowingMode 5 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity >/dev/null 2>&1`); await standing()
+      const id = /taskId=(\d+): app\.petalbook\.android\//.exec(sh('am stack list'))?.[1], dpr = Number(/(\d+)\s*$/.exec(sh('wm density'))[1]) / 160
+      sh(`am task resize ${id} 40 120 ${Math.round(40 + w * dpr)} ${Math.round(120 + h * dpr)}`); await sleep(2000); const stands = up(); shot(`small-${w}x${h}`); note(`a window of ${w} x ${h}`, { stands: stands && up(), bounds: bounds(), dpr })
+    }
+    sh('settings delete global enable_freeform_support; settings delete global force_resizable_activities'); await server('0')
+  },
   async signedout() {
     stop(); start(HOME); const p = await page(); await sleep(3000); await p.run(async () => { await fetch('/api/logout', { method: 'POST' }) }); await sleep(3000); p.close(); await cold('signedout')
   },

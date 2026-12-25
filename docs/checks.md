@@ -228,7 +228,7 @@ any app: it is in the window's insets, 2095 of 2400 of its pixels, until the key
 
 ### The start of the app
 
-With `tools/checks/start.mjs`: the icon is pressed in the launcher, the screen is filmed, and each picture of the film is looked at. Core
+Not tried on a real phone. With `tools/checks/start.mjs`: the icon is pressed in the launcher, the screen is filmed, and each picture of the film is looked at. Core
 `9cc2cd64`, for the first two rows and the last three `5b9a039f` or `9f8cf88b`. Other work kept the computer busy at the same time, so times are far longer than on a
 phone, and what was timed is not given as a measure. A build with log lines said what took the mark away.
 
@@ -246,6 +246,9 @@ Android 17, WebView 149:
 | It ends twice | The page that says it could not be loaded, and the mark gives way to it |
 | The window is made anew in the middle | The mark stands in the new one at rest, and leaves by the new page's `app.shown` |
 | No camera cutout and six shapes of one, upright and on the side | The ground to every edge, the mark in the middle. In 2 of 14 pictures the emulator had not turned as asked, so *none* on its side and *tall* upright are missing |
+| A fold: started folded and open; opened and folded while the mark stands | The ground to every edge and the mark, 96 × 108 dp, in the middle of the window each time; the motion begins once for each start. The steps between the two sizes were not filmed |
+| A tablet, both ways up; windows of 320 × 220 and 411 × 700 dp on it | The same. The smaller one was asked for as 200 × 200 |
+| A question of the system over the mark | None can come: the app asks Android for no permission |
 | Pressed three times while the mark stands, on the page and on the bar | The page hears nothing. In the same places afterwards it hears all three |
 | Back while the mark stands | Leaves the app |
 | A question of the page; a WebView that is too old; signed out | The mark still stands under the question; it gives way to the page that asks for an update; it fades over the page for signing in |
@@ -253,8 +256,7 @@ Android 17, WebView 149:
 In two films of an earlier build, in which the mark set out while the system's screen was still there, a black strip as high as the status
 bar was seen for a moment. It was in none of 24 films after that was put right, and its cause is not known.
 
-**Not proven:** how smooth the motion is and what it costs in time on a phone, and that the page comes no later than without it; the tablet, a fold and a small window;
-a question of the system over the mark; a screen reader itself (its shapes are not among what the system lists for one, the page below is); Android 11.
+**Not proven:** how smooth the motion is and what it costs in time on a phone, and that the page comes no later than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is); Android 11.
 
 ### With the finger
 

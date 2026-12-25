@@ -251,6 +251,8 @@ error. `/api/app/…` and `/oauth/…` are refused to the page, however they are
 - **Whose stored data is on the device** is kept beside the credential, also of somebody who was signed in by the page's own session, and also where nobody can say who it was, or it was more than one person. When somebody else signs in, it goes, but for text that no server has.
 - **One renewal at a time.** All that asks the server for the credential runs on one thread. The new refresh token is on the disk before the access token that came
   with it is used; the server takes the one before until then. So an app that is ended at any moment in between is still signed in.
+- **No device on the server that this phone does not know of.** Before the server is asked to complete a sign-in, the app writes its file once, unchanged: if that fails, for want of room or of a keystore, the sign-in fails before there is a device. If only the
+  writing after the answer fails, the app keeps the tokens in memory and tries again; after a minute it gives up and has the server end that device. Only the new tokens of a person who proved who they are stay in memory until they can be written: the ones before are no longer good.
 - **Only the server's own word ends a sign-in:** `invalid_grant`. Where it does not say why, or the reason may pass, the page asks for a sign-in but the token is kept, and tried at the next start. An answer of something on the way, or none, changes nothing.
 - **Clocks:** how long a token holds is measured from its arrival, with a clock that nobody sets. Only the age of the page's session at a start of the app goes by the
   clock on the wall, and where that makes no sense the session is made anew.

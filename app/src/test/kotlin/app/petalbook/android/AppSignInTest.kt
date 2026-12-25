@@ -147,9 +147,73 @@ class AppSignInTest {
         app.begin(false)
         login()
         file.refusesWrites = true
-        assertEquals(mapOf("result" to "failed"), app.finish())
+        repeat(2) { assertEquals(mapOf("result" to "failed"), app.finish()) }
+        // The server is not asked: it would make a device that nothing here knows of.
+        assertTrue(server.to("/api/app/signin/finish").isEmpty())
         file.refusesWrites = false
         assertEquals(mapOf("result" to "done"), app.finish())
+    }
+
+    /** Writing fails from the moment the server gives the tokens. */
+    private fun givesWhatCannotBeWritten(tokens: AppServer.Answer) { server.off("/api/app/signin/finish").on("/api/app/signin/finish") { file.refusesWrites = true; tokens } }
+
+    @Test fun whatCannotBeWrittenAfterTheAnswer() {
+        app.begin(false)
+        login()
+        givesWhatCannotBeWritten(FakeServer.tokens(7, "device" to mapOf("id" to "d1")))
+        assertEquals(mapOf("result" to "failed"), app.finish())
+        // However late it can be: the app has it, and need not ask again.
+        now += 40_000
+        assertEquals("offline", app.renew())
+        file.refusesWrites = false
+        now += 30_000
+        assertEquals(mapOf("result" to "done"), app.finish())
+        assertEquals("pbr_7", refresh)
+        assertEquals(1, server.to("/api/app/signin/finish").size)
+    }
+
+    @Test fun aDeviceThatCannotBeKeptIsEndedOnTheServer() {
+        app.begin(false)
+        login()
+        givesWhatCannotBeWritten(FakeServer.tokens(7, "device" to mapOf("id" to "d1")))
+        app.finish()
+        app.account.revokeWaiting()
+        assertTrue(server.to("/oauth/revoke").isEmpty())
+        now += 56_000
+        app.settle()
+        // Still nothing can be written, and the server hears of it all the same.
+        app.account.revokeWaiting()
+        assertEquals("pbr_7", server.to("/oauth/revoke").single().field("token"))
+        assertFalse(app.account.isSignedIn)
+        assertEquals("signin_expired", app.finish()["code"])
+    }
+
+    @Test fun theOnlyGoodTokenOfTheDeviceIsNotEnded() {
+        signIn()
+        val asked = app.ask(AppSignIn.Way("acme", isAgain = true)).first!!
+        answers("proof")
+        givesWhatCannotBeWritten(FakeServer.tokens(7, "device" to mapOf("id" to "d1")))
+        assertEquals("failed", app.back(asked, "c") { false }["result"])
+        now += 300_000
+        assertEquals("offline", app.renew())
+        app.account.revokeWaiting()
+        assertTrue(server.to("/oauth/revoke").isEmpty())
+        file.refusesWrites = false
+        assertEquals("ok", app.renew())
+        assertEquals("pbr_7", refresh)
+    }
+
+    @Test fun aSignOutBeforeItCouldBeWritten() {
+        app.begin(false)
+        login()
+        givesWhatCannotBeWritten(FakeServer.tokens(7, "device" to mapOf("id" to "d1")))
+        app.finish()
+        signOut()
+        app.settle()
+        app.account.revokeWaiting()
+        assertEquals("pbr_7", server.to("/oauth/revoke").single().field("token"))
+        file.refusesWrites = false
+        assertEquals("ended", app.renew())
     }
 
     @Test fun aSignOutAfterHalfAnEnd() {
@@ -200,10 +264,13 @@ class AppSignInTest {
         login()
         var leaving: Thread? = null
         file.onWrite = {
-            file.onWrite = null
-            leaving = thread { signOut() }
-            // It decides while the tokens are being stored.
-            Thread.sleep(200)
+            // Not the write before it, which only shows that there can be one.
+            if (refresh != null) {
+                file.onWrite = null
+                leaving = thread { signOut() }
+                // It decides while the tokens are being stored.
+                Thread.sleep(200)
+            }
         }
         app.finish()
         leaving!!.join()

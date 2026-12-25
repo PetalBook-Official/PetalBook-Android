@@ -37,7 +37,12 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     }
 
     /** The server is asked to end a sign-in, and then knows the credential before it no more. */
-    private class Ending(val of: Attempt, val session: String, val isPages: Boolean, val turn: Int, val until: Long)
+    private class Ending(val of: Attempt, val session: String, val isPages: Boolean, val turn: Int, val until: Long) {
+        var isAsked = false
+        /** What the server gave, where it could not be stored yet. */
+        var given: Given? = null
+    }
+    private class Given(val device: String, val tokens: Account.Tokens)
 
     /** To the page: a session was put into its cookies, or it is about somebody else now. */
     interface Hearer {
@@ -237,7 +242,15 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** Nothing is open that makes the stored credential useless. Else that must not be tried: its refusal would look like the end. */
     private fun settled(): Boolean {
         val ending = lost ?: return true
-        if (now() < ending.until) take(ending) else lost = null
+        val isLate = now() >= ending.until
+        if (!isLate || ending.given != null) take(ending) else lost = null
+        val given = ending.given
+        // Not to be kept, it seems. But of the device that is signed in, these are the only tokens that are still good.
+        if (isLate && lost != null && given != null && ending.isPages && !(account.isSignedIn && given.device == account.device)) {
+            lost = null
+            forget(ending.of)
+            account.refuse(given.tokens)
+        }
         return lost == null
     }
 
@@ -246,6 +259,10 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
      * The server says the same again within a minute, so an answer that was lost is asked for again before all else.
      */
     private fun take(ending: Ending): Map<String, Any?>? {
+        ending.given?.let { return store(ending, it) }
+        // The server makes a device with its answer: not for one that could not be kept.
+        if (!ending.isAsked) try { account.checkKeeps() } catch (_: IOException) { return failed(null) }
+        ending.isAsked = true
         val headers = mapOf(SECRET to ending.of.secret, "Cookie" to "${Cookie.SESSION}=${ending.session}", "Origin" to server.origin)
         fun ask() = try {
             // Anything but these is of something on the way, or will be another one later.
@@ -254,23 +271,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         val answer = ask() ?: ask()
         lost = if (answer == null) ending else null
         if (answer == null) return failed(null)
-        if (answer.status == 200) {
-            val device = deviceOf(answer)!!
-            val tokens = Account.Tokens.of(answer)!!
-            val isWanted = !ending.isPages || attempt === ending.of
-            // Of the device that is signed in, these are the only tokens that are still good.
-            val isTaken = (isWanted || account.isSignedIn && device == account.device) && try {
-                adopt(ending, device, tokens)
-            } catch (_: IOException) {
-                lost = ending
-                return failed(null)
-            }
-            if (!isTaken) {
-                account.refuse(tokens)
-                return failed("signin_expired")
-            }
-            return null
-        }
+        if (answer.status == 200) return store(ending, Given(deviceOf(answer)!!, Account.Tokens.of(answer)!!))
         val needs = answer.text("needs")
         if (answer.status == 409 && answer.error == "signin_unfinished" && needs != null) {
             // Only what is named: the rest is not for the page.
@@ -278,6 +279,22 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         }
         val code = codeOf(answer)
         return failed(if (code == "forbidden") "different_account" else code)
+    }
+
+    private fun store(ending: Ending, given: Given): Map<String, Any?>? {
+        val isWanted = !ending.isPages || attempt === ending.of
+        // Of the device that is signed in, these are the only tokens that are still good.
+        val isTaken = (isWanted || account.isSignedIn && given.device == account.device) && try {
+            adopt(ending, given.device, given.tokens)
+        } catch (_: IOException) {
+            ending.given = given
+            lost = ending
+            return failed(null)
+        }
+        lost = null
+        if (isTaken) return null
+        account.refuse(given.tokens)
+        return failed("signin_expired")
     }
 
     /** In one step with what follows from it: a sign-out at this moment ends all of it, or none. */

@@ -118,6 +118,9 @@ class Account(private val server: AppServer, private val vault: Vault, private v
 
     // ---- Another sign-in, or none
 
+    /** Throws an [IOException] where nothing could be kept now. */
+    fun checkKeeps() = vault.change { it }
+
     /**
      * The end of a sign-in. The one before on this device ends, unless it is the same device that signed in again: the server
      * gives one id to one person only. [former]: a session of the page's own from before, which ends too. False: there was a

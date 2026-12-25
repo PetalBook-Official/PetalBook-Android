@@ -236,9 +236,10 @@ class SignIn(
 
     /** The app is in front, or a network is there. */
     fun seen() {
-        tellServer()
         work {
             app.settle()
+            // After it: what it gives up is to be ended too.
+            tellServer()
             app.noteOwn()
             app.clearLeftover()
             if (app.renewIfDue()) hearer.changed(null)

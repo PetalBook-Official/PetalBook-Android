@@ -78,6 +78,9 @@ class CallTest {
         val began = 1_800_000_000_000
         assertEquals(Slide(true, began), (read("nav.page", *slide("how" to "open", "began" to began)) as Call.Page).slide)
         assertEquals(Slide(false, began), (read("nav.page", *slide("how" to "back", "began" to began)) as Call.Page).slide)
+        assertEquals(Slide(true, began, Pace(400, Curve(0.3, 0.35, 0.1, 1.0))), (read("nav.page", *slide("how" to "open", "began" to began, "ms" to 400, "curve" to listOf(0.3, 0.35, 0.1, 1))) as Call.Page).slide)
+        // The page is another one, however wrong these are.
+        assertEquals(Slide(true, began), (read("nav.page", *slide("how" to "open", "began" to began, "ms" to "slow", "curve" to 4)) as Call.Page).slide)
         assertEquals(null, (read("nav.page", *slide("how" to "none")) as Call.Page).slide)
         for (wrong in listOf(slide("how" to "open"), slide("how" to "up", "began" to began), slide("how" to "back", "began" to "now"), slide("how" to "back", "began" to -1L)))
             assertEquals("denied", refused("nav.page", *wrong))

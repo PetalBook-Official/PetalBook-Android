@@ -133,9 +133,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             if (isPageNew()) {
                 step.pictured(now)
                 val start = from ?: before(step.began).also { from = it }
-                path = { BarSlide.at(start, to, it - step.began) }
+                path = { BarSlide.at(start, to, it - step.began, step.pace) }
                 stand(path(now))
-                isOver = now - step.began >= BarSlide.TIME
+                isOver = now - step.began >= step.pace.time
             }
             true
         }
@@ -143,7 +143,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             override fun run() {
                 val now = AnimationUtils.currentAnimationTimeMillis()
                 // (A page that draws nothing more does not keep it.)
-                if (isOver || now - step.began > PageStep.LONGEST) settle() else postOnAnimation(this)
+                if (isOver || now - step.began > step.pace.longest) settle() else postOnAnimation(this)
             }
         }
         slide = next

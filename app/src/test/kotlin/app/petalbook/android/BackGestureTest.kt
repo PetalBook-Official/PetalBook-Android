@@ -597,6 +597,23 @@ class BackGestureTest {
         assertTrue(holds())
     }
 
+    @Test fun aPageThatTakesLongerIsWaitedForLonger() {
+        fun leaves() { hold = Hold.NO; swipe(); gesture.invoked(); hold = Hold.YES }
+        fun holds(): Boolean { drain(); swipe(); gesture.cancelled(); return drain().isNotEmpty() }
+        // The page is named before the answer to the back, or after it.
+        for (before in listOf(true, false)) {
+            leaves()
+            if (before) gesture.slides(800)
+            gesture.answered(last, true)
+            if (!before) gesture.slides(800)
+            pass(805)
+            assertFalse(holds())
+            pass(5)
+            assertTrue(holds())
+            gesture.documentStarts()
+        }
+    }
+
     @Test fun aBackSentUnderAPictureIsStillOnItsWayOnceThatIsGone() {
         swipe()
         gesture.invoked()

@@ -393,12 +393,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Page -> {
                 barWish.isOn(call.page.key)
                 val isOther = pictures.page(call.page)
-                camera.isElsewhere(isOther, slides = !gesture.isWaiting)
+                val longest = (call.slide?.pace ?: Pace.USUAL).longest
+                if (isOther) gesture.slides(longest)
+                camera.isElsewhere(isOther, slides = longest.takeIf { !gesture.isWaiting })
                 // Under a picture of ours no page slides.
                 if (isOther) step = call.slide?.takeIf { !stage.isBusy }?.let {
                     val now = SystemClock.uptimeMillis()
                     // The page counts by the clock on the wall.
-                    PageStep(it.opens, now - (System.currentTimeMillis() - it.began), now)
+                    PageStep(it.opens, now - (System.currentTimeMillis() - it.began), now, it.pace)
                 }
                 hides(call.page.isPrivate)
             }

@@ -501,6 +501,23 @@ class AppSignInTest {
         assertTrue("clears ${Vault.UNKNOWN}" in told)
     }
 
+    @Test fun anAppThatIsEndedInAnotherPersonsSignIn() {
+        signIn()
+        server.works("u2", "d2")
+        app.begin(false)
+        login()
+        app = start()
+        // What is in the page is still of that sign-in, and nobody's who was here before.
+        app.noteOwn()
+        assertNull(vault.read().leftover)
+        assertEquals("failed", app.finish()["result"])
+        app.leaveUnfinished { jar.session = null }!!()
+        assertTrue(app.account.isSignedIn)
+        server.works()
+        assertEquals("ok", app.renew())
+        assertTrue(told.none { it.startsWith("clears") })
+    }
+
     @Test fun whoItIsIsAskedAgain() {
         server.off("/api/session").on("/api/session") { AppServer.Answer(503) }
         signIn()

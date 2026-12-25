@@ -75,7 +75,7 @@ class Account(private val server: AppServer, private val vault: Vault, private v
             if (answer.status != 400 || answer.error != "invalid_grant") throw Trouble.Offline()
             val reason = answer.text("petalbook_reason")
             access = null
-            if (reason in final) try { vault.change { it.with(refresh = null) } } catch (_: IOException) {}
+            if (reason in final) try { vault.change { it.with(refresh = null, leftover = it.leftover ?: Vault.UNKNOWN.takeIf { _ -> it.user == null }) } } catch (_: IOException) {}
             if (reason == null) unknown = old
             throw Trouble.Ended(reason)
         }
@@ -135,7 +135,12 @@ class Account(private val server: AppServer, private val vault: Vault, private v
     } ?: false
 
     /** Nothing of what [whose] had stored is here any more. */
-    fun cleared(whose: String) { try { vault.change { if (it.leftover == whose) it.with(leftover = null) else it } } catch (_: IOException) {} }
+    fun cleared(whose: String) {
+        try {
+            // What only cannot be read now is not written over for this.
+            if (held().run { leftover == whose && !isLost }) vault.change { if (it.leftover == whose) it.with(leftover = null) else it }
+        } catch (_: IOException) {}
+    }
 
     /** The end of a sign-in that nobody waits for any more: the server is told to forget it. */
     fun refuse(tokens: Tokens) {

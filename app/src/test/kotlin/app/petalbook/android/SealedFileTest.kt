@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.security.KeyStoreException
 import java.io.File
 import java.io.IOException
 import org.junit.After
@@ -99,6 +100,21 @@ class SealedFileTest {
         assertEquals("two", read())
         file.aside { }
         assertTrue(folder.listFiles()!!.none { "aside" in it.name })
+    }
+
+    @Test fun onlyWhatNamesTheKeyMeansThatItIsGone() {
+        assertTrue(KeystoreKeys.isGone(KeyStoreException.ERROR_KEY_DOES_NOT_EXIST))
+        assertTrue(KeystoreKeys.isGone(KeyStoreException.ERROR_KEY_CORRUPTED))
+        for (code in listOf(KeyStoreException.ERROR_KEYSTORE_FAILURE, KeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR, KeyStoreException.ERROR_KEYMINT_FAILURE, KeyStoreException.ERROR_OTHER, 0)) assertFalse(KeystoreKeys.isGone(code))
+    }
+
+    @Test fun clearingWritesNothingOverWhatCannotBeRead() {
+        val account = Account(FakeServer(), Vault(file)) { 0L }
+        Vault(file).change { Vault.Held("d1", "u1", "one") }
+        keys.broken += keys.there
+        account.held().leftover?.let(account::cleared)
+        keys.broken.clear()
+        assertEquals("one", Vault(file).read().refresh)
     }
 
     @Test fun theWordNeedsNoKey() {

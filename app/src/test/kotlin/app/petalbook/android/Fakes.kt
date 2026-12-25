@@ -96,4 +96,5 @@ class FakeJar : Jar {
 class FakeMade : AppSignIn.Made {
     override var mark: String? = null
     override var at = 0L
+    override var entered: String? = null
 }

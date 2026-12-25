@@ -396,6 +396,10 @@ class SignIn(
                     get() = kept.getString("made", null)
                     @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended the next moment.
                     set(value) { kept.edit().putString("made", value).commit() }
+                override var entered: String?
+                    get() = kept.getString("entered", null)
+                    @SuppressLint("ApplySharedPref", "UseKtx")
+                    set(value) { if (value != entered) kept.edit().putString("entered", value).commit() }
                 override var at: Long
                     get() = kept.getLong("made-at", 0)
                     set(value) { kept.edit().putLong("made-at", value).apply() }

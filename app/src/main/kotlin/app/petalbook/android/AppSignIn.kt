@@ -23,6 +23,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     interface Made {
         var mark: String?
         var at: Long
+        /** Which session is of a sign-in that is not finished. */
+        var entered: String?
     }
 
     /** A sign-in that the server has begun. */
@@ -56,7 +58,9 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             if (was != (value != null)) hearer?.carries(value != null)
         }
     /** The last session that was made in a sign-in, also after the server forgot that. */
-    @Volatile private var entered: String? = null
+    private var entered: String?
+        get() = made.entered
+        set(value) { made.entered = SigningOut.markOf(value) }
     /** A session of the page's own whose place that took. It outlives the attempt: another may follow. */
     @Volatile private var former: String? = null
     @Volatile private var isLeaving = false
@@ -69,12 +73,12 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     @Volatile private var renewAt: Long? = null
 
     /** What is in the page's cookies is of a sign-in that is not finished, not this account's. */
-    val isBetween get() = entered != null && entered == jar.session
+    val isBetween get() = jar.session.let { it != null && SigningOut.markOf(it) == entered }
     /** And that can still go on. */
-    private val isEntering get() = isBetween && attempt?.session == entered
+    private val isEntering get() = isBetween && attempt?.session == jar.session
 
     /** The page's session, where it is neither the app's nor of a sign-in: one from before the app had its own. */
-    fun ownSession() = jar.session?.takeIf { it != entered && SigningOut.markOf(it) != made.mark }
+    fun ownSession() = jar.session?.takeIf { session -> SigningOut.markOf(session).let { it != entered && it != made.mark } }
 
     // ---- Beginning
 

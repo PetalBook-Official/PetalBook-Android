@@ -256,6 +256,20 @@ class AccountTest {
         assertEquals(Vault.UNKNOWN, vault.read().leftover)
     }
 
+    @Test fun norIsOneWithoutANameForgottenWhoLeft() {
+        for (leaves in listOf<() -> Unit>({ account.signOut(null, keep = true) }, {
+            server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("device_signed_out") }
+            now += 3_600_000
+            assertThrows(Account.Trouble.Ended::class.java) { account.token() }
+        })) {
+            vault.change { Vault.Held() }
+            account.adopt(account.turn, "d1", Account.Tokens("a", "r1", 600))
+            leaves()
+            account.adopt(account.turn, "d2", Account.Tokens("a", "r2", 600))
+            assertEquals(Vault.UNKNOWN, vault.read().leftover)
+        }
+    }
+
     @Test fun oneThatTheServerSaysNothingOfIsNotInTheWay() {
         signedIn()
         account.signOut("own")

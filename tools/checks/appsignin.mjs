@@ -22,6 +22,8 @@ const file = () => sh(`run-as ${APP} ls no_backup 2>/dev/null || true`).split('\
 const signedOut = async () => { await open('/login'); if ((await who()) !== null) { await before.out(); await open('/login') } }
 const home = async () => { await now().until('home', () => location.pathname !== '/login'); await noTour() }
 const again = async () => { kill(); await sleep(1200); await open(); await sleep(2500) }
+/** Left for the home screen, the app writes at once that they are gone. */
+const noCookies = async () => { await now().send('Network.clearBrowserCookies'); sh('input keyevent 3'); await sleep(1500); kill(); await sleep(800) }
 const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
 
 const checks = {
@@ -47,11 +49,22 @@ const checks = {
       await until('the way back', () => front() === APP, 40_000); await sleep(3000); await join(); await home(); note('back in a new window', { who: await who(), at: await at() })
     } finally { sh('settings put global always_finish_activities 0') }
   },
+  /** Android's own keeper of the keys is not there for a while (an emulator that gives us root). */
+  async silent() {
+    const daemon = Number(sh('getprop ro.build.version.sdk')) < 31 ? 'keystore' : 'keystore2'
+    await signIn(); await noCookies(); sh(`su 0 stop ${daemon}`)
+    try { await open().catch(() => {}); await sleep(6000); shot('app-keystore-away'); note('without a keystore', { at: await at(), text: await words() }) } finally { sh(`su 0 start ${daemon}`) }
+    await sleep(4000); await again(); note('keystore back', { who: await who(), at: await at() })
+    await open('/me'); sh(`su 0 stop ${daemon}`)
+    try { await press('Sign out|退出登录'); await sleep(5000); note('signed out without a keystore', { at: await at() }) } finally { sh(`su 0 start ${daemon}`) }
+    const seen = Number(await direct('/api/check/count?path=/oauth/revoke')); await sleep(4000); await again(); await sleep(3000)
+    note('keystore back again', { who: await who(), at: await at(), told: (await direct('/api/check/count?path=/oauth/revoke')) - seen })
+  },
   /** The file cannot be opened any more, as after a key that was lost. */
   async damaged() {
     await signIn(); await sleep(1000); await run(() => localStorage.setItem('pb.left-behind', 'x')); kill()
     sh(`run-as ${APP} sh -c 'f=no_backup/sign-in; head -c 60 $f > $f.x; mv $f.x $f'`); await open(); await sleep(3000); note('damaged', { who: await who(), at: await at() })
-    await now().send('Network.clearBrowserCookies'); await again(); note('and no session', { who: await who(), at: await at(), kept: (await kept()).includes('pb.left-behind') })
+    await noCookies(); await open(); await sleep(2500); note('and no session', { who: await who(), at: await at(), kept: (await kept()).includes('pb.left-behind') })
     await signIn(); await again(); note('signed in again', { who: await who(), kept: (await kept()).includes('pb.left-behind') })
   },
   /** Addresses that nobody asked for, from another app: before, while and after a sign-in is open. */
@@ -84,7 +97,7 @@ const checks = {
   async cutRenewal() {
     await signIn()
     for (const what of ['before', 'after']) for (const path of ['/oauth/token', '/api/app/session']) {
-      await sleep(1000); await now().send('Network.clearBrowserCookies'); await sleep(500); await held(path, `hold=${what}`)
+      await sleep(1000); await noCookies(); await held(path, `hold=${what}`)
       await open().catch(() => {}); await sleep(3000); kill(); await held(path, 'hold=no'); await again()
       note('renewal cut off', { path, what, who: await who(), at: await at() })
     }

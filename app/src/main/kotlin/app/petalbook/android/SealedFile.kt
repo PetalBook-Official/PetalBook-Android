@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.security.KeyStoreException
 import android.security.keystore.KeyGenParameterSpec
@@ -166,8 +167,12 @@ object KeystoreKeys : Keys {
         throw IOException("the keystore does not answer")
     }
 
+    /** A [KeyStoreException]'s number: this key, and not the whole keystore. */
+    @SuppressLint("InlinedApi") // Only their numbers.
+    fun isGone(code: Int) = code == KeyStoreException.ERROR_KEY_DOES_NOT_EXIST || code == KeyStoreException.ERROR_KEY_CORRUPTED
+
     /** Only what says so. Android calls it lasting, too, when its keystore is gone for a moment; before 13 it says nothing of that. */
     private fun isLost(e: Throwable) = generateSequence(e) { it.cause }.take(5).any {
-        it is AEADBadTagException || it is KeyPermanentlyInvalidatedException || Build.VERSION.SDK_INT >= 33 && it is KeyStoreException && (it.numericErrorCode == KeyStoreException.ERROR_KEY_DOES_NOT_EXIST || it.numericErrorCode == KeyStoreException.ERROR_KEY_CORRUPTED)
+        it is AEADBadTagException || it is KeyPermanentlyInvalidatedException || Build.VERSION.SDK_INT >= 33 && it is KeyStoreException && isGone(it.numericErrorCode)
     }
 }

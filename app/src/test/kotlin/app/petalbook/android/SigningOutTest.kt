@@ -28,6 +28,49 @@ class SigningOutTest {
         assertEquals(Step.NONE, disk.state.step)
     }
 
+    @Test fun theAppItselfSignsOut() {
+        out.begins("a", SigningOut.Takes.ALL)
+        assertEquals(Step.CLEARING, disk.state.step)
+        assertEquals(1, out.count)
+        assertTrue(SigningOut(disk).clearsPage)
+        out.givesUp()
+        assertEquals(State(count = 2 - 1), disk.state)
+        // Texts that stay: nothing of what is stored goes, also where the app was ended in between.
+        out.begins("a", SigningOut.Takes.NOTHING)
+        SigningOut(disk).run {
+            assertFalse(clearsPage)
+            cleared()
+            assertFalse(clearsPage)
+            assertEquals(Step.WRITING, step)
+        }
+        out.written()
+        // The next one has a word of its own.
+        out.asked("b", 0)
+        assertEquals(SigningOut.Takes.ALL_BUT_TEXTS, out.takes)
+    }
+
+    @Test fun whatIsTypedAfterwardsWasNotGivenUp() {
+        out.begins("a", SigningOut.Takes.ALL)
+        out.isFollowed()
+        assertEquals(SigningOut.Takes.ALL, out.takes)
+        out.cleared()
+        out.isFollowed()
+        // The app is ended before the web view has written it all: the next start clears once more, but no text.
+        SigningOut(disk).run {
+            assertTrue(clearsPage)
+            assertEquals(SigningOut.Takes.ALL_BUT_TEXTS, takes)
+        }
+    }
+
+    @Test fun aSessionTheAppRenewedIsNobodyElses() {
+        out.asked("a", 0, deletes = true)
+        out.renewed("x", "y")
+        assertEquals(Todo.CLEAR, SigningOut(Disk(disk.state)).sees("y", 1))
+        out.renewed("a", "b")
+        assertEquals(Todo.NOTHING, out.sees("b", 1))
+        assertEquals(Todo.CLEAR, out.sees("c", 1))
+    }
+
     @Test fun nothingIsClearedWhereThePageHasNotAskedTheServer() {
         // The person has cancelled, or the session ended on the server.
         assertEquals(Todo.NOTHING, out.sees("a", 0))

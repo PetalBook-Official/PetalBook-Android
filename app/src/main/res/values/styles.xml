@@ -18,4 +18,6 @@
         <item name="android:windowEnterAnimation">@null</item>
         <item name="android:windowExitAnimation">@null</item>
     </style>
+    <!-- Of a window that only passes something on. -->
+    <style name="Return" parent="android:Theme.NoDisplay" />
 </resources>

@@ -68,11 +68,25 @@ sealed interface Call {
     /** Of the app's own script, after a sign-out without an answer: whether the server says that the session [isOver], and [why]. */
     data class SessionSaid(val isOver: Boolean, val why: Boolean) : Call
 
+    /** [again]: the server no longer knows the sign-in that is open. */
+    data class SignsIn(val again: Boolean) : Call
+    data object Renew : Call
+    /** `signin.external` and `account.reauthenticate`. */
+    data class GoOutside(val way: AppSignIn.Way) : Call
+    data object Finish : Call
+    /** [keep]: whether what the page has stored stays. Null: a page that does not say it. */
+    data class SignOut(val keep: Boolean?) : Call
+    data class Unsent(val count: Int) : Call
+
+    /** Of the app's own script: what a request of a sign-in carries, which a web view does not tell the app. */
+    data class Body(val text: String) : Call
+
     companion object {
         /** What the page is told it may call. */
-        val names = listOf("shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
+        val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
+            "shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.send", "menu.choose")
-        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed")
+        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
 
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
@@ -102,6 +116,14 @@ sealed interface Call {
             )
             "file.part" -> FilePart(payload["file"] as? Int ?: throw Refusal.denied(), bytes(payload["data"]))
             "file.end" -> FileEnds(payload["file"] as? Int ?: throw Refusal.denied(), payload["whole"] as? Boolean ?: throw Refusal.denied())
+            "account.signIn" -> SignsIn(flag(payload, "again") == true)
+            "account.renew" -> Renew
+            "account.reauthenticate" -> GoOutside(AppSignIn.Way(word(payload, "provider") ?: throw Refusal.denied(), tenant = word(payload, "tenant"), isAgain = true))
+            "account.signOut" -> SignOut(flag(payload, "keep"))
+            "signin.external" -> GoOutside(AppSignIn.Way(word(payload, "provider") ?: throw Refusal.denied(), word(payload, "address"), word(payload, "invite"), word(payload, "link")))
+            "signin.finish" -> Finish
+            "unsent.changed" -> Unsent((payload["count"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied())
+            "request.body" -> Body(payload["text"] as? String ?: throw Refusal.denied())
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
             "field.entered" -> FieldEntered
@@ -110,6 +132,9 @@ sealed interface Call {
             "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }
+
+        private fun flag(payload: Map<String, Any?>, of: String) = payload[of]?.let { it as? Boolean ?: throw Refusal.denied() }
+        private fun word(payload: Map<String, Any?>, of: String) = payload[of]?.let { (it as? String)?.takeIf { word -> word.length in 1..2048 } ?: throw Refusal.denied() }
 
         private fun slide(payload: Map<String, Any?>): Slide? {
             val opens = when (payload["how"]) {

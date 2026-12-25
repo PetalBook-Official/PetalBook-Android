@@ -1,24 +1,45 @@
 package app.petalbook.android
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.webkit.CookieManager
+import java.io.IOException
+import java.util.concurrent.Executors
 
 /**
- * The one place that knows how the app gets and holds its signed-in state. For now that is the server's ordinary session: the
- * web's own page signs in, and the web view keeps the cookie, which no script can read. An app's own credential takes its place here.
+ * The one place that knows how the app gets and holds its signed-in state. The page draws the sign-in; the app has a credential
+ * of its own ([Account]) and makes the page's session from it ([AppSignIn]). A server that has no sign-in for apps, and a session from
+ * before the app had one, are the server's ordinary session, which the web view keeps. No script can read either.
  */
 class SignIn(
-    context: Context,
+    private val activity: Activity,
     private val origin: Origin,
     private val clock: Ticker,
+    private val bridge: () -> Bridge,
     private val clear: () -> Unit,
     /** Has the page ask the server whether the session still is. */
     private val ask: () -> Unit,
     /** Somebody has signed in, perhaps another person than before. */
     private val came: () -> Unit,
+    /** Has the page in the window take away what somebody else has stored, and says so when it has. */
+    private val clears: (then: () -> Unit) -> Unit,
+    /** Opens the page anew, which then goes on with the sign-in that it finds. */
+    private val looksAgain: () -> Unit,
+    private val unsupported: () -> Unit,
 ) {
-    private val kept = context.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
+    private val browser = Browser(activity)
+    private val kept = activity.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
+    private val app = shared(activity, origin)
+    private val outside = trips ?: Outside(app, { working.execute(it) }, { Handler(Looper.getMainLooper()).post(it) }, SystemClock::elapsedRealtime).also { trips = it }
     private val cookies = CookieManager.getInstance()
     private var watchedUntil = 0L
     private var isWatching = false
@@ -31,10 +52,11 @@ class SignIn(
             get() = SigningOut.State(
                 SigningOut.Step.entries.firstOrNull { it.name == kept.getString("signing-out", null) } ?: SigningOut.Step.NONE,
                 kept.getString("of", null), kept.getBoolean("deletes", false), kept.getInt("count", 0),
+                SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("takes", null) } ?: SigningOut.Takes.ALL_BUT_TEXTS,
             )
             // Not `apply`: the app may be ended the next moment.
             @SuppressLint("ApplySharedPref", "UseKtx")
-            set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).commit() }
+            set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name).commit() }
     })
 
     private fun session() = sessionIn(cookies.getCookie(origin.text))
@@ -43,7 +65,8 @@ class SignIn(
     fun sends(method: String, path: String) {
         when (Step.of(method, path)) {
             Step.OUT, Step.DELETION -> signingOut.asked(session(), clock.now(), Step.of(method, path) == Step.DELETION)
-            Step.IN -> if (Step.isNew(path)) signsIn = true
+            // Else the app makes the session itself, and knows when.
+            Step.IN -> if (Step.isNew(path) && app.isPlain) signsIn = true
             null -> return
         }
         clock.after(0) { watch() }
@@ -68,8 +91,14 @@ class SignIn(
         if (session != written) {
             cookies.flush()
             written = session
-            if (signsIn && session != null) {
+            if (session != null) signingOut.isFollowed()
+            if (signsIn && session != null && session == app.ownSession()) {
                 signsIn = false
+                // By itself, on a server without a sign-in for apps: a device that was signed in before is the last person's.
+                work {
+                    if (app.account.isSignedIn) app.account.signOut(null)
+                    app.noteOwn()
+                }
                 came()
             }
         }
@@ -82,7 +111,8 @@ class SignIn(
 
     /** At a start. True: a sign-out was cut off after the session had ended, so clear before anything is opened. */
     fun isLeaving(): Boolean {
-        if (signingOut.step == SigningOut.Step.CLEARING || signingOut.sees(session(), clock.now()) == SigningOut.Todo.CLEAR) return true
+        if (signingOut.step == SigningOut.Step.CLEARING) return true
+        if (signingOut.sees(session(), clock.now()) == SigningOut.Todo.CLEAR) return true
         if (signingOut.step == SigningOut.Step.ASKED) watch()
         if (signingOut.step == SigningOut.Step.WRITING) cleared()
         return false
@@ -102,6 +132,8 @@ class SignIn(
     fun cleared() {
         signingOut.cleared()
         val number = ++clearings
+        // What another has left is gone with it.
+        if (signingOut.takes != SigningOut.Takes.NOTHING) work { app.account.held().leftover?.let(app.account::cleared) }
         clock.after(WRITTEN) { if (number == clearings) signingOut.written() }
     }
 
@@ -117,12 +149,191 @@ class SignIn(
             cookies.flush()
             return then(true)
         }
-        cookies.removeAllCookies {
-            cookies.flush()
-            written = null
-            then(false)
+        leaver.execute {
+            // After the account was deleted, or a sign-out that was cut off. Otherwise there is nothing left to do.
+            try { app.leave(signingOut.takes == SigningOut.Takes.NOTHING) } catch (_: IOException) {}
+            tellServer()
+            main {
+                cookies.removeAllCookies {
+                    cookies.flush()
+                    written = null
+                    then(false)
+                }
+            }
         }
     }
+
+    // ---- What the page asks for, and never sees
+
+    private val isGone get() = activity.isDestroyed
+
+    /** Whose stored data the page has taken away, and for which device. */
+    private var cleared: String? = null
+
+    /** Only now can the page be asked to clear. */
+    fun documentStarts() = work { app.clearLeftover() }
+
+    private val hearer = object : AppSignIn.Hearer {
+        override fun carries(carries: Boolean) = main { bridge().send("carries", mapOf("carries" to carries)) }
+        override fun changed(user: String?) = main { bridge().send("account.changed", mapOf("user" to user)) }
+        override fun replaced(old: String?, new: String) {
+            signingOut.renewed(old, new)
+            signingOut.isFollowed()
+        }
+        override fun clears(whose: String, by: String) = main {
+            val done = "$whose $by"
+            if (cleared == done) return@main
+            // Once: by the next start there may be something of the new person's.
+            if (kept.getString("cleared", null) != done) {
+                came()
+                kept.edit().putString("cleared", done).apply()
+            }
+            // Kept as still to do until the web view has written it.
+            this@SignIn.clears {
+                cleared = done
+                clock.after(WRITTEN) { work { app.account.cleared(whose, by) } }
+            }
+        }
+    }
+
+    val carries get() = app.attempt != null
+
+    /** For the web view's threads: the page's request, where the app has to send it. */
+    fun answer(method: String, path: String, query: String?, headers: Map<String, String>): AppServer.Answer? {
+        val body = headers.entries.firstOrNull { it.key.equals(AppSignIn.BODY, ignoreCase = true) }?.let { bridge().body(it.value) }
+        return app.answer(method, path, query, headers, body?.toByteArray())
+    }
+
+    private fun main(work: () -> Unit) = activity.runOnUiThread { if (!isGone) work() }
+
+    /** On the thread that asks the server. What cannot be done now is done another time. */
+    private fun work(work: () -> Unit) = working.execute { try { work() } catch (_: IOException) {} }
+
+    private fun later(work: () -> Any?): Bridge.Later {
+        val later = Bridge.Later()
+        working.execute {
+            val result = try { work() } catch (_: IOException) { null }
+            main { if (result != null) later.answer(result) else later.refuse(Refusal.failed()) }
+        }
+        return later
+    }
+
+    fun begin(again: Boolean) = later { app.begin(again) }
+    fun finish() = later { app.finish() }
+    fun renew() = later { mapOf("result" to app.renew()) }
+
+    /** Before the first page: who left something here, and what the server was not told yet. */
+    fun starts() {
+        app.hearer = hearer
+        outside.window = window
+        activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        seen()
+    }
+
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = tellServer()
+    }
+
+    /** The app is in front, or a network is there. */
+    fun seen() {
+        work {
+            app.settle()
+            // After it: what it gives up is to be ended too.
+            tellServer()
+            app.noteOwn()
+            app.clearLeftover()
+            if (app.renewIfDue()) hearer.changed(null)
+        }
+        due?.invoke()
+        due = clock.after(OFTEN) { seen() }
+    }
+    private var due: (() -> Unit)? = null
+
+    /** The app is not in front: nothing is asked by itself. */
+    fun left() {
+        due?.invoke()
+        due = null
+    }
+
+    fun close() {
+        left()
+        // Else Android has taken the window away, and there will be another one.
+        if (activity.isFinishing) outside.cancel()
+        if (outside.window === window) outside.window = null
+        if (app.hearer === hearer) {
+            app.hearer = null
+            activity.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        }
+    }
+
+    private fun tellServer() = telling.execute { app.account.revokeWaiting() }
+
+    /**
+     * `account.signOut`, with a network or without. [done]: nobody is signed in any more; the page goes to its sign-in by itself, and
+     * [page] then takes away what is left. In a sign-in that is not finished it ends that alone.
+     */
+    fun signOut(keep: Boolean?, page: () -> Unit): Bridge.Later {
+        leaving?.let { return it }
+        val later = Bridge.Later()
+        leaving = later
+        outside.cancel()
+        app.leaves(true)
+        // Not after what waits for the server: that may take a while.
+        leaver.execute {
+            val isDone = try {
+                val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
+                if (tell != null) {
+                    telling.execute(tell)
+                    work { app.settle() }
+                } else {
+                    val session = session()
+                    // First what makes it final: from here on a start of the app goes on with it.
+                    signingOut.begins(session, when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS })
+                    try { app.leave(keep == true) } catch (e: IOException) {
+                        signingOut.givesUp()
+                        throw e
+                    }
+                    cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
+                    cookies.flush()
+                    main { page() }
+                }
+                true
+            } catch (_: IOException) { false }
+            app.leaves(false)
+            main {
+                leaving = null
+                if (isDone) later.answer(null) else later.refuse(Refusal.failed())
+                tellServer()
+            }
+        }
+        return later
+    }
+    private var leaving: Bridge.Later? = null
+
+    /** A sign-in at a provider, in the browser over the app. */
+    fun goOutside(way: AppSignIn.Way): Bridge.Later {
+        val later = Bridge.Later()
+        val asks = bridge().document
+        outside.begin(way) { answer ->
+            val isThere = !isGone && bridge().document === asks
+            if (isThere) later.answer(answer)
+            isThere
+        }
+        return later
+    }
+
+    private val window = object : Outside.Window {
+        override fun open(url: String) = browser.open(url, origin.text + ProviderRequest.CALLBACK)
+        override fun close() = browser.close()
+        override fun after(milliseconds: Long, work: () -> Unit) = clock.after(milliseconds, work)
+        override fun looksAgain() = looksAgain.invoke()
+        override fun saysUnsupported() = unsupported()
+    }
+
+    /** The app is in front, or something is over it. */
+    fun inFront(isInFront: Boolean) = if (isInFront) outside.returned() else outside.left()
+
+    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data, outside::answered)
 
     enum class Step {
         IN, OUT, DELETION;
@@ -156,7 +367,51 @@ class SignIn(
         /** The web view writes what a page stores 5 s and more after it. */
         private const val WRITTEN = 30_000L
 
-        private const val SESSION = "__Host-petalbook_session"
+        private const val SESSION = Cookie.SESSION
+
+        /** How often it is looked whether the page's session has to be made anew. */
+        private const val OFTEN = 5 * 60_000L
+
+        // One for the whole app, not for each window: two would renew the same credential beside each other.
+        private var one: AppSignIn? = null
+        private var trips: Outside? = null
+        /** Whether an open sign-in has asked for this address. Then it goes on with it. */
+        fun takes(address: String) = trips?.takes(address) == true
+        /** Asks the server, one after the other. */
+        private val working = Executors.newSingleThreadExecutor()
+        /** Tells the server what has ended here. Nothing waits for it. */
+        private val telling = Executors.newSingleThreadExecutor()
+        private val leaver = Executors.newSingleThreadExecutor()
+
+        private fun shared(context: Context, origin: Origin): AppSignIn = one ?: run {
+            val context = context.applicationContext
+            val cookies = CookieManager.getInstance()
+            val kept = context.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
+            val server = HttpServer(origin.text, "android/${BuildConfig.VERSION_NAME} (os android)") { Dev.connect(context, it) }
+            val jar = object : Jar {
+                override val session get() = sessionIn(cookies.getCookie(origin.text))
+                override fun set(cookie: String) = cookies.setCookie(origin.text, cookie)
+                override fun keep() = cookies.flush()
+            }
+            val made = object : AppSignIn.Made {
+                override var mark: String?
+                    get() = kept.getString("made", null)
+                    @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended the next moment.
+                    set(value) { kept.edit().putString("made", value).commit() }
+                override var entered: String?
+                    get() = kept.getString("entered", null)
+                    @SuppressLint("ApplySharedPref", "UseKtx")
+                    set(value) { if (value != entered) kept.edit().putString("entered", value).commit() }
+                override var at: Long
+                    get() = kept.getLong("made-at", 0)
+                    set(value) { kept.edit().putLong("made-at", value).apply() }
+            }
+            val account = Account(server, Vault(SealedFile(context.noBackupFilesDir, "sign-in", origin.text, KeystoreKeys)), SystemClock::elapsedRealtime)
+            AppSignIn(server, account, jar, made, SystemClock::elapsedRealtime).also {
+                it.name = (Settings.Global.getString(context.contentResolver, "device_name") ?: Build.MODEL ?: "Android").take(80)
+                one = it
+            }
+        }
 
         fun namesIn(cookies: String?) = cookies.orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
 

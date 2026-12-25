@@ -4,10 +4,10 @@
 //   tools/dev-server/certs.sh
 //   node tools/dev-server/server.mjs [port] [port of the server with the data]
 // For the checks: /api/check/logout?hold=before|after|no has the next sign-outs wait for ever, before the server hears of them or
-// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/slow?ms=… has every other answer
-// wait that long, and with ms=never for ever; /api/check/redirect?to=… sends on to another address, and the site
+// after it has done them; /api/check/drafts?hold=yes|no has the server out of order for every text that is typed; /api/check/redirect?to=… sends on to another address, and the site
 // `elsewhere.<host>`, or another port of the host, prints what reaches it. /api/check/file?size=… is a file to save: name, type, status; seconds, how long it takes; cut, the byte
 // after which the line breaks, with once=yes the first time only, or with stalls=yes says nothing more; length=no, its size is not said. It prints whether the session came along.
+// And for this computer itself, not through the app: http://127.0.0.1:<port>/slow?ms=… has every answer wait that long, with ms=never for ever.
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { createServer as createSecure } from 'node:https'
@@ -55,10 +55,6 @@ const site = createSecure(keys, async (req, res) => {
     drafts = req.url.split('=')[1]
     return res.writeHead(204).end()
   }
-  if (req.url.startsWith('/api/check/slow?ms=')) {
-    slow = req.url.split('=')[1]
-    return res.writeHead(204).end()
-  }
   if (slow === 'never') return
   if (slow !== '0') await new Promise((r) => setTimeout(r, Number(slow)))
   if (drafts === 'yes' && req.method === 'PUT' && /\/pages\/[^/]+(\/draft)?$/.test(req.url.split('?')[0])) return res.writeHead(503).end()
@@ -79,7 +75,11 @@ const elsewhere = createSecure(keys, (req, res) => {
   console.log('elsewhere', JSON.stringify({ at: req.headers.host, method: req.method, url: req.url, names: Object.keys(req.headers), origin, referer, app }))
   res.writeHead(200, { 'content-type': 'image/svg+xml', 'access-control-allow-origin': '*' }).end('<svg xmlns="http://www.w3.org/2000/svg"/>')
 })
-const proxy = createServer((_, res) => res.writeHead(403).end())
+const proxy = createServer((req, res) => {
+  if (!req.url.startsWith('/slow?ms=')) return res.writeHead(403).end()
+  slow = req.url.split('=')[1]
+  res.writeHead(204).end()
+})
 proxy.on('connect', (req, socket, head) => {
   socket.on('error', () => {})
   const [name, asked] = req.url.split(':')

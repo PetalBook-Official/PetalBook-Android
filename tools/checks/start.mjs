@@ -28,20 +28,17 @@ async function film(name, seconds, act) {
 }
 const press = ([x, y]) => sh(`input tap ${x} ${y}`)
 
-/** The test server's word for how late it answers is given by the page: it goes the way of all its requests. */
-let slowed = '0'
-async function server(ms) {
-  if (slowed === ms) return
-  start(HOME); const p = await page(); await sleep(1500); await p.run((ms) => { fetch(`/api/check/slow?ms=${ms}`).catch(() => {}) }, ms); await sleep(500); p.close(); slowed = ms
-}
+/** How long the test server takes for each answer. */
+const server = (ms) => fetch(`http://127.0.0.1:${port}/slow?ms=${ms}`)
 const cold = async (name, seconds = 12) => { stop(); await sleep(800); const at = await launcher(); await film(name, seconds, () => press(at)) }
-const up = () => /StartScreen/.test(sh('dumpsys activity top | grep StartScreen || true'))
+/** Whether the mark is in the window, by the system's own list of what is in it. */
+const up = () => /StartScreen/.test(sh(`dumpsys activity ${APP}/.MainActivity | grep StartScreen || true`))
 
 const checks = {
   async cold() { for (let i = 1; i <= Number(process.env.TIMES ?? 5); i++) await cold(`cold-${i}`) },
   async dark() { sh('cmd uimode night yes'); await sleep(1500); await cold('dark'); await cold('dark-2'); sh('cmd uimode night no'); await sleep(1000) },
   async slow() { await server('2500'); await cold('slow', 12); await server('0') },
-  async never() { await server('never'); await cold('never', 16); slowed = 'never'; note('after 16 s', { up: up() }) },
+  async never() { await server('never'); await cold('never', 25); note('after 25 s', { up: up() }); await server('0') },
   async offline() {
     stop(); sh('cmd connectivity airplane-mode enable'); adb('reverse', '--remove', `tcp:${port}`); await sleep(1500)
     await cold('offline', 12)
@@ -54,11 +51,37 @@ const checks = {
     await film('back', 10, async () => { press(at); await sleep(1300); const was = up(); sh('input keyevent 4'); await sleep(1500); note('back during it', { was, inFront: inFront() }); press(at) })
     note('and opened again', { inFront: inFront(), up: up() })
   },
-  /** Pressed where the page has its first link, and where the bar has an entry, while the mark stands. */
+  /** Pressed where the page and the bar have something, while the mark stands: the page has counted no press. */
   async touch() {
-    stop(); await sleep(800); const at = await launcher()
-    await film('touch', 9, async () => { press(at); await sleep(900); for (let i = 0; i < 12; i++) { sh(`input tap ${540} ${i % 2 ? 2300 : 900 + i * 40}`); if (!up()) break } })
-    const p = await page(); note('pressed during it', { at: await p.run(() => location.pathname) }); p.close()
+    await server('3000'); stop(); await sleep(800); const at = await launcher(), stands = []
+    await film('touch', 14, async () => { press(at); await sleep(1500); for (let i = 0; i < 8; i++) { sh(`input tap 540 ${i % 2 ? 2250 : 900 + i * 40}`); if (i % 4 === 3) stands.push(up()) } })
+    const p = await page(); note('pressed during it', { stands, ...(await p.run(() => ({ at: location.pathname, presses: performance.eventCounts.get('pointerdown') }))) })
+    await sleep(1500); await p.tap(200, 5); note('and once after it', await p.run(() => ({ presses: performance.eventCounts.get('pointerdown') }))); p.close(); await server('0')
+  },
+  /** A question of the page, and one of the system, while the mark stands. */
+  async question() {
+    await server('never'); stop(); await sleep(800); const at = await launcher()
+    await film('question', 12, async () => { press(at); const p = await page(); p.run(() => alert('?')).catch(() => {}); await sleep(1500); note('a question of the page', { up: up() }); shot(`start-${tag}question`); sh('input keyevent 4'); await sleep(500); p.close() })
+    await server('0')
+  },
+  /** What a screen reader finds while the mark stands. */
+  async read() {
+    await server('never'); stop(); await sleep(800); start(HOME); await sleep(1500); const stands = up(); sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
+    note('read aloud', { stands, still: up(), found: [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => /class="([^"]*)"/.exec(m[0])[1] + ' ' + /content-desc="([^"]*)"/.exec(m[0])[1]) }); await server('0')
+  },
+  /** Every shape of a camera that the system can make up, upright and on its side: nothing but the ground at any edge, the mark in the middle. */
+  async areas() {
+    await server('never')
+    const all = sh('cmd overlay list | grep cutout.emulation || true').split('\n').map((l) => l.trim().split(' ').at(-1)).filter(Boolean)
+    for (const one of ['none', ...all]) {
+      if (one !== 'none') sh(`cmd overlay enable-exclusive --category ${one}`)
+      for (const side of [0, 1]) { sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${side}`); stop(); await sleep(1500); start(HOME); await sleep(1500); shot(`area-${tag}${one.split('.').at(-1)}-${side}`) }
+      if (one !== 'none') sh(`cmd overlay disable ${one}`)
+    }
+    sh('settings put system user_rotation 0'); await sleep(1500); await server('0')
+  },
+  async signedout() {
+    stop(); start(HOME); const p = await page(); await sleep(3000); await p.run(async () => { await fetch('/api/logout', { method: 'POST' }) }); await sleep(3000); p.close(); await cold('signedout')
   },
   async away() {
     start(HOME); const p = await page(); await atHome(p); await sleep(2500); const at = await launcher()

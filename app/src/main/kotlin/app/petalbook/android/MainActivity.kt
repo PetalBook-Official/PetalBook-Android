@@ -26,6 +26,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        restored = state
         root = FrameLayout(this)
         setContentView(root)
         // The page reaches every edge of the window, and nothing of the system's lies between it and the bars' icons.
@@ -40,8 +41,8 @@ class MainActivity : Activity() {
         // Over all that the window ever shows, and with its first picture. A window that takes the place of another has it only
         // if that was still in the middle of it, and then at rest.
         val before = lastNonConfigurationInstance as? Boolean
-        if (before != true) start = StartScreen(this, moves = before == null, ::startChanged).also { addContentView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
-        start(state)
+        if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start(state) }.also { addContentView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
+        else start(state)
     }
 
     @Deprecated("Its successor is in a library that the app does not need otherwise")
@@ -52,12 +53,21 @@ class MainActivity : Activity() {
         backChanged()
     }
 
+    /** What the system said before there was a shell. */
+    private val early = mutableListOf<(Shell) -> Unit>()
+    private var isStarted = false
+    private var restored: Bundle? = null
+
     private fun start(state: Bundle?) {
         if (!WebViewVersion.isEnough(WebViewVersion.installed?.versionName) || !Bridge.isSupported) return askForUpdate()
         root.removeAllViews()
         Dev.prepare(this) {
             if (isDestroyed) return@prepare
-            shell = Shell(this, root, start, ::backChanged, ::leave, ::hide).also { it.open(state, Dev.path(intent)) }
+            val shell = Shell(this, root, start, ::backChanged, ::leave, ::hide).also { shell = it }
+            shell.open(state, Dev.path(intent))
+            early.forEach { it(shell) }
+            early.clear()
+            if (!isStarted) shell.seen(false)
             backChanged()
         }
     }
@@ -88,6 +98,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        isStarted = true
         shell?.seen(true)
     }
 
@@ -110,17 +121,20 @@ class MainActivity : Activity() {
 
     @Deprecated("Its successor is in a library that the app does not need otherwise")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
-        if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
+        if (shell == null) early += { it.answered(request, result, data) }
+        else if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
     }
 
     override fun onStop() {
         super.onStop()
+        isStarted = false
         shell?.seen(false)
     }
 
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
-        shell?.save(state)
+        // Without a shell yet, what the window before had is still what counts.
+        shell?.save(state) ?: restored?.let(state::putAll)
     }
 
     override fun onDestroy() {

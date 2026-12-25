@@ -22,10 +22,11 @@ import kotlin.math.roundToInt
 /**
  * The brand's ground and mark over the whole window while the app starts. The system's own start screen has the same ground and
  * no mark, so that nothing jumps as this takes its place. [moves]: false for a window that is made anew in the middle of it.
- * [changed]: it leaves, or it has gone.
+ * [changed]: it leaves, or it has gone. [seen]: once, as soon as it needs the main thread no more. That is the time for the web
+ * view, which holds the thread for long: made before the window's first picture, it would hold up that and the motion.
  */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
-class StartScreen(private val activity: Activity, moves: Boolean, private val changed: () -> Unit) : View(activity) {
+class StartScreen(private val activity: Activity, moves: Boolean, private val changed: () -> Unit, private val seen: () -> Unit) : View(activity) {
     private val hasMotion = ValueAnimator.areAnimatorsEnabled()
     private val start = Start(moves && hasMotion, Ticker(this)::after, ::leave)
     private val mark: Drawable = activity.getDrawable(if (start.step == Start.Step.WAITS) R.drawable.start_motion else R.drawable.start_mark)!!
@@ -41,6 +42,7 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
             override fun onAnimationEnd(drawable: Drawable) = start.rests()
         })
         if (Build.VERSION.SDK_INT < 31) begin() else followTheSystem()
+        if (start.step == Start.Step.RESTS) afterPicture()
     }
 
     /**
@@ -63,13 +65,33 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
     private fun isUnderTheSystem() = (activity.window.decorView as ViewGroup).run { (0 until childCount).any { getChildAt(it) is SplashScreenView } }
 
     private fun begin() {
-        if (start.begins()) (mark as AnimatedVectorDrawable).start()
+        if (!start.begins()) return
+        (mark as AnimatedVectorDrawable).start()
+        // The system moves it by itself once it was in a picture.
+        afterPicture()
+    }
+
+    private var isSeen = false
+    private fun afterPicture() {
+        // A view that is not in the window yet keeps this until it is.
+        post {
+            viewTreeObserver.registerFrameCommitCallback { post(::tell) }
+            invalidate()
+        }
+    }
+
+    private fun tell() {
+        if (isSeen) return
+        isSeen = true
+        seen()
     }
 
     fun pageBegins() = start.pageBegins()
     fun pageIsThere() = start.pageIsThere()
 
     private fun leave() {
+        // Where no picture came in all that time, the page has not even begun.
+        tell()
         // Not a property animator: with the system's animations off that would take the mark away at once, and it is to fade.
         startAnimation(AnimationSet(true).apply {
             addAnimation(AlphaAnimation(1f, 0f))
@@ -116,6 +138,6 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         const val SIDE = 132
         const val LEAVES = 250L
         const val GROWS = 1.12f
-        const val NO_SCREEN = 500L
+        const val NO_SCREEN = 300L
     }
 }

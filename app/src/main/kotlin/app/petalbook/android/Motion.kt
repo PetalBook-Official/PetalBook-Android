@@ -60,7 +60,9 @@ enum class Moving(private val timing: Timing) {
     /** And where it only gave way, as it would ask first. */
     BACK_ASKS(Timing(Motion.FAST, Motion.ENTER)),
     /** The picture that fades off the page that has arrived. */
-    LIFT(Timing(Motion.FAST, Motion.OUT));
+    LIFT(Timing(Motion.FAST, Motion.OUT)),
+    /** The ground of the chosen entry of the bar. */
+    PILL(Timing(Motion.BASE, Motion.MOVE));
 
     /** Null: there is no motion, and what would come after it is done at once. */
     fun takes(animates: Boolean) = timing.takeIf { animates }

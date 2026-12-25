@@ -83,7 +83,7 @@ The screen's round corners come from the system (`RoundedCorner`, from Android 1
 capsule or come nearer to it than 8 dp, the capsule stands further in on that side. No device and no measure of one is in the code: `BarPlace`
 works all of this out, and its test has made-up windows and corners.
 
-The ground of the chosen entry fades in and the one before fades out, in 500 ms with Material's emphasized easing. With the system's animations
+The ground of the chosen entry fades in and the one before fades out, in 200 ms by the web's curve for what moves (`cubic-bezier(0.32, 0.72, 0, 1)`), as the page fades. With the system's animations
 off it is there at once.
 
 Where the web slides one page over another, and one of the two has no bar, the bar goes with the page it belongs to, as Core's

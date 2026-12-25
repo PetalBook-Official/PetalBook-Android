@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Shader
@@ -25,7 +24,6 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.AnimationUtils
-import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -397,10 +395,11 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             isActive = active
             growth?.cancel()
             val end = if (active) 1f else 0f
-            if (!shown || !isLaidOut || !ValueAnimator.areAnimatorsEnabled()) return grow(end)
+            val timing = Moving.PILL.takes(Motion.animates())
+            if (!shown || !isLaidOut || timing == null) return grow(end)
             growth = ValueAnimator.ofFloat(progress, end).apply {
-                duration = PILL
-                interpolator = EMPHASIZED
+                duration = timing.time
+                interpolator = timing.interpolator()
                 addUpdateListener { grow(it.animatedValue as Float) }
                 start()
             }
@@ -428,13 +427,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         private const val LEAST = 10
         private val CHOSEN = Typeface.create(Typeface.DEFAULT, 600, false)
         private val OTHERS = Typeface.create(Typeface.DEFAULT, 500, false)
-        private const val PILL = 500L
-
-        /** Material's emphasized easing. */
-        private val EMPHASIZED = PathInterpolator(Path().apply {
-            cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
-            cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
-        })
 
         /** The names are those of Google's Material Symbols. */
         private fun iconOf(name: String, filled: Boolean) = when (name) {

@@ -48,6 +48,8 @@ class MotionTest {
         assertEquals(listOf(0.6f, 0.85f), listOf(Motion.MENU_FROM, Motion.MENU_TO))
     }
 
+    @Test fun theChosenEntrysGroundChangesAsThePageFades() = assertEquals(Timing(200, move), Moving.PILL.takes(true))
+
     @Test fun withoutAnimationsNothingTakesTime() {
         for (moving in Moving.entries) assertNull(moving.name, moving.takes(false))
     }

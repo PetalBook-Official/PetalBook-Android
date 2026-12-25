@@ -41,7 +41,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, downloads::clear, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::forgetPerson, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
@@ -283,11 +283,18 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
     private fun signedOut() {
+        forgetPerson()
+        choosing.pageGone()
+    }
+
+    /** Also where somebody else signs in and the page stays: the next person sees nothing of the one before. */
+    private fun forgetPerson() {
+        // Also the picture that lies over the page just now.
+        gesture.resized()
         pictures.drop()
         sheet?.close()
         message.hide()
         downloads.clear()
-        choosing.pageGone()
     }
 
     private var unsupported: Card? = null

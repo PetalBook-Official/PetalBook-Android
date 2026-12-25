@@ -320,6 +320,8 @@ If the same cookie is still there after 20 s, or after a start, the answer was l
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
 who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
+The app's own memory goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, and what the app has to say about a download.
+
 Cleared are also the list of [downloads](#saving-files) with what is still coming, and the copies of [chosen files](#choosing-files). **Files that were saved stay** in the
 phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.
 

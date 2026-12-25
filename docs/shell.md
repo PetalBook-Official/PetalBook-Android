@@ -41,7 +41,10 @@ From the press on the icon to the first screen the app shows PetalBook's mark on
 - **The system's start screen is taken away at once** (`setOnExitAnimationListener`). By itself it would go with a motion of its own that
   shifts the window under it. The mark sets out only then. Where none has come 300 ms
   after the window's first picture, it sets out without, and once more from the beginning should one still have lain over it.
-- **The web view is made after the motion's first picture,** as making it holds the main thread. What Android tells the window before that waits
+  Android 11 always goes that way: it fades its screen out after that first picture, and tells the app nothing.
+  `StartScreen` asks for the picture itself, as nobody else may; and 1.5 s after the window's first layout the mark sets out whatever is missing.
+- **The web view is made after the motion's first picture,** as making it holds the main thread. On Android 11 it is made while
+  the system's screen fades, before the motion: the page does not wait for it. What Android tells the window before that waits
   for the shell (`MainActivity.early`).
 - **When:** each time the app has to load its page into a new window: at a cold start, also where Android had ended the app in the
   background. Not on coming back to a window that is there, on turning, folding or another theme, nor where the page is loaded again. If the

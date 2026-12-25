@@ -5,8 +5,8 @@ import { adb, APP, atHome, HOME, inFront, note, page, sh, shot, sleep, start, st
 const out = path.resolve(process.env.OUT ?? 'build/checks'), tag = process.env.TAG ?? '', port = process.env.SERVER_PORT ?? 21500
 const size = process.env.FILM_SIZE ?? '540x1200'
 const icon = () => {
-  sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
-  const node = [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => /text="PetalBook"/.test(n) && /launcher/.test(n))
+  sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
+  const node = [...sh('cat /sdcard/ui.xml || true').matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => /text="PetalBook"/.test(n) && /launcher/.test(n))
   if (!node) return null
   const [a, b, c, d] = /bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]/.exec(node).slice(1).map(Number)
   return [(a + c) >> 1, (b + d) >> 1]
@@ -14,8 +14,9 @@ const icon = () => {
 /** The list of all apps, with ours in it: by the key for it, or by a swipe where the launcher does not know the key. */
 async function launcher() {
   const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').at(-1)).slice(1).map(Number)
-  for (const open of ['keyevent 284', `swipe ${w >> 1} ${Math.round(h * 0.75)} ${w >> 1} ${Math.round(h * 0.2)} 250`, 'keyevent 284']) {
-    sh('input keyevent 3'); await sleep(1200); sh(`input ${open}`); await sleep(1500)
+  const swipe = `swipe ${w >> 1} ${Math.round(h * 0.75)} ${w >> 1} ${Math.round(h * 0.2)} 100`
+  for (const open of ['keyevent 284', swipe, swipe, 'keyevent 284', swipe]) {
+    sh('input keyevent 3'); await sleep(2000); sh(`input ${open}`); await sleep(2500)
     const at = icon()
     if (at) return at
   }
@@ -31,7 +32,7 @@ const press = ([x, y]) => sh(`input tap ${x} ${y}`)
 
 /** How long the test server takes for each answer. */
 const server = (ms) => fetch(`http://127.0.0.1:${port}/slow?ms=${ms}`)
-const cold = async (name, seconds = 12) => { stop(); await sleep(800); const at = await launcher(); await film(name, seconds, () => press(at)) }
+const cold = async (name, seconds = 16) => { stop(); await sleep(800); const at = await launcher(); await film(name, seconds, () => press(at)) }
 /** Whether the mark is in the window, by the system's own list of what is in it. */
 const up = () => /StartScreen/.test(sh(`dumpsys activity ${APP}/.MainActivity | grep StartScreen || true`))
 
@@ -74,8 +75,8 @@ const checks = {
   },
   /** What a screen reader finds while the mark stands. */
   async read() {
-    await server('never'); stop(); await sleep(800); start(HOME); await sleep(1500); const stands = up(); sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
-    note('read aloud', { stands, still: up(), found: [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => /class="([^"]*)"/.exec(m[0])[1] + ' ' + /content-desc="([^"]*)"/.exec(m[0])[1]) }); await server('0')
+    await server('never'); stop(); await sleep(800); start(HOME); await sleep(1500); const stands = up(); sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
+    note('read aloud', { stands, still: up(), found: [...sh('cat /sdcard/ui.xml || true').matchAll(/<node [^>]*>/g)].map((m) => /class="([^"]*)"/.exec(m[0])[1] + ' ' + /content-desc="([^"]*)"/.exec(m[0])[1]) }); await server('0')
   },
   /** Every shape of a camera that the system can make up, upright and on its side: nothing but the ground at any edge, the mark in the middle. */
   async areas() {
@@ -116,14 +117,36 @@ const checks = {
   async signedout() {
     stop(); start(HOME); const p = await page(); await sleep(3000); await p.run(async () => { await fetch('/api/logout', { method: 'POST' }) }); await sleep(3000); p.close(); await cold('signedout')
   },
+  /** Left once the page stands, and opened again. */
   async away() {
-    start(HOME); const p = await page(); await atHome(p); await sleep(2500); p.close(); const at = await launcher(), was = sh(`pidof ${APP}`)
-    await film('away', 5, () => press(at)); note('back from the background', { sameProcess: was === sh(`pidof ${APP}`), up: up() })
+    stop(); await sleep(800); start(HOME); const p = await page(); await atHome(p); while (up()) await sleep(200); await sleep(4000); p.close(); const at = await launcher(), was = sh(`pidof ${APP}`)
+    await film('away', 12, () => press(at)); shot(`start-${tag}away-end`); note('back from the background', { sameProcess: was === sh(`pidof ${APP}`), up: up() })
+  },
+  /** Left while the mark stands, and as it fades, and opened again. That it fades is known only from a build that writes it into the log. */
+  async leaves() {
+    for (const when of ['standing', 'fading']) {
+      stop(); await sleep(800); const at = await launcher()
+      await film(`leaves-${when}`, 40, async () => {
+        press(at); await standing()
+        if (when === 'fading') { while (up()) if (/leaves/.test(sh('logcat -d -s pbstart:I | tail -4'))) break; else await sleep(20) } else await sleep(1500)
+        const was = up(); sh('input keyevent 3'); await sleep(6000); note(`left while it was ${when}`, { was, inFront: inFront() }); const again = await launcher(); press(again)
+      })
+      shot(`start-${tag}leaves-${when}-end`); note('and opened again', { inFront: inFront(), up: up() })
+    }
   },
   /** Ended by the system in the background, opened again. */
   async restored() {
     start(HOME); const p = await page(); await atHome(p); await sleep(2500); p.close(); const at = await launcher()
     sh(`am kill ${APP}`); await sleep(1000); note('ended', { gone: sh(`pidof ${APP} || true`) === '' }); await film('restored', 8, () => press(at))
+  },
+  /** Starts that no icon was pressed for, where the system may show no screen of its own: by name, from another app's link, from the list of recent apps after the process has ended. */
+  async bare() {
+    const by = { name: `am start -n ${APP}/.MainActivity`, link: `am start -a android.intent.action.VIEW -n ${APP}/.MainActivity`, top: `am start --activity-clear-task -f 0x10008000 -n ${APP}/.MainActivity` }
+    for (const [name, command] of Object.entries(by)) { stop(); sh('input keyevent 3'); await sleep(2000); await film(`bare-${name}`, 12, () => sh(`${command} >/dev/null 2>&1`)); note(`started by ${name}`, { inFront: inFront() }) }
+    start(HOME); const p = await page(); await atHome(p); await sleep(2500); p.close(); sh('input keyevent 3'); await sleep(2500); sh(`am kill ${APP}`); await sleep(1000)
+    const gone = sh(`pidof ${APP} || true`) === ''; sh('input keyevent 187'); await sleep(2500); shot(`start-${tag}recents`)
+    const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').at(-1)).slice(1).map(Number)
+    await film('bare-recents', 12, () => press([w >> 1, Math.round(h * 0.45)])); note('from the recent apps', { gone, inFront: inFront() })
   },
   async turned() {
     stop(); await sleep(800); sh('settings put system accelerometer_rotation 0; settings put system user_rotation 0'); const at = await launcher()

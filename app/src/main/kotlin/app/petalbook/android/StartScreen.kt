@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
 class StartScreen(private val activity: Activity, moves: Boolean, private val changed: () -> Unit, private val seen: () -> Unit) : View(activity) {
     private val hasMotion = ValueAnimator.areAnimatorsEnabled()
-    private val start = Start(moves && hasMotion, Ticker(this)::after, ::leave)
+    private val start = Start(moves && hasMotion, Ticker(this)::after, ::move, ::leave)
     private val mark: Drawable = activity.getDrawable(if (start.step == Start.Step.WAITS) R.drawable.start_motion else R.drawable.start_mark)!!
     val isUp get() = start.isUp
     /** The icons of the system's bars lie on the brand's ground. */
@@ -42,33 +42,42 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         (mark as? AnimatedVectorDrawable)?.registerAnimationCallback(object : Animatable2.AnimationCallback() {
             override fun onAnimationEnd(drawable: Drawable) = start.rests()
         })
-        if (Build.VERSION.SDK_INT < 31) begin() else followTheSystem()
+        followTheSystem()
         if (start.step == Start.Step.RESTS) afterPicture()
     }
 
     /**
-     * Left to itself, the system's screen goes with a motion of its own, which moves the window under it. Here it goes at once,
-     * and the mark sets out only then: before, it would move unseen.
+     * The mark sets out only once the system's own screen has gone: before, it would move unseen. From Android 12 the system hands
+     * that screen over. Left to itself, it goes with a motion of its own, which moves the window under it. Here it goes at once.
      */
-    @SuppressLint("NewApi") // Asked above.
     private fun followTheSystem() {
+        if (Build.VERSION.SDK_INT < 31) return waitForTheSystem()
         activity.splashScreen.setOnExitAnimationListener {
             it.remove()
             // It puts the look of the system's bars back to what it found.
             changed()
-            if (start.isUncovered()) move()
+            start.isUncovered()
         }
         // Not every start has that screen, and nothing says so. The system hands it over only after the window's first picture,
-        // which can take long. Where it comes later than this, the motion begins once more.
-        post { viewTreeObserver.registerFrameCommitCallback { Ticker(this).after(NO_SCREEN) { if (!isUnderTheSystem()) begin() } } }
+        // which can take long. Where it comes later than the wait, the motion begins once more.
+        post {
+            viewTreeObserver.registerFrameCommitCallback { start.pictureIsThere(::isUnderTheSystem) }
+            // Nobody else may ask for a picture any more.
+            invalidate()
+        }
+    }
+
+    /**
+     * Android 11 fades its screen out after the window's first picture and says nothing. The web view is made during that time
+     * already: the page is not to wait for the motion. If that holds the main thread for longer, the mark sets out right after it.
+     */
+    private fun waitForTheSystem() = afterPicture {
+        start.pictureIsThere { false }
+        tell()
     }
 
     @SuppressLint("NewApi") // Asked above.
     private fun isUnderTheSystem() = (activity.window.decorView as ViewGroup).run { (0 until childCount).any { getChildAt(it) is SplashScreenView } }
-
-    private fun begin() {
-        if (start.begins()) move()
-    }
 
     private fun move() {
         (mark as AnimatedVectorDrawable).run { reset(); start() }
@@ -77,14 +86,14 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
     }
 
     private var isSeen = false
-    private fun afterPicture() {
+    private fun afterPicture(then: () -> Unit = ::tell) {
         // A view that is not in the window yet keeps this until it is.
         post {
             // Told once the picture is handed over, not once it is drawn: from there on the motion goes on by itself.
             viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
                 override fun onDraw() {
                     // It cannot be taken away while it is being called.
-                    post { viewTreeObserver.removeOnDrawListener(this); tell() }
+                    post { viewTreeObserver.removeOnDrawListener(this); then() }
                 }
             })
             invalidate()
@@ -155,6 +164,5 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         const val SIDE = 132
         const val LEAVES = 250L
         const val GROWS = 1.12f
-        const val NO_SCREEN = 300L
     }
 }

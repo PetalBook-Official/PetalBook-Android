@@ -28,7 +28,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** The page over the whole window, the bar over the page, and what the two tell each other. */
-class Shell(private val activity: Activity, private val root: FrameLayout, private val backChanged: () -> Unit, private val leave: () -> Unit, private val hides: (Boolean) -> Unit) {
+class Shell(private val activity: Activity, private val root: FrameLayout, private val start: StartScreen?, private val backChanged: () -> Unit, private val leave: () -> Unit, private val hides: (Boolean) -> Unit) {
     private val origin = Origin(BuildConfig.ORIGIN)
     private val entries = try {
         NavEntry.read(activity.assets.open("${Carrier.FOLDER}/navEntries.json").bufferedReader().use { Json.list(it.readText()) }.orEmpty())
@@ -104,8 +104,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.uncovered()
             camera.shootLater()
         }
-        camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen } }
+        camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen && start?.isUp != true } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
+        page.lost = { start?.pageIsThere() }
         choosing.clear()
         downloads.hearer = this
         downloads.begins = { sayDownload(R.string.download_begins, it) }
@@ -261,7 +262,22 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         sayFailed()
     }
 
+    /** The mark of the start leaves, or has gone. */
+    fun startChanged() {
+        paint(activity, ground, start)
+        if (start?.isUp != true) camera.shootLater()
+    }
+
+    /** Painted is not yet on the screen: that is what the web view is asked. */
+    private fun pageIsThere() {
+        val start = start?.takeIf { it.isUp } ?: return
+        page.view?.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(id: Long) = start.pageIsThere()
+        })
+    }
+
     private fun sayFailed() {
+        start?.pageIsThere()
         notice?.let(root::removeView)
         notice = Notice(activity, ground, R.string.failed_title, R.string.failed_text, R.string.try_again) {
             notice?.let(root::removeView)
@@ -368,8 +384,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.FileBegins -> return files().begin(call.name, call.type, call.size)
             is Call.FilePart -> files().part(call.file, call.bytes)
             is Call.FileEnds -> files().end(call.file, call.isWhole)
-            // For updates of the interface, which there are none of yet.
+            // For updates of the interface, which there are none of yet. Of the start it says nothing.
             Call.Ready -> {}
+            Call.Shown -> pageIsThere()
             Call.StorageCleared -> {
                 signIn.cleared()
                 page.isCleared()
@@ -455,7 +472,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun choose(theme: Theme) {
         this.theme = theme
         kept.edit().putString("theme", theme.name.lowercase()).apply()
-        // The system keeps it, so that the start screen has it as well.
+        // The system keeps it, so that night() is right from the start of the next time on.
         if (Build.VERSION.SDK_INT >= 31) activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
             when (theme) {
                 Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
@@ -471,7 +488,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun paint(ground: Ground) {
         this.ground = ground
-        paint(activity, ground)
+        paint(activity, ground, start)
         root.setBackgroundColor(ground.color)
         // Where the app keeps the edges free the page's ground is the holder's, also while it is moved.
         holder.setBackgroundColor(ground.color)
@@ -528,10 +545,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         private const val EDITING = 56
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
-        fun paint(activity: Activity, ground: Ground) {
+        /** [start]: what may lie over that ground. */
+        fun paint(activity: Activity, ground: Ground, start: StartScreen?) {
             activity.window.setBackgroundDrawable(ColorDrawable(ground.color))
             val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            activity.window.insetsController?.setSystemBarsAppearance(if (ground.dark) 0 else dark, dark)
+            activity.window.insetsController?.setSystemBarsAppearance(if (ground.dark || start?.isGround == true) 0 else dark, dark)
         }
     }
 }

@@ -1,0 +1,112 @@
+package app.petalbook.android
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.drawable.Animatable2
+import android.graphics.drawable.AnimatedVectorDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.AlphaAnimation
+import android.view.animation.Animation
+import android.view.animation.AnimationSet
+import android.view.animation.ScaleAnimation
+import android.view.animation.PathInterpolator
+import android.window.SplashScreenView
+import kotlin.math.roundToInt
+
+/**
+ * The brand's ground and mark over the whole window while the app starts. The system's own start screen has the same ground and
+ * no mark, so that nothing jumps as this takes its place. [moves]: false for a window that is made anew in the middle of it.
+ * [changed]: it leaves, or it has gone.
+ */
+@SuppressLint("ViewConstructor") // Made in code only, never from a layout.
+class StartScreen(private val activity: Activity, moves: Boolean, private val changed: () -> Unit) : View(activity) {
+    private val hasMotion = ValueAnimator.areAnimatorsEnabled()
+    private val start = Start(moves && hasMotion, Ticker(this)::after, ::leave)
+    private val mark: Drawable = activity.getDrawable(if (start.step == Start.Step.WAITS) R.drawable.start_motion else R.drawable.start_mark)!!
+    val isUp get() = start.isUp
+    /** The icons of the system's bars lie on the brand's ground. */
+    val isGround get() = start.step < Start.Step.LEAVES
+
+    init {
+        setBackgroundColor(activity.getColor(R.color.start))
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        mark.callback = this
+        (mark as? AnimatedVectorDrawable)?.registerAnimationCallback(object : Animatable2.AnimationCallback() {
+            override fun onAnimationEnd(drawable: Drawable) = start.rests()
+        })
+        if (Build.VERSION.SDK_INT < 31) begin() else followTheSystem()
+    }
+
+    /**
+     * Left to itself, the system's screen goes with a motion of its own, which moves the window under it. Here it goes at once,
+     * and the mark sets out only then: before, it would move unseen.
+     */
+    @SuppressLint("NewApi") // Asked above.
+    private fun followTheSystem() {
+        activity.splashScreen.setOnExitAnimationListener {
+            it.remove()
+            // It puts the look of the system's bars back to what it found.
+            changed()
+            begin()
+        }
+        // Not every start has that screen.
+        Ticker(this).after(NO_SCREEN) { if (!isUnderTheSystem()) begin() }
+    }
+
+    @SuppressLint("NewApi") // Asked above.
+    private fun isUnderTheSystem() = (activity.window.decorView as ViewGroup).run { (0 until childCount).any { getChildAt(it) is SplashScreenView } }
+
+    private fun begin() {
+        if (start.begins()) (mark as AnimatedVectorDrawable).start()
+    }
+
+    fun pageIsThere() = start.pageIsThere()
+
+    private fun leave() {
+        changed()
+        // Not a property animator: with the system's animations off that would take the mark away at once, and it is to fade.
+        startAnimation(AnimationSet(true).apply {
+            addAnimation(AlphaAnimation(1f, 0f))
+            if (hasMotion) addAnimation(ScaleAnimation(1f, GROWS, 1f, GROWS, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f))
+            duration = LEAVES
+            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            fillAfter = true
+        })
+        // Not the animation's own end: there is none while nobody sees the window.
+        Ticker(this).after(LEAVES) {
+            start.gone()
+            (parent as? ViewGroup)?.removeView(this)
+            changed()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        // The middle of the window, whatever that becomes meanwhile.
+        val side = minOf((SIDE * resources.displayMetrics.density).roundToInt(), width, height)
+        val left = (width - side) / 2
+        val top = (height - side) / 2
+        mark.setBounds(left, top, left + side, top + side)
+        mark.draw(canvas)
+    }
+
+    override fun verifyDrawable(who: Drawable) = who === mark || super.verifyDrawable(who)
+
+    // Nothing reaches the page or the bar under it.
+    @SuppressLint("ClickableViewAccessibility") // There is nothing to press.
+    override fun onTouchEvent(event: MotionEvent) = true
+    override fun onGenericMotionEvent(event: MotionEvent) = true
+
+    private companion object {
+        /** In dp. */
+        const val SIDE = 132
+        const val LEAVES = 250L
+        const val GROWS = 1.12f
+        const val NO_SCREEN = 500L
+    }
+}

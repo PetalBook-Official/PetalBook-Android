@@ -66,7 +66,7 @@ class CallTest {
     }
 
     @Test fun whatIsNotMadeIsUnsupported() {
-        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
+        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "app.show", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
         for (name in Call.names) assertTrue(name, refused(name) != "unsupported")
     }

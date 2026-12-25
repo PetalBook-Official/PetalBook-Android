@@ -46,6 +46,8 @@ class WebPage(
         signIn.sends(method, path)
     }
     private val reopening = Reopening(origin.text)
+    /** The process of the page has ended. */
+    var lost: () -> Unit = {}
     private var waits = false
     private var asked: WebView? = null
 
@@ -210,6 +212,7 @@ class WebPage(
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view !== this@WebPage.view) return true
+            lost()
             if (isSeen) reopen { make().loadUrl(reopening.address) }
             else {
                 // The system took the memory. It is not asked for again before the page is needed.

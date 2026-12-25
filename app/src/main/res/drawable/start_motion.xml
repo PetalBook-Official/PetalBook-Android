@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark's way in: Core's docs/design/apps.md §7.10. The system draws it apart from the main thread, which makes the web view
+     meanwhile. StartMotionTest holds it against the contract and against start_mark.xml. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="132dp" android:height="132dp" android:viewportWidth="32" android:viewportHeight="32">
+      <group android:pivotX="16" android:pivotY="15" android:scaleX="1.45" android:scaleY="1.45" android:translateX="0" android:translateY="1">
+        <group android:name="bud" android:pivotX="16" android:pivotY="20" android:scaleX="0.35" android:scaleY="0.35">
+          <path android:name="budLight" android:fillColor="#ffffff" android:fillAlpha="0" android:pathData="@string/start_bud"/>
+          <path android:name="budDark" android:fillColor="#f7b9d8" android:fillAlpha="0" android:pathData="@string/start_bud_half"/>
+        </group>
+        <group android:name="left" android:pivotX="16" android:pivotY="24" android:rotation="48" android:scaleX="0.2" android:scaleY="0.2">
+          <path android:name="leftLeaf" android:fillColor="#fbcfe8" android:fillAlpha="0" android:pathData="@string/start_leaf_left"/>
+        </group>
+        <group android:name="right" android:pivotX="16" android:pivotY="24" android:rotation="-48" android:scaleX="0.2" android:scaleY="0.2">
+          <path android:name="rightLeaf" android:fillColor="#fbcfe8" android:fillAlpha="0" android:pathData="@string/start_leaf_right"/>
+        </group>
+      </group>
+    </vector>
+  </aapt:attr>
+  <target android:name="bud">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.35" android:valueTo="1" android:startOffset="100" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+      <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.35" android:valueTo="1" android:startOffset="100" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+    </set></aapt:attr>
+  </target>
+  <target android:name="budLight">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0" android:valueTo="1" android:startOffset="100" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+    </set></aapt:attr>
+  </target>
+  <target android:name="budDark">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0" android:valueTo="1" android:startOffset="100" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+    </set></aapt:attr>
+  </target>
+  <target android:name="left">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="rotation" android:valueType="floatType" android:valueFrom="48" android:valueTo="0" android:startOffset="280" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+      <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.2" android:valueTo="1" android:startOffset="280" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+      <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.2" android:valueTo="1" android:startOffset="280" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+    </set></aapt:attr>
+  </target>
+  <target android:name="right">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="rotation" android:valueType="floatType" android:valueFrom="-48" android:valueTo="0" android:startOffset="280" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+      <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.2" android:valueTo="1" android:startOffset="280" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+      <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.2" android:valueTo="1" android:startOffset="280" android:duration="450" android:interpolator="@interpolator/start_curve"/>
+    </set></aapt:attr>
+  </target>
+  <!-- The contract does not say how the leaves appear. They were not there before, so they fade in as they set out. -->
+  <target android:name="leftLeaf">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0" android:valueTo="1" android:startOffset="280" android:duration="120" android:interpolator="@android:anim/linear_interpolator"/>
+    </set></aapt:attr>
+  </target>
+  <target android:name="rightLeaf">
+    <aapt:attr name="android:animation"><set>
+      <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0" android:valueTo="1" android:startOffset="280" android:duration="120" android:interpolator="@android:anim/linear_interpolator"/>
+    </set></aapt:attr>
+  </target>
+</animated-vector>

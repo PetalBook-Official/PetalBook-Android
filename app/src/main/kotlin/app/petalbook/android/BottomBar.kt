@@ -130,25 +130,20 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         stand(before(AnimationUtils.currentAnimationTimeMillis()))
         val pictured = ViewTreeObserver.OnPreDrawListener {
             val now = AnimationUtils.currentAnimationTimeMillis()
-            if (!step.isStill && isPageNew()) {
+            if (isPageNew()) {
                 step.pictured(now)
-                val began = step.began(now)
-                if (began != null && from == null) {
-                    val start = before(began)
-                    from = start
-                    path = { BarSlide.at(start, to, it - (step.began(it) ?: began)) }
-                }
+                val start = from ?: before(step.began).also { from = it }
+                path = { BarSlide.at(start, to, it - step.began) }
                 stand(path(now))
-                isOver = began != null && now - began >= BarSlide.TIME
+                isOver = now - step.began >= BarSlide.TIME
             }
             true
         }
         val next = object : Runnable {
             override fun run() {
                 val now = AnimationUtils.currentAnimationTimeMillis()
-                if (step.isStill) return stay()
                 // (A page that draws nothing more does not keep it.)
-                if (isOver || step.began(now)?.let { now - it > PageStep.LONGEST } == true) settle() else postOnAnimation(this)
+                if (isOver || now - step.began > PageStep.LONGEST) settle() else postOnAnimation(this)
             }
         }
         slide = next
@@ -162,14 +157,6 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         watch?.let(viewTreeObserver::removeOnPreDrawListener)
         slide = null
         watch = null
-    }
-
-    /** No page takes it along: it goes its own way. */
-    private fun stay() {
-        leave()
-        stand(BarSlide.HERE)
-        visibility = if (shown) INVISIBLE else VISIBLE
-        rise()
     }
 
     private fun stand(place: BarSlide.Look) {

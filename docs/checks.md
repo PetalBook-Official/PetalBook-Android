@@ -3,9 +3,9 @@
 [简体中文](checks.zh-CN.md)
 
 On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Tried with the Core commit in `core.json`
-(`8b79bdf2`) and packages made with Gradle: back, one, two and three at once, a page that is busy, back right after a page was opened, a tap while a
-page slides in, and the lists with the keyboard. The answers that are late, missing or `stayed` were tried with `845ceeb3`, which is the same in
-this; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
+(`14e8bf2a`) and packages made with Gradle: the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
+downloads. With `8b79bdf2`: three backs at once, a page that is busy, back right after a page was opened, and the lists with the keyboard. The answers that are late, missing or `stayed` were tried with `845ceeb3`, which is the same in
+both; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
 
 ## The build
 
@@ -13,10 +13,10 @@ this; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 210, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 208, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 9.7 MB (9,654,181 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.7 MB (5,691,066 bytes), unsigned; nothing of the test server is in it |
+| Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -34,7 +34,7 @@ changes lint asked for.
 | Home, dark, a document | The page fills the window. The page is told 24 px at the top and at the bottom; on home `insets.bottom` is 88 with the bar, 112 with the three-button bar |
 | The bar: home and the notifications chosen, light, dark, with the three buttons, a low window, larger text, turned, unfolded, a dialog, the keyboard, a press, animations off (also on Android 11) | As described in [shell.md](shell.md#the-bar-at-the-bottom). Turned and unfolded there is none. In the back gesture the picture of the page before has the bar as it was, and nothing jumps when the page takes its place |
 | Keyboard | The visual viewport goes from 914 to 578 px, the editing bar stands on the keyboard, `insets.bottom` is 0. Afterwards all is as before |
-| The bar with its page: a note opened and left by the button and by the key, two backs at once, dark, animations off, two pages that both have it, the keyboard before it (also on Android 11) | It leaves and comes with its page, and stays between two that have it; with the animations off it is there or gone at once. In films looked through picture by picture its edge is at the page's or, on a busy computer and more often on Android 11, one to three pictures ahead. The emulator draws three or four pictures of a slide. By the finger, also when given up, it is exactly with the page (Android 17). Not seen: a slide that is turned round halfway, for the page answered only after it |
+| The bar with its page: a note opened and left by the button and by the key, two backs at once, dark, animations off, two pages that both have it, the keyboard before it (also on Android 11) | It leaves and comes with its page, and stays between two that have it; with the animations off it is there or gone at once. In films looked through picture by picture its edge is at the page's: on Android 17 in 13 slides of 15, also on a busy computer, and in the other two one picture ahead or behind; on Android 11 in five of ten, and one or two pictures ahead in the others. The emulator draws three or four pictures of a slide. By the finger, also when given up, it is exactly with the page (Android 17). Not seen: a slide that is turned round halfway, for the page answered only after it |
 | The keyboard's motion, and the bar with it | [Below](#the-keyboards-motion) |
 | Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
@@ -55,7 +55,8 @@ changes lint asked for.
 | Calls with a wrong payload, unknown calls | `denied`, `unsupported` |
 | The page asks with `confirm`, `alert`, `prompt` or `beforeunload` (also on Android 11) | The web view's own dialog, in the system's language, light and dark. The answer reaches the page; back means no. The title of the first three names the page's address. The app's own dialogs are to take their place |
 | A changed setting not saved yet, then back | The page's own dialog asks. Back closes it, back once more asks again, and only the answer leaves the page |
-| A tap in the text while the page slides in | A page read before shows its text by then: the keyboard comes and stays, five times of six; the sixth tap came as the slide began. One that shows its placeholder takes no tap, which is Core's way. At rest it comes each time |
+| A tap in the text while the page slides in | The keyboard comes and stays, seven times of seven on Android 17 and 11, 0.15 to 0.5 s after the press that opened the page, also while the page shows its placeholder |
+| The icon of the downloads, as the first file is saved | It is there within half a second, at its whole width, and stays (also on Android 11) |
 | The lists of tags and sources, with the keyboard | Five whole rows clear of it. With the phone on its side two: of 411 px the keyboard leaves 150, and the list has 74 of them |
 | The icon as a circle, as a rounded square, themed, themed and dark | As drawn |
 

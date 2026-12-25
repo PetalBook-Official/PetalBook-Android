@@ -30,47 +30,29 @@ object BarSlide {
     }
 }
 
+/** What `nav.page` says of a page that slides in. [began]: by the clock on the wall. */
+data class Slide(val opens: Boolean, val began: Long)
+
 /**
- * The step from one page to the next that the web draws now. `nav.page` says that there is one, `nav.bar` a little later whether
- * the bar goes or comes with it, and the app's own script when the slide has begun. [opens]: over the page before; else back.
+ * The slide from one page to the next that the web draws now: `nav.page` says which way it goes and when it began. [opens]: over
+ * the page before; else back. [said]: when the app heard of it.
  */
-class PageStep(val opens: Boolean, private val said: Long) {
-    private var start: Long? = null
-    private var drawn: Long? = null
-
-    /** The web changes the page without a slide: after typing, for one, or between two places. */
-    var isStill = false
+class PageStep(val opens: Boolean, began: Long, private val said: Long) {
+    /** When the web asked for it, and once it is seen, since when. (Whoever sets the clock moves nothing.) */
+    var began = began.coerceIn(said - LONGEST, said)
         private set
+    private var isSeen = false
 
-    /** [drawn]: when the page had drawn it, so that its first picture comes next. [began]: when it began, once that is known. */
-    fun heard(does: Boolean, drawn: Long?, began: Long?, now: Long) {
-        fun Long.checked() = coerceIn(said, maxOf(said, now))
-        isStill = !does
-        if (!does) return
-        this.drawn = drawn?.checked() ?: this.drawn
-        if (began != null) start = began.checked()
-    }
-
-    /** The web view has a new picture. The first one after the slide was drawn shows it, begun a moment before. */
+    /** The web view has a new picture. The first one shows the page where it starts, 30 ms after it was asked for or 300. */
     fun pictured(now: Long) {
-        val drawn = drawn ?: return
-        if (start == null) start = maxOf(drawn, now - MOMENT)
+        if (!isSeen) began = maxOf(began, now)
+        isSeen = true
     }
 
     /** By now the web has ended it, whatever became of it. */
     fun isOver(now: Long) = now - said > LONGEST
 
-    /** Null: not yet. A script that says nothing keeps no bar waiting. */
-    fun began(now: Long): Long? {
-        if (start == null && isOver(now)) start = now
-        return start
-    }
-
     companion object {
         const val LONGEST = 640L
-        const val MOMENT = 48L
-
-        /** Null: which way it goes is not said. A page that takes another's place in the history may do either. */
-        fun of(before: Int?, now: Int?, said: Long) = if (before == null || now == null || before == now) null else PageStep(now > before, said)
     }
 }

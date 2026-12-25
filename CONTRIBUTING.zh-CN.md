@@ -10,8 +10,8 @@
 ## 工作规则
 
 - **分支**从最新的 `origin/main` 开始，每个任务一个。不直接推送到 `main`，已推送的历史不改写。
-- **App 不改动随包带来的 Core 网页**：不另存副本，也不往页面里加样式或脚本。`bridge.js` 只提供约定的对象，读取一个颜色、
-  历史记录中的位置和页面开始滑动的时间，丢弃来得太迟的返回，
+- **App 不改动随包带来的 Core 网页**：不另存副本，也不往页面里加样式或脚本。`bridge.js` 只提供约定的对象，读取一个颜色和
+  历史记录中的位置，丢弃来得太迟的返回，
   并接管要保存的文件和其他网站的链接。
 - **约定只有一处**，即 Core 的 `docs/design/apps.md` §7。同一个调用或事件，在这里和在 iOS 版里名称相同、行为相同。
   App 需要改约定时，先向 Core 提出。
@@ -52,5 +52,4 @@ lint 报告的问题要修好，有警告构建就会停止。如果它判断有
 包内界面与 `core.json` 所写的提交不一致时，构建会失败。
 
 同时看 Core 的三处：服务器给页面的安全策略（`client/webui/webui.go`），`Carrier.kt` 里有同样的一份；路由在哪里保存历史记录的位置
-（`history.state.idx`），`bridge.js` 会读取它。第三处是页面怎样滑动（`web/src/components/ui/slide.ts`）：`BarSlide.kt` 里有同样的数值，
-`bridge.js` 会查找它在 `main` 上的动画。
+（`history.state.idx`），`bridge.js` 会读取它。第三处是页面怎样滑动（`web/src/components/ui/slide.ts`）：`BarSlide.kt` 里有同样的数值。

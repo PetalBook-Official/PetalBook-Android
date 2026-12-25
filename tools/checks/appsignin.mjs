@@ -22,7 +22,7 @@ const file = () => sh(`run-as ${APP} ls no_backup 2>/dev/null || true`).split('\
 const signedOut = async () => { await open('/login'); if ((await who()) !== null) { await before.out(); await open('/login') } }
 const home = async () => { await now().until('home', () => location.pathname !== '/login'); await noTour() }
 const again = async () => { kill(); await sleep(1200); await open(); await sleep(2500) }
-const toCompany = async (is = 'ann', wait = 'no') => { await company(`who=${is}&wait=${wait}`); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
+const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
 
 const checks = {
   /** In the browser over the app, and back by itself. */
@@ -33,7 +33,7 @@ const checks = {
   },
   /** The person closes the browser, and tries once more. */
   async closed() {
-    await signedOut(); await toCompany('ann', 'yes'); await sleep(3000); shot('app-company'); const browser = front()
+    await signedOut(); await toCompany('carol', 'yes'); await sleep(3000); shot('app-company'); const browser = front()
     sh('input keyevent 4'); await until('the app', () => front() === APP); await sleep(1500); shot('app-closed')
     note('closed', { browser, at: await at(), who: await who(), text: await words() })
     await toCompany(); await until('the way back', () => front() === APP, 40_000); await home(); note('once more', { who: await who() })
@@ -42,7 +42,7 @@ const checks = {
   async foreign() {
     await signedOut(); const bad = `${HOST}/app/callback/android?code=forged&state=forged&iss=${encodeURIComponent(HOST)}`
     comeBack(bad); await sleep(1500); note('return without a sign-in', { front: front(), who: await who(), at: await at() })
-    await toCompany('ann', 'yes'); await sleep(2500)
+    await toCompany('carol', 'yes'); await sleep(2500)
     for (const [name, address] of [['wrong state', bad], ['no state', bad.replace('state=forged&', '')], ['another path', bad.replace('/android', '/ios')], ['refused, wrong state', bad.replace('code=forged', 'error=access_denied')]]) {
       comeBack(address); await sleep(1500); note(name, { front: front(), who: await who() })
     }

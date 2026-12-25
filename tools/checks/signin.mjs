@@ -207,8 +207,9 @@ const checks = {
     note('first again', { note: back, page: await seen(mark) }); await sleep(12_000); note('first, sent', { server: await onServer() })
   },
 }
-export { adb, as, away, checks, endSessions, kill, cookies, kept, note, open, page, press, server, session, sh, shot, sleep, step, type, words }
-if (process.argv[1].endsWith('signin.mjs')) {
+const now = () => p
+export { adb, as, away, checks, endSessions, field, kill, cookies, kept, noTour, note, now, open, page, press, server, session, sh, shot, signIn, sleep, step, type, words }
+if (process.argv[1].endsWith('/signin.mjs')) {
   for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await ifThere(() => document.body?.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => null) }); shot(`failed-${name}`); break }
   process.exit(0)
 }

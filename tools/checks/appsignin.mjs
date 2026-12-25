@@ -1,0 +1,163 @@
+// The app's own sign-in, against PetalBook's own server on this computer (docs/checks.md): appsignin.mjs <check>…, with what
+// signin.mjs is given, CHECK_PORT (the third of tools/dev-server/server.mjs) and DATA_PORT. The server knows the build by its certificate (--android-app) and has `id.<host>` as a provider named Company.
+import { readFileSync } from 'node:fs'
+import { adb, as, away, checks as before, cookies, endSessions, field, kept, kill, noTour, note, now, open, press, server, sh, shot, signIn, sleep, step, type, words } from './signin.mjs'
+import { APP, page } from './lib.mjs'
+
+const HOST = 'https://' + new URL(JSON.parse(readFileSync(new URL('../../server.json', import.meta.url))).origin).host
+const run = (f) => now().run(f)
+/** Asked of the server by the page, which the app's script does not touch. */
+const who = () => run(async () => { const s = await (await fetch('/api/session')).json(); return s.user?.username ?? null }).catch((e) => String(e.message).slice(0, 60))
+const at = () => run(() => location.pathname)
+const hold = (path, what) => server(`hold?path=${path}&${what}`)
+const front = () => /ResumedActivity.* ([\w.]+)\//.exec(sh('dumpsys activity activities 2>/dev/null | grep ResumedActivity'))?.[1]
+const until = async (what, f, ms = 30_000) => { const end = Date.now() + ms; while (!(await f())) { if (Date.now() > end) throw new Error('waited for ' + what); await sleep(300) } }
+/** Without the page: it may have no session to say it with. */
+const direct = (path) => fetch(`http://127.0.0.1:${process.env.CHECK_PORT}${path}`).then((r) => r.text())
+const company = (what) => direct(`/company/check?${what}`)
+const held = (path, what) => direct(`/api/check/hold?path=${path}&${what}`)
+const comeBack = (address, to = `-n ${APP}/app.petalbook.android.ReturnActivity`) => sh(`am start -W -a android.intent.action.VIEW ${to} -d '${address}'`)
+/** What the app holds: whether there is a file, and nothing of it, which is closed to us as well. */
+const file = () => sh(`run-as ${APP} ls no_backup 2>/dev/null || true`).split('\n').filter((f) => /sign-in/.test(f))
+const signedOut = async () => { await open('/login'); if ((await who()) !== null) { await before.out(); await open('/login') } }
+const home = async () => { await now().until('home', () => location.pathname !== '/login'); await noTour() }
+const again = async () => { kill(); await sleep(1200); await open(); await sleep(2500) }
+const toCompany = async (is = 'ann', wait = 'no') => { await company(`who=${is}&wait=${wait}`); await press('with Company'); if (wait === 'yes') await until('the browser', () => front() !== APP) }
+
+const checks = {
+  /** In the browser over the app, and back by itself. */
+  async provider() {
+    await signedOut(); await toCompany(); await until('the way back', () => front() === APP, 40_000); await home()
+    shot('app-provider'); note('provider', { who: await who(), at: await at(), file: file() })
+    await again(); note('provider, after another start', { who: await who() })
+  },
+  /** The person closes the browser, and tries once more. */
+  async closed() {
+    await signedOut(); await toCompany('ann', 'yes'); await sleep(3000); shot('app-company'); const browser = front()
+    sh('input keyevent 4'); await until('the app', () => front() === APP); await sleep(1500); shot('app-closed')
+    note('closed', { browser, at: await at(), who: await who(), text: await words() })
+    await toCompany(); await until('the way back', () => front() === APP, 40_000); await home(); note('once more', { who: await who() })
+  },
+  /** Addresses that nobody asked for, from another app: before, while and after a sign-in is open. */
+  async foreign() {
+    await signedOut(); const bad = `${HOST}/app/callback/android?code=forged&state=forged&iss=${encodeURIComponent(HOST)}`
+    comeBack(bad); await sleep(1500); note('return without a sign-in', { front: front(), who: await who(), at: await at() })
+    await toCompany('ann', 'yes'); await sleep(2500)
+    for (const [name, address] of [['wrong state', bad], ['no state', bad.replace('state=forged&', '')], ['another path', bad.replace('/android', '/ios')], ['refused, wrong state', bad.replace('code=forged', 'error=access_denied')]]) {
+      comeBack(address); await sleep(1500); note(name, { front: front(), who: await who() })
+    }
+    sh('input keyevent 4'); await until('the app', () => front() === APP); await sleep(1000)
+    await toCompany(); await until('the way back', () => front() === APP, 40_000); await home()
+    const used = await direct('/api/check/returned'); note('signed in', { who: await who() })
+    comeBack(used); await sleep(2500); note('the same return again', { front: front(), who: await who(), at: await at() })
+    await before.out(); comeBack(used); await sleep(2500); note('and after a sign-out', { who: await who(), at: await at() })
+  },
+  /** Ended at each step of a sign-in: what the server has done and the app has not heard, and the other way round. */
+  async cutIn() {
+    for (const path of ['/api/login', '/api/app/signin/finish', '/api/app/session']) for (const what of ['before', 'after']) {
+      await signedOut(); await field('input'); await type('ann'); await press('^\\|?(Continue|继续)'); await now().until('the password', () => !!document.querySelector('input[type=password]') || /password/i.test(document.body.innerText))
+      if (!(await run(() => !!document.querySelector('input[type=password]')))) await press('Use a password')
+      await field('input[type=password]'); await type(JSON.parse(readFileSync(process.env.ACCOUNTS)).ann.password)
+      await held(path, `hold=${what}`); sh('input keyevent 66'); await sleep(3500); kill(); await held(path, 'hold=no'); await sleep(1200); await open(); await sleep(3500)
+      const is = await who(); note('sign-in cut off', { path, what, who: is, at: await at() })
+      if (is === null) { await signIn(); note('and once more', { who: await who() }) }
+      await before.out()
+    }
+  },
+  /** Ended while the credential is renewed. A start asks for it when the page's session is missing. */
+  async cutRenewal() {
+    await signIn()
+    for (const what of ['before', 'after']) for (const path of ['/oauth/token', '/api/app/session']) {
+      await sleep(1000); await now().send('Network.clearBrowserCookies'); await sleep(500); await held(path, `hold=${what}`)
+      await open().catch(() => {}); await sleep(3000); kill(); await held(path, 'hold=no'); await again()
+      note('renewal cut off', { path, what, who: await who(), at: await at() })
+    }
+  },
+  /** The page's session ends, the device's does not. */
+  async renewal() {
+    await signIn(); await now().send('Network.clearBrowserCookies'); await sleep(300)
+    await run(() => { window.__mark = 1 }); await press('Inbox|Recent|Search'); await sleep(5000)
+    note('renewed under the page', { same: await run(() => window.__mark === 1), who: await who(), at: await at() })
+  },
+  /** Signed out on the server: the page asks for a sign-in, and what is stored stays. */
+  async revoked() {
+    await signIn(); await sleep(1000); await run(() => localStorage.setItem('pb.left-behind', 'x')); endSessions(); await sleep(500)
+    await press('Inbox'); await sleep(9000); shot('app-revoked'); note('ended on the server', { at: await at(), who: await who(), text: await words(), kept: (await kept()).includes('pb.left-behind') })
+    await signIn(); note('signed in again', { who: await who(), kept: (await kept()).includes('pb.left-behind') })
+  },
+  /** Signing out without a network, ended at once, and told to the server when there is one. */
+  async offlineOut() {
+    await signIn(); await run(() => localStorage.setItem('pb.left-behind', 'x')); await open('/me'); away(true); await sleep(1500)
+    const from = Date.now(); await press('Sign out|退出登录'); await now().until('the sign-in', () => location.pathname === '/login'); shot('app-out-offline')
+    note('signed out without a network', { ms: Date.now() - from, kept: await kept(), cookies: (await cookies()).map((c) => c.name), step: step() })
+    kill(); away(false); await sleep(1000); const seen = await direct('/api/check/count?path=/oauth/revoke'); await open(); await sleep(4000)
+    note('with a network again', { told: (await direct('/api/check/count?path=/oauth/revoke')) - seen, who: await who(), at: await at() })
+  },
+  async cutOut() {
+    for (const wait of [0, 100, 300, 800, 2000]) {
+      await signIn(); await run(() => localStorage.setItem('pb.left-behind', 'x')); await sleep(5500); await open('/me'); await press('Sign out|退出登录').catch(() => {}); await sleep(wait); kill()
+      await sleep(1000); await open(); await sleep(6000); note('sign-out cut off', { wait, who: await who(), at: await at(), kept: (await kept()).includes('pb.left-behind'), step: step() })
+      if ((await who()) !== null) await before.out()
+    }
+  },
+  /** A sign-in and a start without a network. */
+  async offlineStart() {
+    await signIn(); kill(); away(true); await sleep(1500); await open(); await sleep(5000); shot('app-start-offline'); note('started without a network', { at: await at(), text: await words() })
+    away(false); await sleep(12_000); note('network back', { who: await who(), at: await at() })
+  },
+  /** A server that has no sign-in for apps: the page signs in by itself, as before. */
+  async older() {
+    await signedOut(); await held('/api/app/signin', 'status=404'); await open('/login'); await signIn()
+    note('older server', { who: await who(), file: file(), cookies: (await cookies()).map((c) => c.name) }); await again(); note('after another start', { who: await who() })
+    await before.out(); await open('/login'); await press('with Company'); await sleep(3000); shot('app-older-company'); note('its provider', { front: front(), text: await words() })
+    await held('/api/app/signin', 'status=0')
+  },
+  /** With no browser on the phone, or with one that has no Custom Tabs. BROWSER: the package to take away. */
+  async none() {
+    await signedOut(); sh(`pm disable-user ${process.env.BROWSER}`); await sleep(1500)
+    try { await press('with Company'); await sleep(3000); shot('app-no-browser'); note('no browser', { front: front(), at: await at(), text: await words() }) } finally { sh(`pm enable ${process.env.BROWSER}`) }
+    await signIn(); note('by password', { who: await who() })
+  },
+  /** What a page's script can do with the ways that are there for the sign-in. */
+  async forged() {
+    const call = (name, payload) => run(`() => new Promise((r) => { const id = 9e6 + Math.random(), p = window.petalbookNative, old = p.onmessage; p.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === id) { p.onmessage = old; r(m.code ? 'refused: ' + m.code : 'answered: ' + JSON.stringify(m.result)) } else old?.(e) }; p.postMessage(JSON.stringify({ id, name: ${JSON.stringify(name)}, payload: ${JSON.stringify(payload ?? null)} })) })`)
+    const get = (method, path, headers = {}, body) => run(`() => new Promise((r) => { const x = new XMLHttpRequest(); x.open(${JSON.stringify(method)}, ${JSON.stringify(path)}); for (const [k, v] of Object.entries(${JSON.stringify(headers)})) x.setRequestHeader(k, v); x.onload = () => r(x.status + ' ' + x.responseText.slice(0, 80)); x.onerror = () => r('refused'); x.send(${JSON.stringify(body ?? null)}) })`)
+    const text = JSON.stringify({ identifier: 'x', password: 'y' })
+    await signIn(); note('signed in, none open', { body: await call('request.body', { text }), session: await get('POST', '/api/app/session'), token: await get('POST', '/oauth/token'), slashes: await get('POST', '//api//app/signin'), upper: await get('POST', '/API/app/signin') })
+    await before.out(); await open('/login'); await call('account.signIn', {})
+    const id = JSON.parse((await call('request.body', { text })).replace('answered: ', ''))
+    note('open', {
+      id: typeof id, write: await get('POST', '/api/spaces', { 'PetalBook-Body': id }, '{"name":"real"}'), put: await get('PUT', '/api/login', { 'PetalBook-Body': id }, '{}'),
+      madeUp: await get('POST', '/api/login', { 'PetalBook-Body': '999' }, text), app: await get('POST', '/api/app/signin/finish', { 'PetalBook-Body': id }), secret: await get('GET', '/api/session', { 'PetalBook-Signin': 'pbs_forged' }),
+      large: await call('request.body', { text: 'x'.repeat(40_000) }), used: await get('POST', '/api/login', { 'PetalBook-Body': id }, '{}'), twice: await get('POST', '/api/login', { 'PetalBook-Body': id }, '{}'),
+    })
+    note('frame', { calls: await run(() => new Promise((r) => { const f = document.createElement('iframe'); f.srcdoc = '<p>x'; f.onload = () => { r(typeof f.contentWindow.petalbookNative); f.remove() }; document.body.append(f) })) })
+  },
+  /** An app from before this sign-in, with a session and a text that was not sent, is replaced by this one: OLD and NEW are the two builds. */
+  async update() {
+    const place = JSON.parse(readFileSync(process.env.PLACE)), path = `/s/${place.space}/p/${place.page}`, mark = 'heron' + (Date.now() % 1e5)
+    adb('uninstall', APP); adb('install', process.env.OLD); sh(`cmd locale set-app-locales ${APP} --locales en-US 2>/dev/null || true`); await signIn(); note('before', { who: await who(), file: file() })
+    await open(path); await now().until('the editor', () => !!document.querySelector('.ProseMirror[contenteditable=true]')); await server('drafts?hold=yes'); await run(() => document.querySelector('.ProseMirror').focus()); await type(mark); await sleep(7000)
+    note('typed', { page: await run(`() => document.body.innerText.includes('${mark}')`), kept: await kept() })
+    adb('install', '-r', process.env.NEW); sh(`pm set-app-links --package ${APP} 1 all 2>/dev/null || true`); await open(path); await now().until('the editor', () => !!document.querySelector('.ProseMirror')); await sleep(4000); shot('app-update')
+    note('updated', { who: await who(), at: await at(), page: await run(`() => document.body.innerText.includes('${mark}')`), file: file(), app: await run(() => window.petalbookShell.calls?.includes('account.signIn') ?? null) })
+    endSessions(); await press('Show or hide the sidebar').catch(() => {}); await open(path); await sleep(6000); note('session ended', { at: await at(), who: await who(), kept: await kept() })
+    await signIn(); await open(path); await sleep(6000); note('signed in to the app', { who: await who(), file: file(), page: await run(`() => document.body.innerText.includes('${mark}')`) })
+    await server('drafts?hold=no'); await open(path); await sleep(20_000)
+    note('sent', { server: await run(`async () => JSON.stringify(await (await fetch('/api/spaces/${place.space}/pages/${place.page}')).json()).includes('${mark}')`) })
+  },
+  /** Both a session of the page's own and the app's credential, of two people: the page's goes on, and a sign-out ends both. */
+  async both() {
+    await signIn(); as('bob'); const { bob } = JSON.parse(readFileSync(process.env.ACCOUNTS))
+    // Of the server itself, as a build from before had it.
+    const said = await fetch(`http://127.0.0.1:${process.env.DATA_PORT}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HOST }, body: JSON.stringify({ identifier: 'bob', password: bob.password }) })
+    const [name, value] = (said.headers.get('set-cookie') ?? '').split(';')[0].split('=')
+    if (!value) throw new Error('no second session')
+    await now().send('Network.setCookie', { url: HOST, name, value, path: '/', secure: true, httpOnly: true, sameSite: 'Lax', expires: Date.now() / 1000 + 86400 }); await sleep(1500); await again()
+    note('both', { who: await who(), file: file() }); await again(); note('another start', { who: await who() })
+    const seen = [await direct('/api/check/count?path=/oauth/revoke'), await direct('/api/check/count?path=/api/logout')]; await before.out(); await sleep(2500)
+    note('signed out', { revoked: (await direct('/api/check/count?path=/oauth/revoke')) - seen[0], loggedOut: (await direct('/api/check/count?path=/api/logout')) - seen[1] }); as('ann')
+  },
+}
+for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message, text: await words().catch(() => null), front: front() }); shot(`failed-${name}`); break }
+process.exit(0)

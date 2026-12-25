@@ -28,6 +28,8 @@ class OutsideTest {
             return { if (timer === mine) timer = null }
         }
         override fun looksAgain() { looks++ }
+        var saidUnsupported = 0
+        override fun saysUnsupported() { saidUnsupported++ }
         fun pass(milliseconds: Long) { now += milliseconds; timer?.takeIf { it.first <= now }?.let { timer = null; it.second() } }
         fun back(more: String = "code=c", state: String = Regex("state=([^&]+)").find(opened.last())!!.groupValues[1]) = "$OURS${ProviderRequest.CALLBACK}?$more&state=$state&iss=$OURS"
     }
@@ -50,6 +52,14 @@ class OutsideTest {
         // Once.
         assertFalse(outside.takes(screen.back()))
         assertEquals(1, server.to("/api/app/signin/code").size)
+    }
+
+    @Test fun aServerWithoutASignInForAppsHasNoProvidersForThem() {
+        server.off("/api/app/signin").on("/api/app/signin") { FakeServer.no(404, "not_found") }
+        begin()
+        assertEquals(listOf(canceled), said)
+        assertEquals(1, screen.saidUnsupported)
+        assertTrue(screen.opened.isEmpty())
     }
 
     @Test fun whatNobodyAskedForChangesNothing() {

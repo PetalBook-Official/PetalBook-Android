@@ -16,6 +16,8 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
         fun after(milliseconds: Long, work: () -> Unit): () -> Unit
         /** The page that asked is gone, and somebody is signed in: the one that is there has to look anew. */
         fun looksAgain()
+        /** The server has no sign-in for apps, and so no way back from a provider either. */
+        fun saysUnsupported()
     }
 
     /** [answer] is false where the page that asked is not there any more. */
@@ -50,7 +52,13 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
         work {
             if (trip.isOver) return@work
             val (asked, why) = app.ask(way)
-            main { if (!trip.isOver) if (asked == null) end(trip, AppSignIn.failed(why)) else open(trip, asked) }
+            main {
+                if (trip.isOver) return@main
+                if (asked != null) return@main open(trip, asked)
+                // The page would say that something was not found.
+                if (why == "not_found") window?.saysUnsupported()
+                end(trip, if (why == "not_found") AppSignIn.result("canceled") else AppSignIn.failed(why))
+            }
         }
     }
 

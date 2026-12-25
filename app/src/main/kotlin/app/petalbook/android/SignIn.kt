@@ -34,6 +34,7 @@ class SignIn(
     private val clears: (then: () -> Unit) -> Unit,
     /** Opens the page anew, which then goes on with the sign-in that it finds. */
     private val looksAgain: () -> Unit,
+    private val unsupported: () -> Unit,
 ) {
     private val browser = Browser(activity)
     private val kept = activity.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
@@ -326,6 +327,7 @@ class SignIn(
         override fun close() = browser.close()
         override fun after(milliseconds: Long, work: () -> Unit) = clock.after(milliseconds, work)
         override fun looksAgain() = looksAgain.invoke()
+        override fun saysUnsupported() = unsupported()
     }
 
     /** The app is in front, or something is over it. */

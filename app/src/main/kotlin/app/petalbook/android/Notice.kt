@@ -26,7 +26,6 @@ class Notice(context: Context, ground: Ground, title: Int, text: Int, action: In
 
     private lateinit var button: Button
     private lateinit var mark: ProgressBar
-    private var words = 0
     private val spin = Runnable {
         button.setTextColor(0)
         mark.visibility = VISIBLE

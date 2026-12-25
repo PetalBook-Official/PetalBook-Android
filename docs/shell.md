@@ -355,6 +355,10 @@ A message over the page says that a download begins, is done or has failed, and 
 (`DownloadsSheet`): cancel, try again, open, share, clear. `downloads.show` opens it, and closes it where it is open. It holds the last 50, without what is
 in the files. Another app gets the right to read a file only as the person opens or shares it.
 
+The message rises into its place in 200 ms (`cubic-bezier(0.22, 1, 0.36, 1)`) and goes in 150; the next takes its place at once. The list comes up
+in 320 ms and goes down in 250 (`cubic-bezier(0.32, 0.72, 0, 1)`), and a row that comes or is gone opens or closes its room in 200. With the system's
+animations off, and at a sign-out, they are there or gone at once.
+
 Message, list and the word that a file is being read (`Card`) take their look from Core: the grounds of what floats and of a sheet, corners of 20 and 14 dp, no
 lines. What can be pressed is 48 dp high, 16 dp from the sides and at least 12 dp from the next. A name that is too long is cut in its middle, so that its
 ending stays. With large text the button of the message stands under the words.

@@ -32,8 +32,8 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
     private val clear = button(R.string.downloads_clear, null) { downloads.forgetEnded() }
     private var shown = emptyList<Row>()
     private val moving = mutableSetOf<Animator>()
-    /** What the window holds. While rows move it keeps its height, so that the window is not laid out anew in every frame. */
-    private val window = FrameLayout(activity)
+    /** What the dialog's window holds. While rows move it keeps its height, so that the window is not laid out anew in every frame. */
+    private val frame = FrameLayout(activity)
 
     /** The view of one line, which on its way out takes no finger. */
     private inner class Line : LinearLayout(activity) {
@@ -104,8 +104,8 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
                 insets
             }
         }
-        window.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
-        dialog.setContentView(window)
+        frame.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        dialog.setContentView(frame)
         dialog.setCanceledOnTouchOutside(true)
         dialog.setOnDismissListener {
             moving.toList().forEach(Animator::cancel)
@@ -181,7 +181,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
 
     /** The window is as high as before, and [more] for what comes, until nothing moves any more. */
     private fun keepHeight(more: Int) {
-        window.minimumHeight = maxOf(window.height, window.minimumHeight) + more
+        frame.minimumHeight = maxOf(frame.height, frame.minimumHeight) + more
     }
 
     /** From one height to another, and from or to nothing to be seen. */
@@ -202,7 +202,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
                     moving.remove(animation)
                     if (isOff) return
                     end()
-                    if (moving.isEmpty()) window.minimumHeight = 0
+                    if (moving.isEmpty()) frame.minimumHeight = 0
                 }
             })
             moving.add(this)

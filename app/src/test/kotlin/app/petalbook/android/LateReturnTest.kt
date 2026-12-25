@@ -14,7 +14,7 @@ class LateReturnTest {
     private var now = 1_000_000L
     private val app = AppSignIn(server, Account(server, Vault(file)) { now }, jar, made) { now }
     private val outside = Outside(app, { it() }, { it() }) { now }
-    private val late = LateReturn(OURS)
+    private val late = LateReturn(OURS) { now }
     private val back = "$OURS${ProviderRequest.CALLBACK}"
     private val used = "$back?code=c&state=s&iss=$OURS"
 
@@ -69,11 +69,49 @@ class LateReturnTest {
         assertTrue(outside.takes("$back?code=c&state=$state&iss=$OURS"))
     }
 
+    /** Of somebody who is signed in, who proves who they are or links an account: it is open at the provider alone. */
+    @Test fun anOpenOneOfTheDeviceIsNotDisturbedEither() {
+        signIn()
+        val waiting = mutableListOf<() -> Unit>()
+        val outside = Outside(app, { waiting += it }, { it() }) { now }
+        outside.window = object : Outside.Window {
+            override fun open(url: String) = true
+            override fun close() {}
+            override fun after(milliseconds: Long, work: () -> Unit) = {}
+            override fun looksAgain() {}
+            override fun saysUnsupported() {}
+        }
+        outside.begin(AppSignIn.Way("acme", isAgain = true)) { true }
+        // Also before the server has answered.
+        assertFalse(late.comes(used, outside, app))
+        waiting.toList().forEach { it() }
+        assertNull(app.attempt)
+        assertFalse(late.comes(used, outside, app))
+        outside.cancel()
+        assertTrue(late.comes(used, outside, app))
+    }
+
+    @Test fun oneThatIsJustBeginningIsOpen() {
+        var isOpen = false
+        server.off("/api/app/signin").on("/api/app/signin") { isOpen = !late.comes(used, outside, app); FakeServer.no(503, "busy") }
+        app.begin(false)
+        assertTrue(isOpen)
+        assertTrue(late.comes(used, outside, app))
+    }
+
+    @Test fun whatWasNotSaidSoonIsNotSaidAtAll() {
+        late.comes(used, outside, app)
+        now += LateReturn.SOON
+        assertFalse(late.take())
+    }
+
     @Test fun oneByPasswordIsOpenToo() {
         app.begin(false)
         assertFalse(late.comes(used, outside, app))
         // The server has forgotten it by then.
-        now += 26 * 60_000
+        now += 29 * 60_000
+        assertFalse(late.comes(used, outside, app))
+        now += 60_000
         assertTrue(late.comes(used, outside, app))
     }
 
@@ -98,6 +136,9 @@ class LateReturnTest {
         app.begin(false)
         app.answer("POST", "/api/login", null, emptyMap(), "{}".toByteArray())
         val again = AppSignIn(server, Account(server, Vault(file)) { now }, jar, made) { now }
+        assertTrue(again.isNobody())
+        // Also where there is a damaged file from before.
+        file.isUseless = true
         assertTrue(again.isNobody())
     }
 

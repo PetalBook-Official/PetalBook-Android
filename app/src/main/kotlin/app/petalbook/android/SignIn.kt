@@ -384,7 +384,7 @@ class SignIn(
         // One for the whole app, not for each window: two would renew the same credential beside each other.
         private var one: AppSignIn? = null
         private var trips: Outside? = null
-        private val late = LateReturn(Origin(BuildConfig.ORIGIN).text)
+        private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
         /** Whether the app is to come to the front for this address: an open sign-in has asked for it and goes on with it, or none is open. */
         fun comes(address: String) = trips?.takes(address) == true || late.comes(address, trips, one)
         /** Asks the server, one after the other. */

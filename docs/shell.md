@@ -282,7 +282,7 @@ with a password or a code by email needs none of it. Passkeys need the same, and
 
 ### From before, and older servers
 
-A server without `/api/app/signin` (404): the page signs in by itself, and its ordinary session is all there is, as before.
+A server without `/api/app/signin` (404): the page signs in by itself, and its ordinary session is all there is, as before. For a provider the app says that it does not support this way of signing in yet.
 
 Somebody who was signed in like that when the app was updated stays so until the server ends the session; the contract says nothing about it. Then the page asks for a sign-in, with unsent text untouched, and that is the
 app's own. As long as there are both, the page's session is left alone, and a sign-out ends both.

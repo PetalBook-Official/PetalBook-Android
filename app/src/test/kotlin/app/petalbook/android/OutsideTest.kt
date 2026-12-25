@@ -62,6 +62,16 @@ class OutsideTest {
         assertTrue(screen.opened.isEmpty())
     }
 
+    @Test fun anOrganizationThatThePersonHasLeft() {
+        begin()
+        outside.takes(screen.back())
+        app.finish()
+        server.off("/api/app/signin").on("/api/app/signin") { FakeServer.no(404, "not_found") }
+        begin(AppSignIn.Way("acme", tenant = "acme", isAgain = true))
+        assertEquals(failed("not_found"), said.last())
+        assertEquals(0, screen.saidUnsupported)
+    }
+
     @Test fun whatNobodyAskedForChangesNothing() {
         assertFalse(outside.takes("$OURS${ProviderRequest.CALLBACK}?code=c&state=s&iss=$OURS"))
         begin()

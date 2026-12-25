@@ -55,9 +55,10 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
             main {
                 if (trip.isOver) return@main
                 if (asked != null) return@main open(trip, asked)
-                // The page would say that something was not found.
-                if (why == "not_found") window?.saysUnsupported()
-                end(trip, if (why == "not_found") AppSignIn.result("canceled") else AppSignIn.failed(why))
+                // The page would say that something was not found. Of an organization that is so: the person is in it no more.
+                val isUnsupported = why == "not_found" && way.tenant == null
+                if (isUnsupported) window?.saysUnsupported()
+                end(trip, if (isUnsupported) AppSignIn.result("canceled") else AppSignIn.failed(why))
             }
         }
     }

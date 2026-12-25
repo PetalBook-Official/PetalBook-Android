@@ -10,6 +10,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -21,12 +22,33 @@ import android.widget.TextView
 
 /** A short word of the app's own over the page, with something to press, for a few seconds. The next takes the place of the one before. */
 class Message(private val activity: Activity, private val root: FrameLayout) {
-    private var view: View? = null
+    /** The notice itself, which on its way out takes no finger. */
+    private inner class Words : LinearLayout(activity) {
+        var isLeaving = false
+        override fun dispatchTouchEvent(event: MotionEvent) = !isLeaving && super.dispatchTouchEvent(event)
+    }
+
+    private val notices = Presence(Moving.NOTICE_COMES, Moving.NOTICE_GOES, Motion::animates, object : Presence.Window<Words> {
+        override fun comes(view: Words, timing: Timing) {
+            view.alpha = 0f
+            view.translationY = dp(Motion.SHIFT).toFloat()
+            view.animate().alpha(1f).translationY(0f).setDuration(timing.time).setInterpolator(timing.interpolator())
+        }
+        override fun goes(view: Words, timing: Timing, gone: () -> Unit) {
+            view.isLeaving = true
+            view.isFoundNoLonger()
+            view.animate().alpha(0f).translationY(dp(Motion.SHIFT).toFloat()).setDuration(timing.time).setInterpolator(timing.interpolator()).withEndAction(gone)
+        }
+        override fun remove(view: Words) {
+            view.animate().cancel()
+            root.removeView(view)
+        }
+    })
     private var clear = Sides.NONE
     private val leave = Runnable(::hide)
 
     fun show(words: Int, name: String, action: Int, ground: Ground, act: () -> Unit) {
-        hide()
+        drop()
         val look = Look.of(ground.dark)
         // With large text the words have a row, and the button the next.
         val stands = activity.resources.configuration.fontScale > 1.3f
@@ -44,7 +66,7 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
             setOnClickListener { hide(); act() }
         }
         button.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val new = LinearLayout(activity).apply {
+        val new = Words().apply {
             orientation = if (stands) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (stands) Gravity.END else Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(2), dp(4), dp(2))
@@ -62,23 +84,28 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
             }, if (stands) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
-        view = new
         root.addView(new, place)
+        notices.show(new)
         val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(STAYS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
         root.postDelayed(leave, time.toLong())
     }
 
     fun hide() {
         root.removeCallbacks(leave)
-        view?.let(root::removeView)
-        view = null
+        notices.hide()
+    }
+
+    /** At once: nothing of it may be seen any more. */
+    fun drop() {
+        root.removeCallbacks(leave)
+        notices.drop()
     }
 
     /** What lies at the window's edges: the system's bars, the app's own, the keyboard. */
     fun keepClear(sides: Sides) {
         if (clear == sides) return
         clear = sides
-        view?.layoutParams = place()
+        notices.shown?.layoutParams = place()
     }
 
     private fun place() = FrameLayout.LayoutParams(minOf(root.width - clear.left - clear.right - dp(32), dp(480)), WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = clear.bottom + dp(12) }

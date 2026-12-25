@@ -1,0 +1,54 @@
+package app.petalbook.android
+
+import android.animation.ValueAnimator
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.PathInterpolator
+
+/**
+ * The times and curves of all that the app itself moves: Core's docs/design/motion.md, and so the same as the web's beside it.
+ * What only a resource can move has them in `res/values/motion.xml` and `res/interpolator`. `MotionTest` holds both.
+ */
+object Motion {
+    /** Color, fades, and what leaves. */
+    const val FAST = 150L
+    /** Arriving, moving, height. */
+    const val BASE = 200L
+    /** A sheet goes back down. */
+    const val SINK = 250L
+    /** A sheet comes up; a menu on a phone. */
+    const val RISE = 320L
+
+    /** What arrives. */
+    val ENTER = Curve(0.22, 1.0, 0.36, 1.0)
+    /** What goes from one place to another, height, sheets. */
+    val MOVE = Curve(0.32, 0.72, 0.0, 1.0)
+    /** Fades: CSS's `ease-out`. */
+    val OUT = Curve(0.0, 0.0, 0.58, 1.0)
+
+    /** The way that what arrives travels, in dp. */
+    const val SHIFT = 8
+
+    /** False: the person has switched the system's animations off. */
+    fun animates() = ValueAnimator.areAnimatorsEnabled()
+}
+
+data class Timing(val time: Long, val curve: Curve) {
+    fun interpolator() = curve.run { PathInterpolator(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat()) }
+}
+
+/** Each motion of the app's own. */
+enum class Moving(private val timing: Timing) {
+    NOTICE_COMES(Timing(Motion.BASE, Motion.ENTER)),
+    NOTICE_GOES(Timing(Motion.FAST, Motion.OUT));
+
+    /** Null: there is no motion, and what would come after it is done at once. */
+    fun takes(animates: Boolean) = timing.takeIf { animates }
+}
+
+/** A view on its way out: a screen reader and the keys no longer find it. (A finger it has to refuse by itself.) */
+fun ViewGroup.isFoundNoLonger() {
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    clearFocus()
+}

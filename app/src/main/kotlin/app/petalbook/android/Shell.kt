@@ -186,6 +186,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.dismiss()
         sheet?.close()
         closeMenu()
+        message.drop()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
             downloads.begins = {}
@@ -298,7 +299,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         pictures.drop()
         closeMenu()
         sheet?.close()
-        message.hide()
+        message.drop()
         downloads.clear()
         choosing.pageGone()
     }

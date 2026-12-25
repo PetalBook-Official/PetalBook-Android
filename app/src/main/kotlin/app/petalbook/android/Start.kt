@@ -5,7 +5,7 @@ package app.petalbook.android
  * has ended and the page has something to show, and after [LONGEST] in any case. [moves]: false where the system's
  * animations are off.
  */
-class Start(moves: Boolean, after: (Long, () -> Unit) -> () -> Unit, private val leaves: () -> Unit) {
+class Start(private val moves: Boolean, after: (Long, () -> Unit) -> () -> Unit, private val leaves: () -> Unit) {
     enum class Step {
         /** The system's own screen is still there. */
         WAITS,
@@ -21,6 +21,13 @@ class Start(moves: Boolean, after: (Long, () -> Unit) -> () -> Unit, private val
     /** True: the motion is to begin now. */
     fun begins(): Boolean {
         if (step != Step.WAITS) return false
+        step = Step.MOVES
+        return true
+    }
+
+    /** The system's own screen has only now gone, and nobody can have seen what moved under it. True: the motion is to begin now, also once more. */
+    fun isUncovered(): Boolean {
+        if (!moves || step >= Step.LEAVES) return false
         step = Step.MOVES
         return true
     }

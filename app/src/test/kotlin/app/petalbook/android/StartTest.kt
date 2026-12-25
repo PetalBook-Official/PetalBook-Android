@@ -51,6 +51,25 @@ class StartTest {
         assertEquals(1, left)
     }
 
+    @Test fun theSystemsOwnScreenGoesLate() {
+        start.begins()
+        assertTrue(start.isUncovered())
+        assertEquals(Start.Step.MOVES, start.step)
+        start.rests()
+        assertTrue(start.isUncovered())
+        start.pageIsThere()
+        assertEquals(0, left)
+        start.rests()
+        assertEquals(1, left)
+        assertFalse(start.isUncovered())
+        start.gone()
+        assertFalse(start.isUncovered())
+    }
+
+    @Test fun nothingMovesWithoutAnimationsWhenTheSystemsOwnScreenGoes() {
+        assertFalse(start(moves = false).isUncovered())
+    }
+
     @Test fun thePageNeverSaysAnything() {
         start.begins()
         start.rests()

@@ -56,18 +56,22 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
             it.remove()
             // It puts the look of the system's bars back to what it found.
             changed()
-            begin()
+            if (start.isUncovered()) move()
         }
-        // Not every start has that screen.
-        Ticker(this).after(NO_SCREEN) { if (!isUnderTheSystem()) begin() }
+        // Not every start has that screen, and nothing says so. The system hands it over only after the window's first picture,
+        // which can take long. Where it comes later than this, the motion begins once more.
+        post { viewTreeObserver.registerFrameCommitCallback { Ticker(this).after(NO_SCREEN) { if (!isUnderTheSystem()) begin() } } }
     }
 
     @SuppressLint("NewApi") // Asked above.
     private fun isUnderTheSystem() = (activity.window.decorView as ViewGroup).run { (0 until childCount).any { getChildAt(it) is SplashScreenView } }
 
     private fun begin() {
-        if (!start.begins()) return
-        (mark as AnimatedVectorDrawable).start()
+        if (start.begins()) move()
+    }
+
+    private fun move() {
+        (mark as AnimatedVectorDrawable).run { reset(); start() }
         // The system moves it by itself once it was in a picture.
         afterPicture()
     }

@@ -35,6 +35,9 @@ const cold = async (name, seconds = 12) => { stop(); await sleep(800); const at 
 /** Whether the mark is in the window, by the system's own list of what is in it. */
 const up = () => /StartScreen/.test(sh(`dumpsys activity ${APP}/.MainActivity | grep StartScreen || true`))
 
+/** The mark is in the window. */
+const standing = async () => { for (let i = 0; i < 40 && !up(); i++) await sleep(100) }
+
 const checks = {
   async cold() { for (let i = 1; i <= Number(process.env.TIMES ?? 5); i++) await cold(`cold-${i}`) },
   async dark() { sh('cmd uimode night yes'); await sleep(1500); await cold('dark'); await cold('dark-2'); sh('cmd uimode night no'); await sleep(1000) },
@@ -49,15 +52,19 @@ const checks = {
   /** Left by back in the middle, and opened again. */
   async back() {
     stop(); await sleep(800); const at = await launcher()
-    await film('back', 10, async () => { press(at); await sleep(1300); const was = up(); sh('input keyevent 4'); await sleep(1500); note('back during it', { was, inFront: inFront() }); press(at) })
+    await film('back', 10, async () => { press(at); await standing(); const was = up(); sh('input keyevent 4'); await sleep(1500); note('back during it', { was, inFront: inFront() }); press(at) })
     note('and opened again', { inFront: inFront(), up: up() })
   },
-  /** Pressed where the page and the bar have something, while the mark stands: the page has counted no press. */
+  /** Pressed over the page and over the bar while the mark stands: the page hears nothing. And in the same places once it has gone. */
   async touch() {
-    await server('3000'); stop(); await sleep(800); const at = await launcher(), stands = []
-    await film('touch', 14, async () => { press(at); await sleep(1500); for (let i = 0; i < 8; i++) { sh(`input tap 540 ${i % 2 ? 2250 : 900 + i * 40}`); if (i % 4 === 3) stands.push(up()) } })
-    const p = await page(); note('pressed during it', { stands, ...(await p.run(() => ({ at: location.pathname, presses: performance.eventCounts.get('pointerdown') }))) })
-    await sleep(1500); await p.tap(200, 5); note('and once after it', await p.run(() => ({ presses: performance.eventCounts.get('pointerdown') }))); p.close(); await server('0')
+    await server('never'); stop(); await sleep(800); const at = await launcher(), said = {}
+    await film('touch', 18, async () => {
+      press(at); await standing(); const p = await page()
+      await p.run(() => { window.heard = 0; addEventListener('pointerdown', () => window.heard++, true) })
+      const all = async (name) => { const before = up(); for (const y of [900, 1200, 2250]) sh(`input tap 540 ${y}`); await sleep(300); said[name] = { before, after: up(), heard: await p.run(() => window.heard), at: await p.run(() => location.pathname) } }
+      await all('during it'); while (up()) await sleep(200); await sleep(500); await all('after it'); p.close()
+    })
+    note('pressed', said); await server('0')
   },
   /** A question of the page, and one of the system, while the mark stands. */
   async question() {
@@ -76,7 +83,7 @@ const checks = {
     const all = sh('cmd overlay list | grep cutout.emulation || true').split('\n').map((l) => l.trim().split(' ').at(-1)).filter(Boolean)
     for (const one of ['none', ...all]) {
       if (one !== 'none') sh(`cmd overlay enable-exclusive --category ${one}`)
-      for (const side of [0, 1]) { sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${side}`); stop(); await sleep(1500); start(HOME); await sleep(1500); shot(`area-${tag}${one.split('.').at(-1)}-${side}`) }
+      for (const side of [0, 1]) { sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${side}`); stop(); await sleep(3000); start(HOME); await standing(); await sleep(3500); shot(`area-${tag}${one.split('.').at(-1)}-${side}`) }
       if (one !== 'none') sh(`cmd overlay disable ${one}`)
     }
     sh('settings put system user_rotation 0'); await sleep(1500); await server('0')
@@ -105,7 +112,7 @@ const checks = {
       stop(); await sleep(800); const at = await launcher(), said = []
       await film(`crash-${times}`, 14, async () => {
         press(at)
-        for (let i = 0; i < times; i++) { const p = await page(); said.push(up()); p.send('Page.crash').catch(() => {}); await sleep(900); p.close(); said.push(up()) }
+        for (let i = 0; i < times; i++) { const p = await page(); said.push(up()); p.send('Page.crash').catch(() => {}); await sleep(2500); p.close(); said.push(up()) }
       })
       shot(`start-${tag}crash-${times}`); note(`the page's process ended during it, ${times}`, { standsBeforeAndAfter: said, atTheEnd: up() })
     }

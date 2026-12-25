@@ -39,7 +39,8 @@ From the press on the icon to the first screen the app shows PetalBook's mark on
 - **If the page's process ends meanwhile,** the app loads the page again, and the mark stays until the new one says `app.shown`; the ten seconds
   are still those from the start.
 - **The system's start screen is taken away at once** (`setOnExitAnimationListener`). By itself it would go with a motion of its own that
-  shifts the window under it. The mark sets out only then. Where a start has no such screen it does not wait for one.
+  shifts the window under it. The mark sets out only then. Where none has come 300 ms
+  after the window's first picture, it sets out without, and once more from the beginning should one still have lain over it.
 - **The web view is made after the motion's first picture,** as making it holds the main thread. What Android tells the window before that waits
   for the shell (`MainActivity.early`).
 - **When:** each time the app has to load its page into a new window: at a cold start, also where Android had ended the app in the

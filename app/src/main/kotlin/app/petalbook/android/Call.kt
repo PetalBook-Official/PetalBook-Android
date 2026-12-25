@@ -59,6 +59,9 @@ sealed interface Call {
     /** Of the app's own script: it came too late, and the page did not get it. */
     data class MissedBack(val press: Int) : Call
 
+    /** Of the app's own script: after a choice in the menu the page has entered a field. */
+    data object FieldEntered : Call
+
     /** Of the app's own script: a sign-out has taken away what the page had stored. */
     data object StorageCleared : Call
 
@@ -101,6 +104,7 @@ sealed interface Call {
             "file.end" -> FileEnds(payload["file"] as? Int ?: throw Refusal.denied(), payload["whole"] as? Boolean ?: throw Refusal.denied())
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
+            "field.entered" -> FieldEntered
             "storage.cleared" -> StorageCleared
             "session.said" -> SessionSaid(payload["over"] as? Boolean ?: throw Refusal.denied(), payload["why"] as? Boolean ?: throw Refusal.denied())
             "document.painted" -> Painted(ground(payload))

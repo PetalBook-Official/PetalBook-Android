@@ -20,6 +20,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -43,6 +44,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val message = Message(activity, root)
     private var menu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
+    private val fieldWait = FieldWait()
     private val signIn = SignIn(activity, origin, Ticker(root), { page.clear() }, { page.askServer() }, downloads::clear)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
@@ -194,6 +196,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             return camera.shootLater()
         }
         closeMenu()
+        fieldWait.forget()
         // It must not be lost when the system ends the app a moment later.
         signIn.keep()
         back.forget()
@@ -256,6 +259,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         choosing.pageGone()
         downloads.pageGone()
         menuTurn.forget()
+        fieldWait.forget()
         closeMenu()
         hides(false)
         backChanged()
@@ -368,6 +372,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             menu = null
             bottomBar.holds(null)
             new.close()
+            // The page can enter a field only in a view that has the focus, which one that was never touched has not.
+            page.view?.requestFocus()
+            fieldWait.chosen(SystemClock.uptimeMillis())
             menuTurn.ends(choice.id)
         }) {
             if (menu === new) {
@@ -383,6 +390,18 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     private fun menuFailed() = Refusal.failed().also { menuTurn.failed() }
+
+    /** Only while the web view itself says that it is in a field: without one there is no keyboard. */
+    private fun showKeyboard() {
+        val view = page.view?.takeIf { isSeen } ?: return fieldWait.forget()
+        val isInField = view.hasWindowFocus() && view.isFocused && view.onCheckIsTextEditor()
+        when (fieldWait.step(SystemClock.uptimeMillis(), isTyping, isInField)) {
+            FieldWait.Step.END -> return
+            FieldWait.Step.ASK -> activity.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
+            FieldWait.Step.LOOK_AGAIN -> Unit
+        }
+        view.postDelayed(::showKeyboard, FieldWait.LOOKS)
+    }
 
     private fun closeMenu() { menu?.close() }
 
@@ -409,6 +428,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.FileEnds -> files().end(call.file, call.isWhole)
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
+            Call.FieldEntered -> if (fieldWait.entered(SystemClock.uptimeMillis())) showKeyboard()
             Call.StorageCleared -> {
                 signIn.cleared()
                 page.isCleared()
@@ -552,6 +572,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gesture.down()
+                fieldWait.forget()
                 isTap = true
                 downAt = event.x to event.y
                 // What a press opens comes after it: this is the page as it is left.

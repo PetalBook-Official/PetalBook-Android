@@ -87,6 +87,61 @@ class MenuTurn {
     }
 }
 
+/**
+ * After a choice in the menu the page may enter a field, as after a press on something of its own. But the press was not the page's:
+ * the web view brings up no keyboard for a page that nobody has touched. So the app does it, once for each choice, and only for a
+ * field that the page enters soon after. Whatever the person does meanwhile ends it.
+ */
+class FieldWait {
+    enum class Step { ASK, LOOK_AGAIN, END }
+
+    private var since: Long? = null
+    private var until: Long? = null
+    private var wasUp = false
+
+    fun chosen(now: Long) {
+        forget()
+        since = now
+    }
+
+    /** A touch, another document, the app is left. */
+    fun forget() {
+        since = null
+        until = null
+        wasUp = false
+    }
+
+    /** The page has entered a field. True: the keyboard belongs to it. */
+    fun entered(now: Long): Boolean {
+        val isSoon = since?.let { now - it in 0..LONGEST } == true
+        forget()
+        if (isSoon) until = now + ASKS
+        return isSoon
+    }
+
+    /**
+     * What to do now, asked every [LOOKS] milliseconds. One request is not enough: the web view may take the keyboard away again a
+     * moment later, as it does when the field is not known to it yet. So it ends when the keyboard was up twice in a row.
+     */
+    fun step(now: Long, isUp: Boolean, isInField: Boolean): Step {
+        val end = until ?: return Step.END
+        if (now > end || isUp && wasUp) {
+            forget()
+            return Step.END
+        }
+        wasUp = isUp
+        return if (!isUp && isInField) Step.ASK else Step.LOOK_AGAIN
+    }
+
+    companion object {
+        /** For a page that is made on the server first. The script that watches the page has the same. */
+        const val LONGEST = 5000L
+        /** How long the keyboard is asked for, and how often, in milliseconds. */
+        const val ASKS = 1500L
+        const val LOOKS = 100L
+    }
+}
+
 data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 object MenuPlace {

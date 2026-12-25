@@ -35,12 +35,31 @@
     if (code) call?.reject({ code, message: code })
     else call?.resolve(result)
   }
+  // After a choice in the app's menu: tells of the first field that the page enters, for the keyboard. (The one that had the
+  // focus before hears of it again as the menu goes, which is no entering.)
+  const watchFields = () => {
+    const before = document.activeElement
+    const heard = (event) => {
+      const field = event.composedPath()[0]
+      if (field === before || !(field.isContentEditable || field.matches?.('input, textarea'))) return
+      stop()
+      ask('field.entered').catch(() => {})
+    }
+    const stop = () => removeEventListener('focusin', heard, true)
+    addEventListener('focusin', heard, true)
+    setTimeout(stop, 5000)
+  }
+  const choose = async (payload) => {
+    const answer = await ask('menu.choose', payload)
+    if (answer?.id != null) watchFields()
+    return answer
+  }
   const shell = {
     bridge: 1, platform: 'android', os: 'android', place: 'account',
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
     // The app has to know which page is before this one. An older web does not say the entry's place: it is the number that
     // its router keeps.
-    call: (name, payload) => ask(name, name === 'nav.page' ? { ...payload, index: payload?.index ?? history.state?.idx } : payload),
+    call: (name, payload) => name === 'menu.choose' ? choose(payload) : ask(name, name === 'nav.page' ? { ...payload, index: payload?.index ?? history.state?.idx } : payload),
     on: (name, handler) => {
       if (!handlers.has(name)) handlers.set(name, new Set())
       handlers.get(name).add(handler)

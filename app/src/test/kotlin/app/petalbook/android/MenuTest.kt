@@ -115,6 +115,47 @@ class MenuTest {
         assertFalse(turn.presses(true, 1300))
     }
 
+    @Test fun theKeyboardComesOnceForAFieldSoonAfterAChoice() {
+        val wait = FieldWait()
+        assertFalse(wait.entered(1000))
+        wait.chosen(1000)
+        assertTrue(wait.entered(1200))
+        assertFalse(wait.entered(1300))
+        wait.chosen(2000)
+        assertFalse(wait.entered(2000 + FieldWait.LONGEST + 1))
+        assertFalse(wait.entered(2100))
+        wait.chosen(9000)
+        wait.forget()
+        assertFalse(wait.entered(9100))
+    }
+
+    @Test fun theKeyboardIsAskedForUntilItStays() {
+        val wait = FieldWait()
+        assertEquals(FieldWait.Step.END, wait.step(1000, isUp = false, isInField = true))
+        wait.chosen(1000)
+        wait.entered(1100)
+        assertEquals(FieldWait.Step.LOOK_AGAIN, wait.step(1100, isUp = false, isInField = false))
+        assertEquals(FieldWait.Step.ASK, wait.step(1200, isUp = false, isInField = true))
+        assertEquals(FieldWait.Step.LOOK_AGAIN, wait.step(1300, isUp = true, isInField = true))
+        // The web view took it away again.
+        assertEquals(FieldWait.Step.ASK, wait.step(1400, isUp = false, isInField = true))
+        assertEquals(FieldWait.Step.LOOK_AGAIN, wait.step(1500, isUp = true, isInField = true))
+        assertEquals(FieldWait.Step.END, wait.step(1600, isUp = true, isInField = true))
+        // Put away by the person after that, it stays away.
+        assertEquals(FieldWait.Step.END, wait.step(1700, isUp = false, isInField = true))
+    }
+
+    @Test fun theKeyboardIsNotAskedForWithoutEnd() {
+        val wait = FieldWait()
+        wait.chosen(1000)
+        wait.entered(1000)
+        assertEquals(FieldWait.Step.END, wait.step(1001 + FieldWait.ASKS, isUp = false, isInField = true))
+        wait.chosen(5000)
+        wait.entered(5000)
+        wait.forget()
+        assertEquals(FieldWait.Step.END, wait.step(5100, isUp = false, isInField = true))
+    }
+
     /** A phone of 411 × 914 at three pixels to the dp; New is in the middle of its bar. */
     private fun place(wide: Int = 720, tall: Int = 400, from: Int = 540, to: Int = 700, top: Int = 2480) = MenuPlace.over(from, to, top, Box(0, 72, 1233, 2742), wide, tall, 24, 36)
 

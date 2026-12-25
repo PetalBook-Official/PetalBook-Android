@@ -49,7 +49,8 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
     private val window = PopupWindow(area, MATCH_PARENT, MATCH_PARENT, true)
 
     init {
-        choices.forEach { rows.addView(row(it), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        val hasPictures = choices.any { iconOf(it.icon) != 0 }
+        choices.forEach { rows.addView(row(it, hasPictures), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         window.apply {
             setBackgroundDrawable(ColorDrawable(0))
             isClippingEnabled = false
@@ -69,7 +70,8 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
 
     fun close() = window.dismiss()
 
-    private fun row(choice: MenuChoice) = object : LinearLayout(activity) {
+    /** [hasPictures]: others in the menu have one, and the words of all begin at the same place. */
+    private fun row(choice: MenuChoice, hasPictures: Boolean) = object : LinearLayout(activity) {
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
             info.className = "android.widget.Button"
@@ -79,7 +81,7 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
         minimumHeight = dp(56)
         setPadding(dp(16), dp(8), dp(24), dp(8))
         val picture = iconOf(choice.icon)
-        if (picture != 0) addView(ImageView(activity).apply { setImageResource(picture); imageTintList = ColorStateList.valueOf(look.bar.muted) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
+        if (hasPictures) addView(ImageView(activity).apply { setImageResource(picture); imageTintList = ColorStateList.valueOf(look.bar.muted) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(16) })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(line(choice.label, 16f, look.text))

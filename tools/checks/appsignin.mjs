@@ -99,7 +99,7 @@ const checks = {
     const switcher = () => { sh('input keyevent KEYCODE_APP_SWITCH') }
     const look = async (name) => {
       const text = await run(() => document.body.innerText)
-      const seen = { who: await who(), at: await at(), saved: saved(), list: await run(() => window.petalbookShell.call('downloads.state', {})), ann: /\bann\b/i.test(text), kept: await kept() }
+      const seen = { who: await who(), at: await at(), saved: saved(), list: await run(() => window.petalbookShell.call('downloads.state', {})), ann: /\bann\b/i.test(text), kept: await kept(), recent: await run(`() => Object.keys(localStorage).filter((k) => (k + localStorage.getItem(k)).includes('${place.page}')).map((k) => k.replace(/\\/.*/, '/…'))`) }
       switcher(); await sleep(2500); shot(`next-switcher-${name}`); sh('input keyevent 3'); await sleep(1000); note(name, seen)
     }
     const types = async () => { await field('input'); await type('bob'); await press('^\\|?(Continue|继续)'); await now().until('the next step', () => !!document.querySelector('input[type=password]') || /Use a password/.test(document.body.innerText)); if (!(await run(() => !!document.querySelector('input[type=password]')))) await press('Use a password'); await field('input[type=password]'); await type(JSON.parse(readFileSync(process.env.ACCOUNTS)).bob.password) }

@@ -56,6 +56,7 @@ class MainActivity : Activity() {
     /** What the system said before there was a shell. */
     private val early = mutableListOf<(Shell) -> Unit>()
     private var isStarted = false
+    private var isInFront = false
     private var restored: Bundle? = null
 
     private fun start(state: Bundle?) {
@@ -65,9 +66,12 @@ class MainActivity : Activity() {
             if (isDestroyed) return@prepare
             val shell = Shell(this, root, start, ::backChanged, ::leave, ::hide).also { shell = it }
             shell.open(state, Dev.path(intent))
+            // In this order: whether the app is seen, what came back from the browser, and then that the app is in front, which without it
+            // means that the person gave up.
+            shell.seen(isStarted)
             early.forEach { it(shell) }
             early.clear()
-            if (!isStarted) shell.seen(false)
+            if (isInFront) shell.inFront(true)
             backChanged()
         }
     }
@@ -104,6 +108,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        isInFront = true
+        shell?.inFront(true)
         // Back from the store, with a web view that is new enough.
         if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
     }
@@ -123,6 +129,12 @@ class MainActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         if (shell == null) early += { it.answered(request, result, data) }
         else if (shell?.answered(request, result, data) != true) @Suppress("DEPRECATION") super.onActivityResult(request, result, data)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isInFront = false
+        shell?.inFront(false)
     }
 
     override fun onStop() {

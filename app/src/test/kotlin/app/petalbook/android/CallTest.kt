@@ -68,7 +68,26 @@ class CallTest {
     @Test fun whatIsNotMadeIsUnsupported() {
         for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "app.show", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
-        for (name in Call.names) assertTrue(name, refused(name) != "unsupported")
+        // But the word that the sign-out takes `keep`, which is no call.
+        for (name in Call.names - "account.signOut.keep") assertTrue(name, refused(name) != "unsupported")
+    }
+
+    @Test fun theSignInIsChecked() {
+        assertEquals(Call.SignsIn(false), read("account.signIn"))
+        assertEquals(Call.SignsIn(true), read("account.signIn", "again" to true))
+        assertEquals("denied", refused("account.signIn", "again" to "true"))
+        assertEquals(Call.SignOut(null), read("account.signOut"))
+        assertEquals(Call.SignOut(true), read("account.signOut", "keep" to true))
+        assertEquals("denied", refused("account.signOut", "keep" to 1))
+        assertEquals(Call.GoOutside(AppSignIn.Way("acme", "a@b.test", "i", "l")), read("signin.external", "provider" to "acme", "address" to "a@b.test", "invite" to "i", "link" to "l"))
+        assertEquals(Call.GoOutside(AppSignIn.Way("acme", tenant = "t", isAgain = true)), read("account.reauthenticate", "provider" to "acme", "tenant" to "t"))
+        // What does not belong to the one is not passed on by the other.
+        assertEquals(Call.GoOutside(AppSignIn.Way("acme")), read("signin.external", "provider" to "acme", "tenant" to "t"))
+        for (name in listOf("signin.external", "account.reauthenticate")) for (wrong in listOf(null, "", 1, "x".repeat(2049))) assertEquals("denied", refused(name, "provider" to wrong))
+        assertEquals("denied", refused("signin.external", "provider" to "acme", "link" to 1))
+        assertEquals(Call.Unsent(2), read("unsent.changed", "count" to 2))
+        for (wrong in listOf(null, -1, "1", true)) assertEquals("denied", refused("unsent.changed", "count" to wrong))
+        assertEquals("denied", refused("request.body"))
     }
 
     @Test fun whereThePageIs() {

@@ -15,4 +15,6 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="App" parent="App.Base" />
+    <!-- Of a window that only passes something on. -->
+    <style name="Return" parent="android:Theme.NoDisplay" />
 </resources>

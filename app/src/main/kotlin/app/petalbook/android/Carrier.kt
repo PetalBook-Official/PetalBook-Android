@@ -7,7 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 
 /** Answers for the server's address with the interface in the package. Called on threads of the web view. */
-class Carrier(private val origin: Origin, private val assets: AssetManager, private val sends: (method: String, path: String) -> Unit) {
+class Carrier(private val origin: Origin, private val assets: AssetManager, private val signs: (method: String, path: String, query: String?, headers: Map<String, String>) -> AppServer.Answer?, private val sends: (method: String, path: String) -> Unit) {
     /** Null: the web view asks the network itself. */
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -20,10 +20,21 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
             // What the server answers is data, never a page or a frame, however it was asked for.
             if (Route.isShown(request.isForMainFrame, request.requestHeaders)) return refusal(403, "Forbidden")
             sends(request.method, path)
-            return null
+            return try {
+                signs(request.method, path, url.encodedQuery, request.requestHeaders)?.let(::given)
+            } catch (_: IOException) {
+                // For the app's script, which makes of it what a page gets without a connection.
+                WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", mapOf(FAILED to "1", "Cache-Control" to "no-store"), "".byteInputStream())
+            }
         }
         if (request.method != "GET" && request.method != "HEAD") return refusal(405, "Method Not Allowed")
         return file(path)
+    }
+
+    /** An answer that the app itself has fetched. Its cookies are not in it. */
+    private fun given(answer: AppServer.Answer): WebResourceResponse {
+        val type = answer.headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value.orEmpty()
+        return WebResourceResponse(type.substringBefore(';').trim().ifEmpty { "application/octet-stream" }, "utf-8", answer.status, "Answer", answer.headers, answer.body.inputStream())
     }
 
     private fun file(path: String): WebResourceResponse {
@@ -51,6 +62,8 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
     companion object {
         /** In the package's assets, where scripts/web.sh puts it. */
         const val FOLDER = "web"
+
+        private const val FAILED = "PetalBook-Failed"
 
         // The policy Core's server gives its page (client/webui/webui.go). The app cannot stop a redirect of what the page
         // fetches: `connect-src 'self'` does.

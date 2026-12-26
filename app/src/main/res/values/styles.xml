@@ -15,6 +15,10 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="App" parent="App.Base" />
+    <!-- The menu grows out of its entry by itself, and fades as it goes. -->
+    <style name="Menu">
+        <item name="android:windowExitAnimation">@anim/menu_goes</item>
+    </style>
     <!-- Of a window that only passes something on. -->
     <style name="Return" parent="android:Theme.NoDisplay" />
 </resources>

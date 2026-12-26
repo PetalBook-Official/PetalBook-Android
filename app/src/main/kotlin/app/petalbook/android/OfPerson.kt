@@ -9,6 +9,8 @@ enum class OfPerson(vararg val fields: String, val isOfPage: Boolean = false) {
     /** The picture that lies over the page just now. */
     OVER_PAGE("stage", "gesture"),
     PICTURES("pictures", "camera"),
+    /** The menu of an entry, what the page still waits for of it, and the field that is to follow. */
+    MENU("menu", "menuTurn", "fieldWait"),
     SHEET("sheet"),
     MESSAGE("message"),
     DOWNLOADS("downloads", "saidDownloads", "unsaid"),

@@ -173,6 +173,12 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         visibility = if (shown) VISIBLE else INVISIBLE
     }
 
+    /** Where a menu of the entry [id] stands. */
+    fun entry(id: String): View? = items.find { it.entry.id == id }
+
+    /** The entry whose menu is open looks pressed for as long. */
+    fun holds(id: String?) = items.forEach { it.holds(it.entry.id == id) }
+
     /** The keyboard has arrived. */
     fun covered() {
         if (!stands) return
@@ -194,6 +200,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         val label = TextView(context)
         private val count = TextView(context)
         private var isActive = false
+        private var isHeld = false
         private var progress = 0f
         private var growth: ValueAnimator? = null
 
@@ -241,7 +248,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
         fun draw() {
             val active = entry.id == bar.active && !entry.opensOver
-            val dimmed = entry.id == "new" && !bar.canCreate
+            val dimmed = entry.id == NEW && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
             val color = if (active) look.bar.chosen else look.bar.muted
             icon.setImageResource(iconOf(entry.icon, active))
@@ -260,7 +267,13 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             count.setTextColor(look.bar.onCount)
             count.background = shape(8, look.bar.count)
             contentDescription = if (unread > 0) resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
-            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), null, shape(16, look.bar.chosen))
+            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), if (isHeld) shape(16, look.bar.chosen and 0x00FFFFFF or 0x1F000000) else null, shape(16, look.bar.chosen))
+        }
+
+        fun holds(held: Boolean) {
+            if (held == isHeld) return
+            isHeld = held
+            draw()
         }
 
         private fun shape(radius: Int, color: Int) = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setColor(color) }
@@ -286,6 +299,8 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     }
 
     companion object {
+        /** The entry that opens something over the page, and leads nowhere. */
+        const val NEW = "new"
         private const val HEIGHT = 64
         private const val MOVE = 250L
         private const val PILL = 500L

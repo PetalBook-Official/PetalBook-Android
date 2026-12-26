@@ -15,7 +15,7 @@
   并接管要保存的文件和其他网站的链接。
 - **约定只有一处**，即 Core 的 `docs/design/apps.md` §7。同一个调用或事件，在这里和在 iOS 版里名称相同、行为相同。
   App 需要改约定时，先向 Core 提出。
-- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Start`、`Pictures`、`Ground`、`SigningOut`、`Elsewhere`、`FileName`、`Download`、`Picking` 是普通的 Kotlin，有单元测试。
+- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Start`、`Pictures`、`Ground`、`SigningOut`、`Elsewhere`、`FileName`、`Download`、`Picking`、`MenuChoice`、`MenuTurn`、`MenuPlace`、`FieldWait` 是普通的 Kotlin，有单元测试。
   改变行为时，先改这些测试。
 - **本仓库是公开的。** 不写入内部地址、电脑名、邮箱、本机路径、证书或密钥，截图里也不能有。只用 Core 的示例数据测试，
   不用真实账户。

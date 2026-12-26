@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -82,8 +83,8 @@ class SystemSaver(private val resolver: ContentResolver) : FileSaver {
         val out = resolver.openFileDescriptor(to, "wt") ?: throw IOException("not opened")
         out.use {
             FileOutputStream(it.fileDescriptor).let { stream -> file.inputStream().use { from -> from.copyTo(stream) } }
-            // What leads to another app cannot be told to.
-            try { Os.fsync(it.fileDescriptor) } catch (_: ErrnoException) {}
+            // What leads to another app cannot be told to. Any other fault means that it may not be there, though it can be read again from the memory.
+            try { Os.fsync(it.fileDescriptor) } catch (e: ErrnoException) { if (e.errno !in UNSYNCED) throw e }
             if (it.canDetectErrors()) it.checkError()
         }
     }
@@ -100,5 +101,7 @@ class SystemSaver(private val resolver: ContentResolver) : FileSaver {
         /** Beside those of Browser and Choosing. */
         const val FIRST = 2000
         const val REQUESTS = 1000
+        /** This cannot be written through at all. */
+        val UNSYNCED = setOf(OsConstants.EINVAL, OsConstants.ENOSYS, OsConstants.EOPNOTSUPP)
     }
 }

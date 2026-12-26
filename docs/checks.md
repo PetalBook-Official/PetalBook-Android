@@ -555,6 +555,7 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 | A sign-out with `changes: 'export'`, closed and then saved | `canceled`, the copy as it was, no file. Then the archive with the page, and no copy is left. A page made while the system's window is there is refused (`failed`) |
 | A sign-out with `changes: 'discard'` | No copy is left, and the server has nothing of it |
 | The app ended while the system's window for the files is there, then Save pressed in it | No archive is left, not an empty one either. After the start: signed in, and the text is there |
+| The app's window taken away under the system's (`always_finish_activities`), then Save pressed (`remade`) | The new window goes to the sign-in, no copy is left, and what the page had stored is gone. What is stored after the next sign-in is still there after a new start. In the first version the new window went on showing the person's space, and nothing was cleared |
 | Files left from an earlier sign-out, put there by hand | The app offers them after its start, again after the window was closed, and no more once they were saved. The first version did not offer them after a start |
 | Ended 0 to 100 ms after a sign-out was asked for, with something unsent | Signed in, and the text is there. The note of the sign-out was on the disk in none of these, so it was put there by hand too: dropped with something unsent, and brought to its end with nothing |
 | A damaged database | `unsent` with `send` and `export`, and nothing is deleted; with `discard` no copy is left |
@@ -562,7 +563,7 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 | The day in Kiritimati (UTC+14) and Pago Pago (UTC−11) | A page without a title has the device's day in its name and in `created`. Only in Kiritimati was that another day than in UTC |
 | The server's list of copies | After a sign-out with a network the copy is gone. After one without, it was still listed 15 s after the network was back |
 
-**Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, and Android's own freezing of an app.
+**Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, storage that fails as an archive is written through to it, a keystore that does not answer at a sign-out (only in `EngineKeeperTest`), and Android's own freezing of an app.
 
 ## The engine, before it was in the app
 

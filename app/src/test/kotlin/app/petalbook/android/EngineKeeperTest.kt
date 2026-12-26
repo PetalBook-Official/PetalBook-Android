@@ -416,6 +416,42 @@ class EngineKeeperTest {
         assertEquals(1, disk["ann"])
     }
 
+    /** The app was started with a keystore that does not answer, or with a file that cannot be read: no engine is open, and only it knows what is unsent. */
+    @Test fun nobodyIsLetOutWhileItCannotBeSaidWhoIsThere() {
+        kept.persons = setOf("ann")
+        disk["ann"] = 1
+        for (isLost in listOf(false, true)) {
+            isBusy = !isLost
+            held = if (isLost) Vault.Held(isLost = true) else Vault.Held("d", "ann", "refresh")
+            keeper = start()
+            keeper.isThere(null)
+            for (changes in listOf(null, Engine.Changes.SEND, Engine.Changes.EXPORT)) assertEquals("$isLost $changes", "unsent", leaves(changes))
+            assertEquals("who gives it up can always go", "ok", leaves(Engine.Changes.DISCARD))
+            assertEquals("nor is it said whose that is", mapOf("ann" to 1), disk)
+        }
+        // Nobody has anything here.
+        kept.persons = emptySet()
+        assertEquals("ok", leaves(null))
+        // It answers again.
+        kept.persons = setOf("ann")
+        isBusy = false
+        held = Vault.Held("d", "ann", "refresh")
+        assertEquals("unsent", leaves(Engine.Changes.SEND))
+        disk["ann"] = 0
+        assertEquals("ok", leaves(Engine.Changes.SEND))
+        assertEquals(emptyMap<String, Int>(), disk)
+    }
+
+    /** The file can no longer be read, but the engine is open. */
+    @Test fun anOpenEngineIsAskedAlsoWhereTheSignInCannotBeRead() {
+        signIn("ann")
+        disk["ann"] = 1
+        held = Vault.Held(isLost = true)
+        assertEquals("unsent", leaves(Engine.Changes.SEND))
+        assertEquals("ok", leaves(Engine.Changes.DISCARD))
+        assertEquals(emptyMap<String, Int>(), disk)
+    }
+
     /** Held although nothing in it is unsent, as one whose space the server does not have any more: only the engine knows. */
     @Test fun aCopyThatIsHeldIsAskedAboutWithoutANetworkToo() {
         signIn("ann")

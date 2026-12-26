@@ -199,6 +199,21 @@ const checks = {
     const archives1 = archives(); await again(); await sleep(3000); assert.equal((await ask('GET', `/pages/${id}`)).body?.body, 'only here\n')
     note('ended over the window', { isThere, archives: archives1, unsent: (await copy()).unsent, wanted: wanted() }); forget(); away(false); await isSent()
   },
+  /** Android takes the app's window away under the system's: the one made in its place is cleared, and what somebody writes after it stays. It does so to every window that is left; the system reads that only as it starts. */
+  async remade() {
+    const finishes = async (on) => { sh(`settings put global always_finish_activities ${on}`); adb('reboot'); adb('wait-for-device'); await until('the device', () => { try { return sh('getprop sys.boot_completed') === '1' } catch { return false } }, 180_000); await sleep(15_000); sh('input keyevent 82'); away(false) }
+    try { await finishes(1); await checks.underneath() } finally { await finishes(0) }
+  },
+  async underneath() {
+    await ready(); forget(); await goAway(); await create('Remade' + run2(), 'only here\n')
+    const stored = () => run(() => Object.keys(localStorage).filter((k) => k.startsWith('pb.draft.check-')).sort()), put = (key) => run((key) => localStorage.setItem(key, 'typed'), key)
+    await put('pb.draft.check-before'); sh('logcat -b events -c'); void leaves('export').said(1); await picker(); await sleep(2000); await press('Save'); await sleep(8000)
+    const windows = Number(sh('logcat -b events -d | grep -c wm_on_create_called.*MainActivity || true')); await join(); shot('writes-remade')
+    const after = { windows, ...(await out()), stored: await stored(), archives: archives().length }; note('a window made anew under the system\'s', after)
+    assert.ok(windows > 0, 'the window was not taken away'); assert.deepEqual([after.at, after.files, after.stored], ['/login', 0, []]); assert.notEqual(after.step, 'CLEARING')
+    away(false); await signIn(); await open(); await put('pb.draft.check-after'); await sleep(35_000); await again(); await sleep(3000)
+    const then = { signedIn: await signedIn(), stored: await stored(), step: step() }; note('signed in after it, and started anew', then); assert.deepEqual([then.signedIn, then.stored], [true, ['pb.draft.check-after']]); forget()
+  },
   /** What the engine wrote as it deleted the account is offered until it is saved, also after an end of the app. */
   async left() {
     await ready(); forget(); inApp('mkdir -p "no_backup/engine-files/left/2026-01-02 03.04.05/Work"; echo "nowhere else" > "no_backup/engine-files/left/2026-01-02 03.04.05/Work/Late.md"')

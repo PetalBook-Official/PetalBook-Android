@@ -330,14 +330,23 @@ class EngineKeeper(
         follow()
     }
 
-    /** Who is signed in; where that cannot be read now, whose the engine is. */
-    private fun user() = try { people.held().user } catch (_: IOException) { synchronized(lock) { person } }
-    private fun mine() = user().let { user -> synchronized(lock) { engine.takeIf { user != null && person == user } } }
+    /** Null: it cannot be said now who is signed in. */
+    private fun held() = try { people.held().takeIf { !it.isLost } } catch (_: IOException) { null }
+    /** Whose the engine is counts where [held] is null. */
+    private fun user(held: Vault.Held?) = if (held != null) held.user else synchronized(lock) { person }
+    private fun mine() = mine(user(held()))
+    private fun mine(user: String?) = synchronized(lock) { engine.takeIf { user != null && person == user } }
 
     /** [saved]: the files that the person has by now. */
     private fun leaveNow(changes: Engine.Changes?, saved: File?) {
-        val user = user() ?: return
-        val mine = mine()
+        val held = held()
+        val user = user(held)
+        if (user == null) {
+            // Without an engine nobody knows whose that is here, nor whether it is unsent.
+            if (held == null && changes != Engine.Changes.DISCARD && kept.persons.isNotEmpty()) throw Refusal.unsent()
+            return
+        }
+        val mine = mine(user)
         val names = try { mine?.spaces().orEmpty() } catch (_: Engine.Fault) { emptyList() }.associate { it.id to it.name }
         // The engine writes by itself what it deletes: also what came since, or is of a space that is on no list.
         val rest = if (saved != null) try { exports.newLeft() } catch (_: IOException) { throw Refusal.failed() } else null

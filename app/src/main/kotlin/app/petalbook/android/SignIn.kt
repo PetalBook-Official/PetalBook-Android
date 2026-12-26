@@ -279,6 +279,7 @@ class SignIn(
     fun starts() {
         app.hearer = hearer
         keeper?.hearer = copies
+        there = this
         outside.window = window
         saver.window = saves
         // The app was ended before the engine had said whether something would be lost. It is asked now, and until then the person is signed in.
@@ -322,6 +323,7 @@ class SignIn(
 
     fun close() {
         left()
+        if (there === this) there = null
         keeper?.run {
             seen(this@SignIn, false)
             if (hearer === copies) hearer = null
@@ -380,7 +382,12 @@ class SignIn(
                     }
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
                     cookies.flush()
-                    main { page() }
+                    // Another window may have taken the place of this one, as while the person looked for a place for files. That one clears then; without
+                    // any, the next one does as it opens.
+                    Handler(Looper.getMainLooper()).post {
+                        val there = there
+                        if (there === this) page() else if (there?.signingOut?.step == SigningOut.Step.CLEARING) there.clear()
+                    }
                 }
             } catch (_: IOException) { why = Refusal.failed() } catch (e: Refusal) { why = e }
             isAsking = false
@@ -472,6 +479,9 @@ class SignIn(
         private var trips: Outside? = null
         private var engines: EngineKeeper? = null
         private var files: SystemSaver? = null
+        /** That of the window that is there now. On the main thread. */
+        @SuppressLint("StaticFieldLeak") // Until the window is closed.
+        private var there: SignIn? = null
         /** A sign-out is under way in this process, and not one that an earlier one was ended in. */
         @Volatile private var isAsking = false
         private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)

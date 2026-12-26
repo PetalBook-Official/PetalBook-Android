@@ -93,10 +93,11 @@ One engine is open at a time, that of whoever is signed in to the app; its data 
 | `export` | The files are saved first, then the copies are deleted. Closed without saving: `canceled`, and all is as it was. Nothing is written meanwhile |
 | `discard` | It is given up. This works with an engine that does not open too; what cannot be deleted now is deleted at a later start |
 
-An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then.
+An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then. The same holds where the app cannot read who is signed in, as with a keystore that does not answer, and no engine is open: `unsent`, unless nobody has anything on this device. What `discard` leaves behind in that case stays, unseen, as it cannot be said whose it is.
 
 - **One archive,** `<space> <day> <time>.zip`, in the system's own window for saving (`ACTION_CREATE_DOCUMENT`), with a folder for each space. Not a folder of the person's choice: Android lets nobody choose Downloads itself for that, and many cloud services do not offer it.
-- **Looked at before anything is deleted:** the app reads the archive back and compares it with what it wrote. If that fails, the document is deleted and the sign-out refused.
+- **Looked at before anything is deleted:** the app reads the archive back and compares it with what it wrote. If that fails, or the system says that the document could not be written through to where it is kept, the document is deleted and the sign-out refused.
+- **Android may take the app's window away** under the system's. The one made in its place gets the answer, and clears what the page has stored once the sign-out is done.
 - **What the engine writes while it deletes,** because it came after the archive, stays in `noBackupFilesDir/engine-files/left`. The app offers it in a message, each time it comes to the front, until it is saved. Whoever uses the app then sees that message.
 
 ## The log

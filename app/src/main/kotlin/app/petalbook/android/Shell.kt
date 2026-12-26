@@ -46,7 +46,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
     private val forgetting = Forgetting(::forget)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
@@ -342,6 +342,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported = Card(activity, ground, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
     }
 
+    /** Not before the window has its size: the app may have been started for this. */
+    private fun sayLate() { root.post { if (isSeen) message.show(R.string.sign_in_late, "", android.R.string.ok, ground) {} } }
+
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
     /** False: there is no app for it, or one that does not let itself be opened from here. */
@@ -508,13 +511,17 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Page -> {
                 barWish.isOn(call.page.key)
                 val isOther = pictures.page(call.page)
-                if (isOther) closeMenu()
-                camera.isElsewhere(isOther, slides = !gesture.isWaiting)
+                val longest = (call.slide?.pace ?: Pace.USUAL).longest
+                if (isOther) {
+                    closeMenu()
+                    gesture.slides(longest)
+                }
+                camera.isElsewhere(isOther, slides = longest.takeIf { !gesture.isWaiting })
                 // Under a picture of ours no page slides.
                 if (isOther) step = call.slide?.takeIf { !stage.isBusy }?.let {
                     val now = SystemClock.uptimeMillis()
                     // The page counts by the clock on the wall.
-                    PageStep(it.opens, now - (System.currentTimeMillis() - it.began), now)
+                    PageStep(it.opens, now - (System.currentTimeMillis() - it.began), now, it.pace)
                 }
                 hides(call.page.isPrivate)
             }
@@ -534,7 +541,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 barWish.says(bar.visible)
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
-                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving, withPage))
+                lay(if (first || stage.isBusy) BarMove.AT_ONCE else BarMove.asked(bar.visible, motion.isMoving, isTyping, withPage))
             }
         }
         return null
@@ -565,8 +572,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
         bottomBar.keepClear(system, edges.underBar)
+        bottomBar.isCovered = edges.isBarCovered
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
-        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar) bottomBar.entriesHeight else 0))
+        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.entriesHeight else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
         if (!bottomBar.isUp) closeMenu()
         if (tell && root.width > 0) bridge.tell(edges.insets)

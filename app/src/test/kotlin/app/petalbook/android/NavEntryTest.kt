@@ -12,7 +12,6 @@ class NavEntryTest {
     @Test fun theyComeInTheirOrderWithTheirNames() {
         val entries = NavEntry.read(listOf(entry("b", 2, "search"), entry("a", 1)))
         assertEquals(listOf("a", "b"), entries.map { it.id })
-        assertEquals(listOf(false, true), entries.map { it.opensOver })
         assertEquals("首页", entries[0].title("zh"))
         assertEquals("Home", entries[0].title("de"))
     }

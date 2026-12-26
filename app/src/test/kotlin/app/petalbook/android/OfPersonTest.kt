@@ -17,7 +17,7 @@ class OfPersonTest {
 
     private val gone = mutableListOf<OfPerson>()
     private val shown = mutableListOf<Who?>()
-    private val forgetting = Forgetting({ shown += it }) { gone += it }
+    private val forgetting = Forgetting({ who, isHidden -> shown += who.takeIf { !isHidden } }) { gone += it }
     private val ann = Who("d1", "u1", isAlone = true)
 
     @Test fun somebodyElseOnThePageThatStaysSeesNothingOfTheOneBefore() {
@@ -63,6 +63,14 @@ class OfPersonTest {
         forgetting.isThere(bob.copy(user = "u2"))
         assertEquals("u2", shown.last()?.user)
         assertEquals(emptyList<OfPerson>(), gone)
+    }
+
+    @Test fun aGuestSeesTheirsOnAnOpenPage() {
+        forgetting.isThere(Who(Who.NOBODY))
+        forgetting.isAt("/login")
+        assertNull(shown.last())
+        forgetting.isAt("/l/x")
+        assertEquals(Who.NOBODY, shown.last()?.key)
     }
 
     @Test fun whereItCannotBeSaidWhoIsThereNothingIsShown() {

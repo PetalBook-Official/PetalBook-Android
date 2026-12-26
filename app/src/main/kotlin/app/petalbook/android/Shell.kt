@@ -45,7 +45,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var menu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
-    private val forgetting = Forgetting({ downloads.isThere(it) }, ::forget)
+    private val forgetting = Forgetting(downloads::isThere, ::forget)
     private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, forgetting::isThere, downloads::dropOthers, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
@@ -114,7 +114,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         choosing.clear()
         downloads.hearer = this
         // Until this window has heard who is there.
-        downloads.isThere(null)
+        downloads.isThere(null, true)
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded

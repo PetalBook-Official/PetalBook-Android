@@ -11,6 +11,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -103,7 +104,7 @@ class Downloads private constructor(private val context: Context) {
         val own = origin.own(url) ?: throw Refusal.denied()
         val path = Uri.parse(own).path ?: "/"
         if (Route.of(path) != Route.Server || Elsewhere.isWay(path)) throw Refusal.denied()
-        val id = add(Download(++last, FileName.of(null, wished, path), own, of = owned.who?.key, user = owned.who?.user))
+        val id = add(Download(++last, FileName.of(null, wished, path), own))
         start(id, own, wished)
     }
 
@@ -126,7 +127,12 @@ class Downloads private constructor(private val context: Context) {
             connection.useCaches = false
             // Packed, nobody could say whether all of it came.
             connection.setRequestProperty("Accept-Encoding", "identity")
-            CookieManager.getInstance().getCookie(url)?.let { connection.setRequestProperty("Cookie", it) }
+            val cookies = CookieManager.getInstance().getCookie(url)
+            // It may have waited for others. After the cookies: who has them is said before they are there.
+            val may = FutureTask { owned.mayStart(job.id) }
+            main.post(may)
+            if (!may.get()) return fail(job, Download.Why.SIGNED_OUT)
+            cookies?.let { connection.setRequestProperty("Cookie", it) }
             val disposition = connection.getHeaderField("Content-Disposition")
             Answer.why(connection.responseCode, connection.contentType, disposition)?.let { return fail(job, it) }
             val size = connection.contentLengthLong
@@ -189,7 +195,7 @@ class Downloads private constructor(private val context: Context) {
     fun begin(name: String, type: String, size: Long): Int {
         val clean = FileName.of(null, name, null)
         val known = Answer.type(clean, type, ::typeOf)
-        val id = add(Download(++last, clean, type = known, size = size, of = owned.who?.key, user = owned.who?.user))
+        val id = add(Download(++last, clean, type = known, size = size))
         val job = Job(id).also { jobs[id] = it }
         try {
             val file = Saved.make(context.contentResolver, clean, known)
@@ -235,7 +241,7 @@ class Downloads private constructor(private val context: Context) {
     fun again(id: Int) {
         val one = list.firstOrNull { it.id == id && it.state == Download.State.FAILED } ?: return
         val url = one.url ?: return
-        change(id) { it.copy(state = Download.State.RUNNING, why = null, got = 0, size = -1, isSeen = false) }
+        change(id) { it.copy(state = Download.State.RUNNING, why = null, got = 0, size = -1, isSeen = false, of = owned.who?.key, user = owned.who?.user) }
         start(id, url, one.name)
     }
 
@@ -258,24 +264,23 @@ class Downloads private constructor(private val context: Context) {
     }
 
     /** Who is there now. What is of nobody or of somebody else is hidden, and goes on: they may be back. */
-    fun isThere(who: Who?) {
-        if (who == owned.who) return
-        owned.isThere(who)
+    fun isThere(who: Who?, isHidden: Boolean) {
+        owned.isThere(who, isHidden)
         keep()
         changed()
     }
 
     /** It is somebody else for sure: what the ones before were still saving ends, and their list goes. */
-    fun dropOthers() {
-        owned.dropOthers().forEach { jobs.remove(it.id)?.stop() }
+    fun dropOthers(now: Who) {
+        owned.dropOthers(now).forEach { jobs.remove(it.id)?.stop() }
         keep(isSure = true)
         changed()
     }
 
     private fun add(one: Download): Int {
-        val ended = list.filter { it.state != Download.State.RUNNING }.take(MOST - 1)
-        set(listOf(one) + all.filter { it.state == Download.State.RUNNING || it in ended || it !in list })
-        if (one in list) begins(one)
+        val new = owned.add(one)
+        set(all)
+        if (new in list) begins(new)
         return one.id
     }
 
@@ -297,7 +302,6 @@ class Downloads private constructor(private val context: Context) {
 
     companion object {
         private const val LIST = "list"
-        private const val MOST = 50
         private const val AT_ONCE = 3
         /** As Core's docs/design/apps.md §9.6 has it: so long without a byte. */
         private const val PATIENCE = 30_000

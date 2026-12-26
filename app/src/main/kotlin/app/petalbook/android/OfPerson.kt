@@ -18,13 +18,14 @@ enum class OfPerson(vararg val fields: String, val isOfPage: Boolean = false, va
     CHOICE("choosing", isOfPage = true),
 }
 
-/** When what goes. [shows]: whose things may be shown from now on; null: nobody's. */
-class Forgetting(private val shows: (Who?) -> Unit, private val forget: (OfPerson) -> Unit) {
+/** When what goes. [shows]: who is there from now on, and whether nothing of theirs may be shown all the same. */
+class Forgetting(private val shows: (who: Who?, isHidden: Boolean) -> Unit, private val forget: (OfPerson) -> Unit) {
     private var who: Who? = null
     private var isAtSignIn = false
     /** Who was there as the sign-in came up. */
     private var before: Who? = null
     private var shown: Who? = null
+    private var said: Pair<Who?, Boolean>? = null
 
     /** The person has signed out, and the page goes too. */
     fun signedOut() = OfPerson.entries.forEach(forget)
@@ -41,17 +42,18 @@ class Forgetting(private val shows: (Who?) -> Unit, private val forget: (OfPerso
     /** The page is at [path]. Without a sign-in that says more than the app has heard so far: the server may have ended it. */
     fun isAt(path: String) {
         val wasAtSignIn = isAtSignIn
-        isAtSignIn = Route.isSignInPage(path) || isAtSignIn && Route.isOpenPage(path) && (who?.key == before?.key && who?.turn == before?.turn)
+        isAtSignIn = Route.isSignInPage(path) || isAtSignIn && Route.isOpenPage(path) && who?.key != Who.NOBODY && who?.key == before?.key && who?.turn == before?.turn
         if (isAtSignIn && !wasAtSignIn) before = who
         show()
     }
 
     private fun show() {
         val now = who.takeIf { !isAtSignIn }
-        if (now == shown) return
         val isSame = now?.key == shown?.key
         shown = now
-        shows(now)
+        val says = who to isAtSignIn
+        if (says != said) shows(who, isAtSignIn)
+        said = says
         if (!isSame) OfPerson.entries.filterNot { it.isOfPage || it.waits }.forEach(forget)
     }
 }

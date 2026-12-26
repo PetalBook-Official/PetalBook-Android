@@ -33,7 +33,7 @@ class SignIn(
     /** Who is there now. Null: it cannot be said. */
     private val isThere: (Who?) -> Unit,
     /** The one who is there is somebody else than before, for sure. */
-    private val isOther: () -> Unit,
+    private val isOther: (Who) -> Unit,
     /** Has the page in the window take away what somebody else has stored, and says so when it has. */
     private val clears: (then: () -> Unit) -> Unit,
     /** Opens the page anew, which then goes on with the sign-in that it finds. */
@@ -105,6 +105,7 @@ class SignIn(
                     app.noteOwn()
                 }
                 came()
+                isThere(Who(Who.OWN))
             }
         }
         when (signingOut.sees(session, clock.now())) {
@@ -186,18 +187,18 @@ class SignIn(
             signingOut.renewed(old, new)
             signingOut.isFollowed()
         }
-        override fun clears(whose: String, by: String) = main {
-            val done = "$whose $by"
+        override fun clears(whose: String, by: Who) = main {
+            val done = "$whose ${by.key}"
             if (cleared == done) return@main
             // Once: by the next start there may be something of the new person's.
             if (kept.getString("cleared", null) != done) {
-                isOther()
+                isOther(by)
                 kept.edit().putString("cleared", done).apply()
             }
             // Kept as still to do until the web view has written it.
             this@SignIn.clears {
                 cleared = done
-                clock.after(WRITTEN) { work { app.account.cleared(whose, by) } }
+                clock.after(WRITTEN) { work { app.account.cleared(whose, by.key) } }
             }
         }
     }

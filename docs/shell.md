@@ -363,9 +363,10 @@ Cleared in both cases is also the list of [downloads](#saving-files) with what i
 phone's Downloads: they are the person's.
 
 **Where the server has ended a session, nothing of that person is shown from the moment the sign-in page is up**, or the app cannot say who is there: the message, the open list and the pictures go, and the list of
-downloads is hidden (`Forgetting`, `OwnedDownloads`). Each download is noted with the device that saved it. The server gives a device to one person only, and the app has it with the sign-in itself, so a new person
+downloads is hidden (`Forgetting`, `OwnedDownloads`). Each download is noted with the device that saved it. The server gives a device to one person only, and the app has it with the sign-in itself, so somebody who signs in
 never sees the list of the one before, also where the server's word on who has signed in is lost (`GET /api/session`). Once it says so, the list of somebody else goes, with what is still coming of it, and what the new person has
-saved meanwhile stays. The same person finds the list again: on the same device at once, else once the server has said that it is they. The app asks again with each document, on its return, when a network is there, and
+saved meanwhile stays. The same person finds the list again: as the same device at once, else once the server has said that it is they, if it had said so before too. What a guest saves on a page that is open to all is given to nobody who signs in.
+A download that still waited for others does not begin with the session of the next person. The app asks again with each document, on its return, when a network is there, and
 every five minutes. On a server without a sign-in for apps there is no device: there the list goes with each sign-in.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web

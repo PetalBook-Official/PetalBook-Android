@@ -20,17 +20,18 @@ class AppSignInTest {
     private val made = FakeMade()
     private val told = mutableListOf<String>()
     private val list = OwnedDownloads()
+    private val forgetting = Forgetting(list::isThere) {}
     private var app = start()
 
     /** Another start of the app: what is on the disk is all that is left. */
     private fun start() = AppSignIn(server, Account(server, vault) { now }, jar, made) { now }.also {
         it.hearer = object : AppSignIn.Hearer {
             override fun carries(carries: Boolean) { told += "carries $carries" }
-            override fun isThere(who: Who?) { list.isThere(who) }
+            override fun isThere(who: Who?) { forgetting.isThere(who) }
             override fun changed(user: String?) { told += "changed $user" }
-            override fun clears(whose: String, by: String) {
+            override fun clears(whose: String, by: Who) {
                 told += "clears $whose"
-                list.dropOthers()
+                list.dropOthers(by)
             }
             override fun replaced(old: String?, new: String) {}
         }
@@ -628,7 +629,7 @@ class AppSignInTest {
         assertEquals("u1", app.account.user)
     }
 
-    private fun save(name: String) { list.all = listOf(Download(list.all.size + 1, name, of = list.who?.key, user = list.who?.user)) + list.all }
+    private fun save(name: String) { list.add(Download(list.all.size + 1, name)) }
     private val shown get() = list.shown.map { it.name }
 
     /** The server ends the sign-in of whoever is there. */
@@ -655,6 +656,39 @@ class AppSignInTest {
         app.clearLeftover()
         assertEquals(listOf("bob.txt"), list.all.map { it.name })
         assertEquals(listOf("bob.txt"), shown)
+    }
+
+    @Test fun whoIsHeardOfOnAPageWithoutASignInKeepsWhatTheySaved() {
+        signIn()
+        save("ann.txt")
+        ends()
+        forgetting.isAt("/login")
+        server.works("u2", "d2").off("/api/session").on("/api/session") { AppServer.Answer(503) }
+        signIn()
+        forgetting.isAt("/s/default")
+        save("bob.txt")
+        // An invitation to somewhere else.
+        forgetting.isAt("/invite")
+        assertEquals(emptyList<String>(), shown)
+        server.works("u2", "d2")
+        app.clearLeftover()
+        assertEquals(listOf("bob.txt"), list.all.map { it.name })
+        forgetting.isAt("/s/default")
+        assertEquals(listOf("bob.txt"), shown)
+    }
+
+    @Test fun whatTheOneBeforeStillWaitedForIsNotAskedForWithTheNextSession() {
+        signIn()
+        save("ann.txt")
+        assertTrue(list.mayStart(1))
+        ends()
+        assertFalse(list.mayStart(1))
+        // It is said before the page has a session of theirs.
+        var atSession: String? = null
+        server.works("u2", "d2").off("/api/app/session").on("/api/app/session") { atSession = list.who?.key; AppServer.Answer(204, null, listOf(FakeServer.cookie("page-u2"))) }
+        signIn()
+        assertEquals("d2", atSession)
+        assertFalse(list.mayStart(1))
     }
 
     @Test fun theSamePersonFindsWhatTheySavedAgain() {

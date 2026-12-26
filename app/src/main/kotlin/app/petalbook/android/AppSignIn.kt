@@ -51,8 +51,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         fun changed(user: String?)
         /** Who is there now, perhaps the same as before. Null: it cannot be said. Called in order. */
         fun isThere(who: Who?)
-        /** What somebody else has stored in the page goes, but for text that no server has. [by]: the device it is now. Said again until [Account.cleared]. */
-        fun clears(whose: String, by: String)
+        /** What somebody else has stored in the page goes, but for text that no server has. [by]: who it is now. Said again until [Account.cleared]. */
+        fun clears(whose: String, by: Who)
         /** The page's session is another one of the same person's. Called at once, on whatever thread it is. */
         fun replaced(old: String?, new: String)
     }
@@ -257,7 +257,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (lost == null && account.isSignedIn && account.user == null) account.identify()
         tellWho()
         val held = try { account.held() } catch (_: IOException) { return }
-        if (held.refresh != null && held.device != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover, held.device)
+        if (held.refresh != null && held.device != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover, Who(held.device, held.user, turn = account.turn))
     }
 
     private fun until() = now() + 55_000
@@ -334,6 +334,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             made.at = 0
             renewAt = now()
         }
+        // Before the page has a session of theirs: nothing of the one before may be asked for with that.
+        tellWho()
         true
     }
 
@@ -481,6 +483,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             jar.set(cookie.set)
         } ?: return failed("expired")
         jar.keep()
+        tellWho()
         return result("signedIn")
     }
 

@@ -8,7 +8,7 @@ class OwnedDownloadsTest {
     private val bob = Who("d2")
     private val list = OwnedDownloads()
     private var last = 0
-    private fun save(name: String) { list.all = listOf(Download(++last, name, of = list.who?.key, user = list.who?.user)) + list.all }
+    private fun save(name: String) { list.add(Download(++last, name)) }
     private val shown get() = list.shown.map { it.name }
 
     @Test fun nothingIsShownWhereNobodyIsKnown() {
@@ -32,7 +32,7 @@ class OwnedDownloadsTest {
         assertEquals(listOf("bob.txt"), shown)
         list.isThere(bob.copy(user = "u2"))
         assertEquals(listOf("bob.txt"), shown)
-        assertEquals(listOf("ann.txt"), list.dropOthers().map { it.name })
+        assertEquals(listOf("ann.txt"), list.dropOthers(Who("d2", "u2")).map { it.name })
         assertEquals(listOf("bob.txt"), list.all.map { it.name })
     }
 
@@ -44,7 +44,7 @@ class OwnedDownloadsTest {
         assertEquals(listOf("new.txt"), shown)
         list.isThere(Who("d3", "u1"))
         assertEquals(listOf("new.txt", "ann.txt"), shown)
-        assertEquals(emptyList<Download>(), list.dropOthers())
+        assertEquals(emptyList<Download>(), list.dropOthers(Who("d3", "u1")))
     }
 
     @Test fun twoWhoWereNeverKnownDoNotGetEachOthers() {
@@ -57,7 +57,7 @@ class OwnedDownloadsTest {
         assertEquals(listOf("eve.txt"), shown)
         list.isThere(Who("d3", "u1"))
         assertEquals(listOf("eve.txt", "ann.txt"), shown)
-        assertEquals(listOf("bob.txt"), list.dropOthers().map { it.name })
+        assertEquals(listOf("bob.txt"), list.dropOthers(Who("d3", "u1")).map { it.name })
     }
 
     @Test fun aListFromBeforeTheAppNotedWhoseIsOnlyOfWhoeverIsAlone() {
@@ -75,11 +75,37 @@ class OwnedDownloadsTest {
         save("open.txt")
         list.isThere(Who(Who.OWN))
         save("own.txt")
-        assertEquals(listOf("own.txt", "open.txt"), shown)
+        assertEquals(listOf("own.txt"), shown)
         list.isThere(bob)
         assertEquals(emptyList<String>(), shown)
         list.isThere(Who(Who.OWN))
-        assertEquals(listOf("own.txt", "open.txt"), shown)
+        assertEquals(listOf("own.txt"), shown)
+    }
+
+    @Test fun whatAGuestSavedIsNotGivenToWhoeverSignsIn() {
+        list.isThere(Who(Who.NOBODY))
+        save("guest.txt")
+        assertEquals(listOf("guest.txt"), shown)
+        list.isThere(ann)
+        assertEquals(emptyList<String>(), shown)
+    }
+
+    @Test fun whatIsHiddenIsStillWhoeversItIs() {
+        list.isThere(bob, isHidden = true)
+        save("bob.txt")
+        assertEquals(emptyList<String>(), shown)
+        assertEquals(emptyList<Download>(), list.dropOthers(Who("d2", "u2")))
+        list.isThere(bob)
+        assertEquals(listOf("bob.txt"), shown)
+    }
+
+    @Test fun ofEachOnlySoManyAreKept() {
+        list.isThere(ann)
+        repeat(60) { list.add(Download(++last, "ann", state = Download.State.DONE)) }
+        assertEquals(OwnedDownloads.MOST, shown.size)
+        list.isThere(bob)
+        save("bob.txt")
+        assertEquals(OwnedDownloads.MOST + 1, list.all.size)
     }
 
     @Test fun whoseItIsIsWrittenDown() {

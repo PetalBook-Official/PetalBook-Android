@@ -270,6 +270,9 @@ class Downloads private constructor(private val context: Context) {
         changed()
     }
 
+    /** Nothing is shown until the new window hears who is there. What waits or is saved meanwhile is still of whoever it was. */
+    fun hide() = isThere(owned.who, true)
+
     /** It is somebody else for sure: what the ones before were still saving ends, and their list goes. */
     fun dropOthers(now: Who) {
         owned.dropOthers(now).forEach { jobs.remove(it.id)?.stop() }

@@ -114,7 +114,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         choosing.clear()
         downloads.hearer = this
         // Until this window has heard who is there.
-        downloads.isThere(null, true)
+        downloads.hide()
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded

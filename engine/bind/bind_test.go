@@ -273,6 +273,34 @@ func TestKeptReadWithoutANetworkAndSignedOut(t *testing.T) {
 	is(t, e.SignOut(""), "closed")
 }
 
+// A copy whose space the server does not have any more is held, with nothing
+// unsent in it. Without a network a sign-out that would send says only that it
+// cannot, so the app asks once more without a choice.
+func TestHeldAtASignOutWithoutANetwork(t *testing.T) {
+	srv, sp, tok := server(t)
+	a, dir := newApp(t), t.TempDir()
+	a.says(`{"token":"` + tok + `"}`)
+	e := opened(t, a, dir, srv.URL, "bo")
+	is(t, e.Keep(sp.ID), "")
+	until(t, e, "kept", kept)
+	srv.Delete(sp.ID, true)
+	e.InFront()
+	until(t, e, "held", func(s phone.State) bool {
+		return len(s.Spaces) == 1 && s.Spaces[0].State == copies.StateReadOnly && s.Spaces[0].Unsent == 0
+	})
+	is(t, e.SignOut("send"), "unsent")
+	srv.CloseClientConnections()
+	srv.Close()
+	is(t, e.SignOut("send"), "offline")
+	is(t, e.SignOut(""), "unsent")
+	is(t, e.Close(), "")
+	is(t, Forget(dir, srv.URL, "bo", "send"), "unsent")
+	is(t, Forget(dir, srv.URL, "bo", "discard"), "")
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("%v %v", left, err)
+	}
+}
+
 func TestForgotten(t *testing.T) {
 	srv, sp, tok := server(t)
 	a, dir := newApp(t), t.TempDir()

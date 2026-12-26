@@ -42,6 +42,8 @@ class EngineKeeperTest {
     private inner class FakeEngine(val person: String, val token: (Boolean) -> Engine.Token, val changed: () -> Unit) : Engine {
         var all = listOf<Engine.Space>()
         var fails: String? = null
+        /** The word of a try to send. */
+        var sends: String? = null
         var isClosed = false
         override fun answer(method: String, path: String, headers: Map<String, String>) = Engine.Answer(200, emptyMap(), "$person $path".byteInputStream())
         override fun spaces() = all
@@ -54,14 +56,19 @@ class EngineKeeperTest {
         override fun inBackground() { log += "background" }
         override fun signOut(changes: Engine.Changes?) {
             fails?.let { throw Engine.Fault(it) }
-            forgets(person, changes)
+            if (changes == Engine.Changes.SEND && disk[person]!! > 0) sends?.let { throw Engine.Fault(it) }
+            try { forgets(person, changes) } catch (e: Engine.Fault) { throw if (e.word == "failed") Engine.Fault("left").also { isClosed = true } else e }
             isClosed = true
         }
         override fun close() { log += "close $person"; isClosed = true }
     }
 
+    /** A file that cannot be deleted now. */
+    private var isStuck = false
+
     private fun forgets(person: String, changes: Engine.Changes?) {
         if ((disk[person] ?: 0) > 0 && changes != Engine.Changes.DISCARD) throw Engine.Fault("unsent")
+        if (isStuck) throw Engine.Fault("failed")
         disk -= person
         log += "gone $person"
     }
@@ -237,6 +244,49 @@ class EngineKeeperTest {
         signIn("ann")
         engines.last().run { fails = "offline"; all = listOf(Engine.Space("i", "A", "ok", 3)) }
         assertEquals("unsent", (runCatching { keeper.leave(Engine.Changes.SEND) }.exceptionOrNull() as Refusal).code)
+    }
+
+    /** Held although nothing in it is unsent, as one whose space the server does not have any more: only the engine knows. */
+    @Test fun aCopyThatIsHeldIsAskedAboutWithoutANetworkToo() {
+        signIn("ann")
+        disk["ann"] = 1
+        engines.last().all = listOf(Engine.Space("i", "A", "readonly", 0))
+        for (word in listOf("offline", "paused", "failed")) {
+            engines.last().sends = word
+            assertEquals(word, "unsent", (runCatching { keeper.leave(Engine.Changes.SEND) }.exceptionOrNull() as? Refusal)?.code)
+            assertEquals("ann /device/api/x", reads())
+        }
+        // Nothing of the kind, and it does not matter that nothing can be sent.
+        disk["ann"] = 0
+        keeper.leave(Engine.Changes.SEND)
+        assertEquals(emptyMap<String, Int>(), disk)
+    }
+
+    @Test fun whatCouldNotBeDeletedAtASignOutGoesLater() {
+        signIn("ann")
+        isStuck = true
+        keeper.leave(Engine.Changes.SEND)
+        nobody()
+        keeper.left()
+        assertEquals(setOf("ann"), kept.persons)
+        // The next start, with nobody signed in.
+        isStuck = false
+        keeper = start()
+        keeper.isThere(Who(Who.NOBODY))
+        assertEquals(emptyMap<String, Int>(), disk)
+        assertEquals(emptySet<String>(), kept.persons)
+    }
+
+    @Test fun whatCouldNotBeDeletedOfThePersonBeforeGoesLater() {
+        signIn("ann")
+        isStuck = true
+        signIn("bob")
+        assertEquals("bob /device/api/x", reads())
+        assertEquals(setOf("ann", "bob"), kept.persons)
+        isStuck = false
+        keeper.isThere(Who("d-bob", "bob", turn = turns))
+        assertEquals(setOf("bob"), disk.keys)
+        assertEquals(setOf("bob"), kept.persons)
     }
 
     @Test fun aSignOutWithoutAnOpenEngine() {

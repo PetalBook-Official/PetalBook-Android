@@ -87,12 +87,16 @@ class EngineKeeper(
             if (old != null) {
                 gone()
                 // What the server does not have stays, unseen, until that person is here again.
-                if (tried("the engine of the person before") { old.signOut(null) } in over) kept.persons -= whose!! else tried("it") { old.close() }
+                when (tried("the engine of the person before") { old.signOut(null) }) {
+                    null -> kept.persons -= whose!!
+                    LEFT -> {}
+                    else -> tried("it") { old.close() }
+                }
             }
             turn = now
             if (wanted != null) open(wanted)
         }
-        for (other in kept.persons - setOfNotNull(wanted)) if (tried("the copies of somebody else") { maker.forget(other, null) } in over) kept.persons -= other
+        for (other in kept.persons - setOfNotNull(wanted)) if (tried("the copies of somebody else") { maker.forget(other, null) } == null) kept.persons -= other
     }
 
     /** Null: it went well. Else the word for it. */
@@ -232,14 +236,18 @@ class EngineKeeper(
         follow()
     }
 
-    /** False: something is unsent. */
+    /** False: something here is on no server, or is held for another reason. */
     private fun leaveNow(changes: Engine.Changes?): Boolean {
         val user = try { people.held().user } catch (_: IOException) { null } ?: return true
         val mine = synchronized(lock) { engine.takeIf { person == user } }
-        val word = tried("the engine did not sign out") { if (mine != null) mine.signOut(changes) else maker.forget(user, changes) }
-        if (word in over) {
+        fun ask(changes: Engine.Changes?) = tried("the engine did not sign out") { if (mine != null) mine.signOut(changes) else maker.forget(user, changes) }
+        var word = ask(changes)
+        // Where it cannot send now it does not say what is here, and that may be a copy with nothing unsent in it that is held all the same.
+        if (changes == Engine.Changes.SEND && word !in setOf(null, LEFT, "unsent")) word = ask(null)
+        if (word == null || word == LEFT) {
             if (mine != null) gone()
-            kept.persons -= user
+            // Else still remembered, so that the rest goes with the next look at who is there.
+            if (word == null) kept.persons -= user
             return true
         }
         val isUnsent = word == "unsent" || try { mine?.spaces()?.any { it.unsent > 0 } == true } catch (_: Engine.Fault) { false }
@@ -251,8 +259,8 @@ class EngineKeeper(
         private const val TOGETHER = 100L
         /** Of a copy that is not there any more. */
         private const val REMOVED = "removed"
-        /** The account is gone from this device. */
-        private val over = setOf(null, "left")
+        /** The account is gone from this device, but for files that could not be deleted yet. */
+        private const val LEFT = "left"
     }
 }
 

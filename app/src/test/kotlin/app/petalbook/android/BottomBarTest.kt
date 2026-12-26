@@ -16,13 +16,14 @@ class BottomBarTest {
 
     @Test fun namesIconsAndNumbersAreLegible() {
         assertEquals(21.0, contrast(-1, 0xFF000000.toInt()), 0.01)
-        for (dark in listOf(false, true)) Look.of(dark).bar.run {
-            atLeast(4.5, chosen, ground)
-            atLeast(4.5, muted, ground)
-            atLeast(3.0, chosen, pill)
-            atLeast(4.5, onCount, count)
+        // Of the default palette. Core holds each of its palettes to pairs of its own (`web/src/lib/appColors.test.ts`).
+        for (colors in listOf(Palette.DEFAULT.light, Palette.DEFAULT.dark)) colors.run {
+            atLeast(4.5, onChosen, bar)
+            atLeast(4.5, muted, bar)
+            atLeast(3.0, onChosen, chosen)
+            atLeast(4.5, onDanger, danger)
             // The number's ground beside the bar's and the pill's.
-            atLeast(3.0, count, ground)
+            atLeast(3.0, danger, bar)
         }
     }
 }

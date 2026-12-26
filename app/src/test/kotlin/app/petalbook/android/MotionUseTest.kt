@@ -68,7 +68,13 @@ class MotionUseTest {
 
     @Test fun theTheme() {
         takes(Moving.THEME to Timing(200, out))
-        says("Tints.kt", """val timing = Moving\.THEME\.takes\(animates\(\)\)""")
+        says("Look.kt", """Moving\.THEME\.takes\(animates\)""")
+        says("Shell.kt", """fade\.go\(to, .*isSeen && Motion\.animates\(\)\)""")
+    }
+
+    @Test fun theStartScreenAsItGoes() {
+        assertEquals(Timing(250, Curve(0.4, 0.0, 0.2, 1.0)), Motion.START_LEAVES)
+        says("StartScreen.kt", """val timing = Motion\.START_LEAVES\b""")
     }
 
     @Test fun noTimeAndNoCurveStandsAnywhereElse() {
@@ -78,10 +84,10 @@ class MotionUseTest {
         assertTrue(found.isNotEmpty())
         val table = Regex(""".*: (timing|it)\.(time|interpolator\(\))""")
         assertEquals(emptyList<String>(), found.filterNot(table::matches))
-        // Nor in a resource beside the sheet's two and their curve.
+        // Nor in a resource beside the sheet's two and their curve, and that of the start's mark.
         fun those(folder: String) = File("src/main/res").listFiles()!!.filter { it.name.startsWith(folder) }.flatMap { it.list()!!.toList() }.sorted()
         assertEquals(listOf("sheet_comes.xml", "sheet_goes.xml"), those("anim"))
-        assertEquals(listOf("ease_move.xml"), those("interpolator"))
+        assertEquals(listOf("ease_move.xml", "start_curve.xml"), those("interpolator"))
         says("Motion.kt", """PathInterpolator\(x1\.toFloat\(\), y1\.toFloat\(\), x2\.toFloat\(\), y2\.toFloat\(\)\)""")
     }
 }

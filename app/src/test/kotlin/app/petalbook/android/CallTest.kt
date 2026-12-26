@@ -32,15 +32,29 @@ class CallTest {
         assertEquals("denied", refused("link.openExternal", "url" to 1))
     }
 
-    @Test fun theGroundIsOpaqueAndKnowsHowBrightItIs() {
-        assertEquals(Call.Painted(Ground(0xFF0A0A0A.toInt(), true)), read("document.painted", "r" to 10, "g" to 10, "b" to 10))
-        assertEquals(Call.Painted(Ground(0xFFFDF6E3.toInt(), false)), read("document.painted", "r" to 253, "g" to 246, "b" to 227))
-        assertEquals("denied", refused("document.painted", "r" to 256, "g" to 0, "b" to 0))
+    @Test fun theColorsOfThePaletteAreTakenWholeOrNotAtAll() {
+        fun said(colors: Colors) = Colors.names.zip(colors.toKeep().split(" ")).associate { (name, color) -> name to "#$color" }
+        val light = said(Palette.DEFAULT.light)
+        val dark = said(Palette.DEFAULT.dark)
+        assertEquals(Call.SetColors(Palette.DEFAULT), read("theme.colors", "light" to light, "dark" to dark))
+        assertTrue("theme.colors" in Call.names)
+        assertEquals("denied", refused("theme.colors"))
+        assertEquals("denied", refused("theme.colors", "light" to light))
+        assertEquals("denied", refused("theme.colors", "light" to light, "dark" to dark, "mode" to "dark"))
+        assertEquals("denied", refused("theme.colors", "light" to light, "dark" to dark - "bar"))
+        assertEquals("denied", refused("theme.colors", "light" to light + ("bar" to "#fff"), "dark" to dark))
+        assertEquals("denied", refused("theme.colors", "light" to light + ("line" to "#ffffff"), "dark" to dark))
+        // Large letters are not the contract's.
+        assertEquals("denied", refused("theme.colors", "light" to light + ("bar" to "#F8F1F3"), "dark" to dark))
+        // The app's script no longer reads a color off the page.
+        assertEquals("unsupported", refused("document.painted", "r" to 10, "g" to 10, "b" to 10))
+    }
+
+    @Test fun whatBecameOfABackIsRead() {
         assertEquals(Call.WentBack(3), read("back.went", "press" to 3))
         assertEquals("denied", refused("back.went", "press" to "3"))
         assertEquals(Call.MissedBack(3), read("back.missed", "press" to 3))
         assertEquals("denied", refused("back.missed"))
-        assertEquals("denied", refused("document.painted", "r" to 1, "g" to 0))
     }
 
     @Test fun whatIsShared() {
@@ -66,7 +80,7 @@ class CallTest {
     }
 
     @Test fun whatIsNotMadeIsUnsupported() {
-        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
+        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "app.show", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
         // But the word that the sign-out takes `keep`, which is no call.
         for (name in Call.names - "account.signOut.keep") assertTrue(name, refused(name) != "unsupported")
@@ -107,6 +121,9 @@ class CallTest {
         assertEquals("denied", refused("nav.page", "key" to "", "scroll" to 0, "scope" to "s"))
         assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s".repeat(201)))
         assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s", "private" to "yes"))
+        assertEquals(Call.Page(PageEntry("k", 0, "s", index = 2, isRoot = true)), read("nav.page", "key" to "k", "index" to 2, "scroll" to 0, "scope" to "s", "first" to true))
+        assertEquals(Call.Page(PageEntry("k", 0, "s", index = 2)), read("nav.page", "key" to "k", "index" to 2, "scroll" to 0, "scope" to "s", "first" to false))
+        assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s", "first" to 1))
     }
 
     @Test fun whatBecameOfBack() {

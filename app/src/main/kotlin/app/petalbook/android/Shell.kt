@@ -1,13 +1,10 @@
 package app.petalbook.android
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -22,6 +19,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
+import android.view.animation.AnimationUtils
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -31,7 +29,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** The page over the whole window, the bar over the page, and what the two tell each other. */
-class Shell(private val activity: Activity, private val root: FrameLayout, private val backChanged: () -> Unit, private val leave: () -> Unit, private val hides: (Boolean) -> Unit) {
+class Shell(private val activity: Activity, private val root: FrameLayout, private val start: StartScreen?, private val backChanged: () -> Unit, private val leave: () -> Unit, private val hides: (Boolean) -> Unit) {
     private val origin = Origin(BuildConfig.ORIGIN)
     private val entries = try {
         NavEntry.read(activity.assets.open("${Carrier.FOLDER}/navEntries.json").bufferedReader().use { Json.list(it.readText()) }.orEmpty())
@@ -42,15 +40,16 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
-    private val choosing = Choosing(activity) { ground }
+    private val choosing = Choosing(activity) { look }
     private val message = Message(activity, root)
     private var menu: ChoiceMenu? = null
     /** The menu that was last made, which may still be on its way out. */
     private var lastMenu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::forgetPerson, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after) { retry.pictured() }
+    private val forgetting = Forgetting(::forget)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -118,42 +117,28 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun isFree() = backChanged()
     }
 
-    private val tints = Tints(Motion::animates, { timing, step ->
-        val change = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = timing.time
-            interpolator = timing.interpolator()
-            addUpdateListener { step(it.animatedValue as Float) }
-            start()
-        }
-        change::cancel
-    }) {
-        root.setBackgroundColor(it.ground)
-        // Where the app keeps the edges free the page's ground is the holder's, also while it is moved.
-        holder.setBackgroundColor(it.ground)
-        page.view?.setBackgroundColor(it.ground)
-        bottomBar.paint(it.bar, ground.dark)
-    }
-
-    private val kept = activity.getSharedPreferences("look", Context.MODE_PRIVATE)
-    private var theme = Theme.of(kept.getString("theme", null)) ?: Theme.SYSTEM
-    var ground = Ground.before(keptGround(), theme, night())
-        private set
+    private val kept = KeptLook(activity)
+    /** From the first frame on, what the page last said. */
+    private val fade = Fade(kept.look)
+    private var fades = false
+    /** What is opened now is drawn with it; what stands goes over to it. */
+    private val look get() = fade.to
 
     init {
         root.addView(holder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addBar()
-        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow, { camera.isTaking }) {
+        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { look.ground }, ::scrollNow, { camera.isTaking }) {
             gesture.uncovered()
             camera.shootLater()
         }
-        camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && !notices.isThere && isSeen } }
+        camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && !notices.isThere && isSeen && start?.isUp != true } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         choosing.clear()
         downloads.hearer = this
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
-        paint(ground)
+        paint(look)
         // The window's insets pass on to the web view as they came, the keyboard's too: it tells the page of them. Only what
         // the app keeps free itself is taken out. Of the keyboard the web view counts what is over it, by itself.
         holder.setOnApplyWindowInsetsListener { _, insets ->
@@ -228,7 +213,6 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         dropMenu()
         message.drop()
         notices.drop()
-        tints.end()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
             downloads.begins = {}
@@ -288,7 +272,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             bottomBar.set(bar)
         } else bottomBar.name()
         page.sizeText()
-        paint(Ground.before(ground, theme, night()))
+        turn()
         if (notices.shown != null) sayFailed(retry::redrawn) else notices.drop()
         lay(BarMove.AT_ONCE)
     }
@@ -297,7 +281,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun show(view: WebView) {
         holder.removeAllViews()
-        view.setBackgroundColor(ground.color)
+        view.setBackgroundColor(look.ground)
         holder.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.requestApplyInsets()
         documentStarts()
@@ -313,6 +297,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         barWish.forget()
         bottomBar.set(bar)
         hasLayer = false
+        start?.pageBegins()
         back.documentStarts()
         gesture.documentStarts()
         pictures.clear()
@@ -333,8 +318,33 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         sayFailed(retry::failed)
     }
 
+    /** The mark of the start leaves, or has gone. */
+    fun startChanged() {
+        paint(activity, look, start)
+        if (start?.isUp != true) camera.shootLater()
+    }
+
+    /** What the page has painted is not on the screen yet: the web view says when it is in its next picture. */
+    private fun pageIsThere() {
+        val start = start?.takeIf { it.isUp } ?: return
+        val view = page.view ?: return
+        view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(id: Long) { whenDrawn(view, PICTURES) { if (view === page.view) start.pageIsThere() } }
+        })
+    }
+
+    /** After the next picture. A page's first ones can take long, and what fades meanwhile would be gone at once: so after one that did not, or after [most]. */
+    private fun whenDrawn(view: WebView, most: Int, then: () -> Unit) {
+        val asked = SystemClock.uptimeMillis()
+        view.viewTreeObserver.registerFrameCommitCallback {
+            view.post { if (most > 1 && SystemClock.uptimeMillis() - asked > SLOW) whenDrawn(view, most - 1, then) else then() }
+        }
+        view.invalidate()
+    }
+
     private fun sayFailed(show: (Notice) -> Unit) {
-        val notice = Notice(activity, ground, R.string.failed_title, R.string.failed_text, R.string.try_again) {
+        start?.pageIsThere()
+        val notice = Notice(activity, look, R.string.failed_title, R.string.failed_text, R.string.try_again) {
             retry.press { page.openAgain() }
         }
         root.addView(notice)
@@ -344,30 +354,31 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         root.requestApplyInsets()
     }
 
-    /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
-    private fun signedOut() {
-        forgetPerson()
-        choosing.pageGone()
-    }
-
-    /** Also where somebody else signs in and the page stays: the next person sees nothing of the one before. */
-    private fun forgetPerson() {
-        // Also the picture that lies over the page just now.
-        gesture.resized()
-        pictures.drop()
-        dropMenu()
-        fieldWait.forget()
-        sheet?.close(atOnce = true)
-        message.drop()
-        downloads.clear()
+    private fun forget(what: OfPerson) = when (what) {
+        OfPerson.OVER_PAGE -> gesture.resized()
+        OfPerson.PICTURES -> pictures.drop()
+        OfPerson.MENU -> {
+            dropMenu()
+            fieldWait.forget()
+        }
+        OfPerson.SHEET -> sheet?.close(atOnce = true) ?: Unit
+        OfPerson.MESSAGE -> message.drop()
+        OfPerson.DOWNLOADS -> {
+            unsaid = null
+            downloads.clear()
+        }
+        OfPerson.CHOICE -> choosing.pageGone()
     }
 
     private var unsupported: Card? = null
 
     private fun sayUnsupported() {
         if (unsupported?.isShowing == true) return
-        unsupported = Card(activity, ground, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
+        unsupported = Card(activity, look, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
     }
+
+    /** Not before the window has its size: the app may have been started for this. */
+    private fun sayLate() { root.post { if (isSeen) message.show(R.string.sign_in_late, "", android.R.string.ok, look) {} } }
 
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
@@ -408,14 +419,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     private fun sayDownload(words: Int, one: Download) {
-        if (isSeen && sheet == null) message.show(words, one.name, R.string.show, ground, ::showDownloads)
+        if (isSeen && sheet == null) message.show(words, one.name, R.string.show, look, ::showDownloads)
     }
 
     private fun showDownloads() {
         sheet?.let { return it.close() }
         if (downloads.list.isEmpty()) return
         message.hide()
-        sheet = DownloadsSheet(activity, downloads, ground, { lend(it, Intent(Intent.ACTION_VIEW)) }, { lend(it, Intent(Intent.ACTION_SEND)) }) { sheet = null }
+        sheet = DownloadsSheet(activity, downloads, look, { lend(it, Intent(Intent.ACTION_VIEW)) }, { lend(it, Intent(Intent.ACTION_SEND)) }) { sheet = null }
         downloads.seen()
     }
 
@@ -437,7 +448,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         val anchor = bottomBar.entry(call.entry)?.takeIf { bottomBar.isUp } ?: throw menuFailed()
         closeMenu()
         lateinit var new: ChoiceMenu
-        new = ChoiceMenu(activity, ground, anchor.contentDescription, call.choices, anchor, bottomBar, { choice ->
+        new = ChoiceMenu(activity, look, anchor.contentDescription, call.choices, anchor, bottomBar, { choice ->
             // The window goes first: the page may want the keyboard, which only the window in front gets.
             menu = null
             bottomBar.holds(null)
@@ -514,8 +525,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Unsent -> {}
             // The bridge keeps it itself.
             is Call.Body -> throw Refusal.denied()
-            // For updates of the interface, which there are none of yet.
+            // For updates of the interface, which there are none of yet. Of the start it says nothing.
             Call.Ready -> {}
+            Call.Shown -> pageIsThere()
             Call.FieldEntered -> if (fieldWait.entered(SystemClock.uptimeMillis())) showKeyboard()
             Call.StorageCleared -> {
                 signIn.cleared()
@@ -524,9 +536,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.SessionSaid -> signIn.heard(call.isOver, call.why)
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
-            is Call.Painted -> {
-                keep(call.ground)
-                paint(call.ground)
+            is Call.SetColors -> {
+                kept.palette = call.palette
+                turn()
             }
             is Call.SetBack -> {
                 back.said(call.state)
@@ -540,9 +552,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Page -> {
                 barWish.isOn(call.page.key)
                 val isOther = pictures.page(call.page)
-                if (isOther) closeMenu()
                 val longest = (call.slide?.pace ?: Pace.USUAL).longest
-                if (isOther) gesture.slides(longest)
+                if (isOther) {
+                    closeMenu()
+                    gesture.slides(longest)
+                }
                 camera.isElsewhere(isOther, slides = longest.takeIf { !gesture.isWaiting })
                 // Under a picture of ours no page slides.
                 if (isOther) step = call.slide?.takeIf { !stage.isBusy }?.let {
@@ -590,7 +604,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun addBar() {
         root.addView(bottomBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, bottomBar.room, android.view.Gravity.BOTTOM))
-        tints.again()
+        bottomBar.paint(fade.at(AnimationUtils.currentAnimationTimeMillis()))
     }
 
     private fun lay(move: BarMove, tell: Boolean = true): Insets {
@@ -608,14 +622,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         return edges.insets
     }
 
-    // ---- Light and dark
-
-    private fun night() = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    // ---- Light and dark, and the colors of the palette
 
     private fun choose(theme: Theme) {
-        this.theme = theme
-        kept.edit().putString("theme", theme.name.lowercase()).apply()
-        // The system keeps it, so that the start screen has it as well.
+        kept.theme = theme
+        // The system keeps it, so that it is right from the start of the next time on.
         if (Build.VERSION.SDK_INT >= 31) activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
             when (theme) {
                 Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
@@ -623,16 +634,38 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 Theme.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
             },
         )
-        paint(Ground.before(ground, theme, night()))
+        turn()
     }
 
-    private fun keptGround() = if (kept.contains("color")) Ground(kept.getInt("color", 0), kept.getBoolean("dark", false)) else null
-    private fun keep(ground: Ground) = kept.edit().putInt("color", ground.color).putBoolean("dark", ground.dark).apply()
+    /**
+     * The page has said another theme or palette, or the system's look changed: what stands goes over to the new colors as the
+     * page does, and at once where the system's animations are off or nobody sees it.
+     */
+    private fun turn() {
+        val to = kept.look
+        if (to == fade.to) return
+        fade.go(to, AnimationUtils.currentAnimationTimeMillis(), isSeen && Motion.animates())
+        // Of pages in the colors before.
+        pictures.drop()
+        if (!fades) step()
+    }
 
-    private fun paint(ground: Ground) {
-        this.ground = ground
-        paint(activity, ground)
-        tints.to(Tints.Tint(ground.color, Look.of(ground.dark).bar), isSeen)
+    private fun step() {
+        val now = AnimationUtils.currentAnimationTimeMillis()
+        paint(fade.at(now))
+        fades = !fade.isOver(now)
+        if (fades) root.postOnAnimation(::step) else camera.shootLater()
+    }
+
+    private fun paint(look: Look) {
+        paint(activity, look, start)
+        root.setBackgroundColor(look.ground)
+        // Where the app keeps the edges free the page's ground is the holder's, also while it is moved.
+        holder.setBackgroundColor(look.ground)
+        page.view?.setBackgroundColor(look.ground)
+        bottomBar.paint(look)
+        notices.shown?.paint(look)
+        message.paint(look)
     }
 
     // ---- Back
@@ -684,12 +717,16 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         private const val STATE = "page"
         /** The web's bar over the keyboard, in dp. */
         private const val EDITING = 56
+        private const val PICTURES = 4
+        /** For one picture, in milliseconds. */
+        private const val SLOW = 100L
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
-        fun paint(activity: Activity, ground: Ground) {
-            activity.window.setBackgroundDrawable(ColorDrawable(ground.color))
+        /** [start]: what may lie over that ground. */
+        fun paint(activity: Activity, look: Look, start: StartScreen?) {
+            activity.window.setBackgroundDrawable(ColorDrawable(look.ground))
             val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            activity.window.insetsController?.setSystemBarsAppearance(if (ground.dark) 0 else dark, dark)
+            activity.window.insetsController?.setSystemBarsAppearance(if (look.dark || start?.isGround == true) 0 else dark, dark)
         }
     }
 }

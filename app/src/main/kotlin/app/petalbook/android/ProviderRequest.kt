@@ -26,13 +26,7 @@ class ProviderRequest(private val origin: String, attempt: String, provider: Str
     )
 
     fun read(answer: String): Answer {
-        if (answer.length > Origin.MOST || !answer.startsWith("$callback?") || '#' in answer) return Answer.Foreign
-        val all = try {
-            answer.substringAfter('?').split('&').map { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
-        } catch (_: IllegalArgumentException) { return Answer.Foreign }
-        if (all.groupBy { it.first }.any { it.value.size > 1 }) return Answer.Foreign
-        val said = all.toMap()
-        if (said["iss"] != origin) return Answer.Foreign
+        val said = parts(origin, answer) ?: return Answer.Foreign
         val error = said["error"]
         // The server no longer knows the sign-in, and so not its state.
         val given = said["state"] ?: return if (error == "expired") Answer.Refused(error) else Answer.Foreign
@@ -43,6 +37,16 @@ class ProviderRequest(private val origin: String, attempt: String, provider: Str
 
     companion object {
         const val CALLBACK = "/app/callback/android"
+
+        /** What stands in [address], where that is exactly the server's way back into the app. Null: it is something else. */
+        fun parts(origin: String, address: String): Map<String, String>? {
+            if (address.length > Origin.MOST || !address.startsWith("$origin$CALLBACK?") || '#' in address) return null
+            val all = try {
+                address.substringAfter('?').split('&').map { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+            } catch (_: IllegalArgumentException) { return null }
+            if (all.groupBy { it.first }.any { it.value.size > 1 }) return null
+            return all.toMap().takeIf { it["iss"] == origin }
+        }
 
         private fun random() = coded(ByteArray(32).also(SecureRandom()::nextBytes))
         private fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())

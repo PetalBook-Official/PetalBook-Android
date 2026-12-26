@@ -24,7 +24,11 @@ sealed interface Call {
     data object Info : Call
     data class OpenOutside(val url: String) : Call
     data class SetTheme(val theme: Theme) : Call
+    /** `theme.colors`: both forms of the palette that is chosen in the web. */
+    data class SetColors(val palette: Palette) : Call
     data object Ready : Call
+    /** The page has something to show. */
+    data object Shown : Call
     data class Bar(val bar: NavBar) : Call
     data class Choose(val entry: String, val choices: List<MenuChoice>) : Call
     data class SetBack(val state: BackState) : Call
@@ -49,9 +53,6 @@ sealed interface Call {
 
     /** Of the app's own script, not of the contract: a new document is there. */
     data object Starts : Call
-
-    /** Of the app's own script: the color of the page's ground. */
-    data class Painted(val ground: Ground) : Call
 
     /** Of the app's own script: the page got the event `nav.back` of this press, in time. */
     data class WentBack(val press: Int) : Call
@@ -84,7 +85,7 @@ sealed interface Call {
     companion object {
         /** What the page is told it may call. */
         val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
-            "shell.info", "link.openExternal", "theme.set", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
+            "shell.info", "link.openExternal", "theme.set", "theme.colors", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.send", "menu.choose")
         val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
 
@@ -92,9 +93,11 @@ sealed interface Call {
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
             "shell.info" -> Info
             "app.ready" -> Ready
+            "app.shown" -> Shown
             "document.starts" -> Starts
             "link.openExternal" -> OpenOutside(payload["url"] as? String ?: throw Refusal.denied())
             "theme.set" -> SetTheme(Theme.of(payload["mode"]) ?: throw Refusal.denied())
+            "theme.colors" -> SetColors(Palette.read(payload))
             "nav.layers" -> Layers(payload["open"] as? Boolean ?: throw Refusal.denied())
             "nav.back.state" -> SetBack(BackState(does(payload["does"]), payload["asks"] as? Boolean ?: throw Refusal.denied()))
             "nav.page" -> Page(page(payload), slide(payload))
@@ -129,7 +132,6 @@ sealed interface Call {
             "field.entered" -> FieldEntered
             "storage.cleared" -> StorageCleared
             "session.said" -> SessionSaid(payload["over"] as? Boolean ?: throw Refusal.denied(), payload["why"] as? Boolean ?: throw Refusal.denied())
-            "document.painted" -> Painted(ground(payload))
             else -> throw Refusal.unsupported()
         }
 
@@ -155,14 +157,13 @@ sealed interface Call {
 
         private fun page(payload: Map<String, Any?>): PageEntry {
             fun name(of: String) = (payload[of] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied()
-            val isPrivate = payload["private"]
-            if (isPrivate != null && isPrivate !is Boolean) throw Refusal.denied()
             return PageEntry(
                 key = name("key"),
                 scroll = (payload["scroll"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied(),
                 scope = name("scope"),
-                isPrivate = isPrivate == true,
+                isPrivate = flag(payload, "private") == true,
                 index = (payload["index"] as? Int)?.takeIf { it >= 0 },
+                isRoot = flag(payload, "first") == true,
             )
         }
 
@@ -189,12 +190,6 @@ sealed interface Call {
                 canCreate = payload["canCreate"] as? Boolean ?: throw Refusal.denied(),
                 room = room as Boolean?,
             )
-        }
-
-        private fun ground(payload: Map<String, Any?>): Ground {
-            val (red, green, blue) = listOf("r", "g", "b").map { (payload[it] as? Int)?.takeIf { v -> v in 0..255 } ?: throw Refusal.denied() }
-            // Which of the two it is goes by how bright it is: the icons of the status bar have to be seen on it.
-            return Ground((0xFF shl 24) or (red shl 16) or (green shl 8) or blue, red * 0.299 + green * 0.587 + blue * 0.114 < 128)
         }
     }
 }

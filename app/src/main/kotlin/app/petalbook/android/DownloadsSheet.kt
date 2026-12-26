@@ -25,8 +25,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** The list of downloads, at the lower edge of the window. */
-class DownloadsSheet(private val activity: Activity, private val downloads: Downloads, private val ground: Ground, private val open: (Download) -> Unit, private val share: (Download) -> Unit, private val closed: () -> Unit) {
-    private val look = Look.of(ground.dark)
+class DownloadsSheet(private val activity: Activity, private val downloads: Downloads, private val look: Look, private val open: (Download) -> Unit, private val share: (Download) -> Unit, private val closed: () -> Unit) {
     private val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val clear = button(R.string.downloads_clear, null) { downloads.forgetEnded() }
@@ -80,7 +79,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             override fun onMeasure(width: Int, height: Int) = super.onMeasure(width, if (MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED) height else MeasureSpec.makeMeasureSpec(maxOf(0, MeasureSpec.getSize(height) - under), MeasureSpec.AT_MOST))
         }.apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(ground.sheet); val r = dp(14).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+            background = GradientDrawable().apply { setColor(look.sheet); val r = dp(14).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
             addView(text(18f, look.text).apply {
                 setText(R.string.downloads)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -220,10 +219,10 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
     }
 
     private fun dp(value: Int) = activity.dp(value)
-    private val ripple get() = look.text and 0x00FFFFFF or 0x1F000000
+    private val ripple get() = look.pressed()
     private fun text(size: Float, color: Int) = TextView(activity).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(color) }
 
-    private fun button(words: Int, of: String?, act: () -> Unit) = quietButton(activity, ground, words, of, act)
+    private fun button(words: Int, of: String?, act: () -> Unit) = quietButton(activity, look, words, of, act)
 
     companion object {
         fun words(why: Download.Why?) = when (why) {

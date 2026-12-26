@@ -7,7 +7,7 @@ import android.view.animation.PathInterpolator
 
 /**
  * The times and curves of all that the app itself moves: Core's docs/design/motion.md, and so the same as the web's beside it.
- * What only a resource can move has them in `res/values/motion.xml` and `res/interpolator`. `MotionTest` holds both.
+ * What only a resource can move has them in `res/values/motion.xml` and `res/interpolator`, the mark of the start in `res/drawable/start_motion.xml`. `MotionTest` holds both.
  */
 object Motion {
     /** Color, fades, and what leaves. */
@@ -25,6 +25,11 @@ object Motion {
     val MOVE = Curve(0.32, 0.72, 0.0, 1.0)
     /** Fades: CSS's `ease-out`. */
     val OUT = Curve(0.0, 0.0, 0.58, 1.0)
+    /** A whole screen. */
+    val PAGE = Curve(0.4, 0.0, 0.2, 1.0)
+
+    /** The start screen goes (docs/design/apps.md §7.10). With the system's animations off too: it then only fades. */
+    val START_LEAVES = Timing(SINK, PAGE)
 
     /** A menu grows from so much of its size, and shrinks to so much as it goes. */
     const val MENU_FROM = 0.6f
@@ -69,7 +74,7 @@ enum class Moving(private val timing: Timing) {
     /** The notice that the page could not be loaded, and the page that takes its place. */
     FAILURE_COMES(Timing(Motion.FAST, Motion.OUT)),
     FAILURE_GOES(Timing(Motion.FAST, Motion.OUT)),
-    /** The colors of another theme. */
+    /** The colors of another theme or palette. */
     THEME(Timing(Motion.BASE, Motion.OUT));
 
     /** Null: there is no motion, and what would come after it is done at once. */

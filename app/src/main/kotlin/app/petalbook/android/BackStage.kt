@@ -78,6 +78,7 @@ class BackStage(
     }
 
     override fun begin(edge: BackGesture.Edge, asks: Boolean): BackGesture.Hold {
+        if (!pictures.leadsBack) return BackGesture.Hold.NO.also { clear() }
         val before = pictures.before(size())
         val isWide = root.width >= Edges.WIDE * activity.resources.displayMetrics.density
         val next = BackMotion.of(isWide, ValueAnimator.areAnimatorsEnabled(), asks, before != Pictures.Before.Unknown)

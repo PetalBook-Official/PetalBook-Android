@@ -2,8 +2,8 @@
 
 [简体中文](checks.zh-CN.md)
 
-On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Tried with the Core commit in `core.json`
-(`14e8bf2a`) and packages made with Gradle: the windows of all sizes, the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
+On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. The bar as it is now, a capsule, was looked at with Core `66072cdc`, the commit in `core.json`:
+[The capsule](#the-capsule). What is said of the bar everywhere else was seen before it had that shape. Tried with Core `14e8bf2a` and packages made with Gradle: the windows of all sizes, the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
 downloads. With `8b79bdf2`: three backs at once, a page that is busy, back right after a page was opened, and the lists with the keyboard. The answers that are late, missing or `stayed` were tried with `845ceeb3`, which is the same in
 both; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
 
@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 242, all passed; and 12 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 424, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -24,6 +24,25 @@ Packages made with Gradle were looked at again on Android 17 (WebView 149) and A
 a document, both light and dark, and the keyboard; on Android 17 also the icon, turned, unfolded, a low window, density,
 text size and language, and later back, with the finger and without. The rest below was seen before that, with the code compiled without Gradle and without the small
 changes lint asked for.
+
+## The capsule
+
+With Core `66072cdc` and a debug package made with Gradle, on one emulator: Android 17 (API 37.2), WebView 149, 1080 px wide at 420 dpi, on a busy computer.
+`tools/checks/capsule.mjs` for the second and third row, presses and pictures for the rest.
+
+| What | Result |
+|---|---|
+| Home, light and dark, with gestures | The chosen entry begins 53 px from the left edge and the last ends 53 px from the right one. `insets.bottom` is 104: the system's 24 and 80 for the bar. The page does not move sideways |
+| A language written from the right, also turned with the three buttons at 320 dp | The same place, with the entries the other way round |
+| A press beside the capsule, three places | The page's |
+| With the three-button bar | The capsule stands above the buttons, `insets.bottom` is 128 |
+| Windows of 320 and 701 dp | At 320 dp all five names fit; at 701 dp the capsule is 480 dp wide and in the middle. `insets.bottom` is 104 and 112 |
+| A window of 841 dp, a document | No bar; `insets.bottom` is the system's alone |
+| Back from Notifications and from Me, by the key and by the finger | Home, with the app in front and Home chosen |
+| Back at Home, by the key and by the finger | The app goes to the background, and is at Home when it is opened again |
+| Back from the settings and from a note, by the finger | The page before |
+| Android 11, WebView 140 to 148, a real phone, a screen with round corners | **Not tested** with the capsule; the place at round corners is held by `BarPlaceTest` alone |
+| Films of the capsule: with its page, in the search, with the keyboard, the chosen entry as it changes | **Not tested** |
 
 ## On emulators
 
@@ -146,7 +165,10 @@ The provider is made up (`tools/dev-server/provider.mjs`), and App Links were sw
 | A cookie of one person and the app's credential of another | The cookie's person goes on. Signing out ends both on the server |
 | A provider, in an Auth Tab (on Android 11 in the plain browser); closed and tried again; Android takes the app's window away meanwhile | Signed in, also after another start; closed, the page is as before. Before `55b941a` a plain browser on Android 11 kept the way back for itself |
 | The same in a Custom Tab of Chrome's, with a build that leaves the Auth Tab out (Android 17) | With a tap at the provider signed in. **Without one, as for somebody who is signed in there already, Chrome stays on the server's return page and the app waits** ([why](shell.md#over-another-site)) |
-| A return with no sign-in open, with a wrong or no `state`, at another path, a refusal with a wrong `state`; the right one a second time, and after signing out | Nothing changes |
+| A return with a wrong or no `state` while a sign-in is open, also a refusal; a return at another path or with another server as `iss` | Nothing changes. An open sign-in stays open, with the browser in front |
+| With `f877758`, a return with no sign-in open and nobody signed in: the button on the server's return page, with the app ended before and with it running; an Auth Tab that was open when the app was ended (Android 17); a Custom Tab and the plain browser in the same case | The app comes to the front, in one window, and says for six seconds that this sign-in is no longer valid. The page is not loaded anew. Three more returns at once: still one message. After a start of the app the first seconds of the message pass while the page is still loading |
+| The same with somebody signed in, with a text that was not sent; and with the app ended before | The app comes to the front without a message. Where it was running, the text and the page are as they were, and the server is not asked for a sign-in |
+| Somebody signs in while the words are still there: the first person of a fresh app, then the same one again (Android 17; Android's setting for the time to act made the words stay for a minute) | The words are there with the password typed, and gone once the person is signed in, 12 to 17 s after they came. Before, only a sign-in of another person took them away |
 | No browser on the phone | The page says that single sign-on did not work; a password does |
 | A server without a sign-in for apps | The page's own session, as before. For a provider the app says that it does not support this way yet |
 | The page's session gone while it is open; started without a network | Made anew under the page; "PetalBook cannot be reached", and signed in once the network is back |
@@ -179,6 +201,7 @@ No password, access token, refresh token, session or secret of a sign-in was in 
 | The browser opens: `WindowManagerShell`, `WindowManager` (buffer `system`), once `TopTaskTracker`. The provider's address, with `state`, the attempt's number and the hash of PKCE | System UI, the system server, the launcher | **Still open**, for ten minutes at most | Not for getting into the person's account: the code is given out to the browser alone, and to exchange it takes the PKCE verifier and the secret of the sign-in, which only the app's memory has. Whoever reads it at that moment could sign in at the provider themselves and hand that return to the app: the person would then be in a stranger's account. PKCE does not stop this, as its hash is in the same address |
 | A return through a Custom Tab: `TopTaskTracker`, `WindowManagerShell`, `WindowManager`. The address with `code` and `state` | The same as above | The first two **about half a second before the app uses the code**, the third at about that moment | Nothing by itself: to exchange the code takes the PKCE verifier and the secret of the sign-in. Accepted for the first version |
 | A return is opened by hand: the same three and `adbd`. The address with `code` and `state` | The same, and adb, from the command of the check | Used: it was the check that sends a return a second time | Nothing. The server takes a code once, and the app a `state` once |
+| A return through a Custom Tab after the app was ended: the same lines as for a Custom Tab | The same | Never used: it expires on the server | Nothing: the PKCE verifier and the secret of the sign-in went with the app's memory |
 
 These are the lines of Android 17. With an Auth Tab a real return is not in the log, as the address does not travel as an intent. Android 11 shortens addresses in these lines: neither a `state` nor a `code` was in its log, also not with a return through the plain browser.
 Another app cannot read these lines: Android shows each app only its own. adb can, and a bug report holds them; by the time somebody opens that, both values are used up or have expired.
@@ -298,6 +321,93 @@ In 3 more openings with the repair the app stayed open all the time: neither cam
 in 10 openings before the event and 10 with it. With so few, one of ten and four of nine may be chance. The system says that height to
 any app: it is in the window's insets, 2095 of 2400 of its pixels, until the keyboard stands.
 
+### The start of the app
+
+Not tried on a real phone. With `tools/checks/start.mjs`: the icon is pressed in the launcher, the screen is filmed, and each picture of the film is looked at. Core
+`9cc2cd64`, for the first two rows and the last three `5b9a039f` or `9f8cf88b`. Other work kept the computer busy at the same time, so times are far longer than on a
+phone, and what was timed is not given as a measure. A build with log lines said what took the mark away.
+
+Android 17, WebView 149:
+
+| What | Result |
+|---|---|
+| Cold, five times | Launcher, the red ground, the bud, the leaves, the mark at rest. No picture of another colour between. The motion begins after the system has handed its own screen over, each time |
+| Dark, twice | The same red. The films end while the mark still stands |
+| A page that takes 2.5 s for each answer | The mark stands until the page is there, then fades over it |
+| A server that never answers | The mark leaves by `app.shown`, over the words that it takes long and a button. Then the page that says the app cannot be reached, with nothing blank before it |
+| The system's animations off | The whole mark from its first picture on, then the fade |
+| Back from the background | The page as it was, no mark |
+| The page's process ends once | The mark stays, the page is loaded again, says `app.shown`, and the mark leaves by it. Tried with 60 s in place of the ten, as the emulator needs longer than that for loading twice |
+| It ends twice | The page that says it could not be loaded, and the mark gives way to it |
+| The window is made anew in the middle | The mark stands in the new one at rest, and leaves by the new page's `app.shown` |
+| No camera cutout and six shapes of one, upright and on the side | The ground to every edge, the mark in the middle. In 2 of 14 pictures the emulator had not turned as asked, so *none* on its side and *tall* upright are missing |
+| A fold: started folded and open; opened and folded while the mark stands | The ground to every edge and the mark, 96 × 108 dp, in the middle of the window each time; the motion begins once for each start. The steps between the two sizes were not filmed |
+| A tablet, both ways up; windows of 320 × 220 and 411 × 700 dp on it | The same. The smaller one was asked for as 200 × 200 |
+| A question of the system over the mark | None can come: the app asks Android for no permission |
+| Pressed three times while the mark stands, on the page and on the bar | The page hears nothing. In the same places afterwards it hears all three |
+| Back while the mark stands | Leaves the app |
+| A question of the page; a WebView that is too old; signed out | The mark still stands under the question; it gives way to the page that asks for an update; it fades over the page for signing in |
+
+Started by `adb`, by an intent of another app and from the list of recent apps after the process had ended, the system showed a screen of its own
+on Android 17 as well, and handed it over: the same as from the launcher. A start without one was not found, so it was made up, one film each: a build that is not told
+of the system's screen sets out 0.3 s after its first picture, and one that hears of no picture either sets out by the 1.5 s; both from the beginning, with the bud.
+
+Android 17 with the sign-in for apps in it: cold and by each of those ways, signed in, and cold signed out: the same as above. Four cold starts each in turns with a build
+that has no mark, at a load of 4 to 6: the web view is there after 2.4 s instead of 1.6, later in each pair, by 0.7 to 1.1 s, as it waits for the motion's first
+picture. When the page says `app.shown` varied by more than that: in two pairs it was sooner with the mark, in two later.
+
+Android 11, WebView 147. The first four rows with the order that is in the app now, the others with the one before it, in which only the motion began earlier:
+
+| What | Result |
+|---|---|
+| Cold, light and dark | Launcher, the red ground, the bud, the leaves, the mark at rest, the page. No picture of another colour between |
+| Started by `adb`, by an intent of another app, from the recent apps after the process had ended | The same |
+| Signed out | It fades over the page for signing in |
+| The system's animations off | The whole mark at once, then the fade |
+| No network; a server that never answers | The page that says the app cannot be reached; for the silent server the mark leaves after ten seconds, over what the page has until then |
+| Back, and three presses while the mark stands | As on Android 17 |
+| The page's process ends once and twice | As on Android 17 |
+
+**Left and opened again,** both versions of Android: left once the start is over, the page is there and no mark; left while the mark stands, or as soon as
+it has gone, the mark at rest or the page. Leaving in the middle of the fade itself was not hit. Two things are seen for a moment on coming back, and `main` before this
+change (`905e52f`) has both. One film of each build; to see it: open the app, wait for the page, go to the home screen, press the icon.
+
+| | This | `main` |
+|---|---|---|
+| Android 11: under the system's own picture of the app, which fades, the page's place is empty; the bar is there | about 0.35 s | about 0.35 s |
+| Android 17: the bar fades and is there again, the page goes on under it | gone for about 0.5 s | about 0.7 s |
+
+**On Android 11 the page comes first, and the motion later.** The system fades its own screen out after the window's first picture and does not say so.
+At first the motion began at once, and nobody saw the bud grow: the mark only faded in, almost finished. There are two ways to put that right: page and motion
+both wait for 300 ms, or the page is made at once and the motion waits. Making the page holds the main thread, so in the second way the motion sets
+out only when that is over, and the ground stands empty for longer. Cold starts in turns on an emulator with other work on the computer, medians in ms, from
+the system's own entry of the start (the mark first seen: in the film, from the press):
+
+| | Before | Both wait | Page first |
+|---|---|---|---|
+| **6 starts each,** load of the computer | 5.8 | 5.6 | 4.9 |
+| The page begins, after the first picture | 668 | 1184 | 708 |
+| The mark is first seen | 1030, almost finished | 1447 | 1730 |
+| The mark is gone | 6979 | 7424 | 7401 |
+| **8 starts each,** without a pause that only the debug build has: load | 11.4 | | 10.4 |
+| The page begins, after the first picture | 911 | | 832 |
+| The mark is first seen | 1382, almost finished | | 2509 |
+| Longest gap between two pictures of the motion | 64, in 2 or 3 pictures | | 110, in 6 |
+| The mark is gone | 10486 | | 10771 |
+| **4 starts each,** the same, less other work: load | 5.1 | | 5.1 |
+| The page begins, after the first picture | 638 | | 644 |
+| The mark is first seen | 1059, finished | | 2093 |
+| The mark is gone | 7994 | | 8685 |
+
+In the first 14 pairs *page first* was slower than *before* 7 times and quicker 7 times, by 16 ms in the median; in the last four it was slower 3 times,
+by 0.6 s in the median. Over all 18 that is about 0.1 s. Single pairs differ by seconds, and four are few, so whether it costs time is open. The app has *page first*. On a phone all of this is far shorter, but how much was not measured: should the ground stand empty for too long there, the
+other way is the one to take (`StartScreen.waitForTheSystem`: `tell` only with the motion).
+
+In two films of an earlier build, in which the mark set out while the system's screen was still there, a black strip as high as the status
+bar was seen for a moment. It was in none of 24 films after that was put right, and its cause is not known.
+
+**Not proven:** how smooth the motion is and what it costs in time on a phone, how much later the page comes there than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is).
+
 ### With the finger
 
 Android 17, WebView 149, with injected touches.
@@ -350,6 +460,29 @@ WebViews. 140.0.7339.0 and 147 draw them all. So the app asks for 140.
 
 **Known in Core:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
 being repaired there.
+
+### The colors of the palette
+
+With Core `66072cdc`. The first rows are what the unit tests hold; the later ones were seen on one emulator, Android 17 (API 37.2) with WebView 149, on a busy
+computer, by `tools/checks/palette.mjs` and in single pictures. "Two others" are the first two palettes the settings offered beside the default.
+
+| What | Result |
+|---|---|
+| The message: a form missing or one too many, a form that is no set of colors, each of the ten names missing, one name too many, 28 ways to write a color wrongly, large letters among them, in each of the twenty places (`PaletteTest`, `CallTest`) | `denied`, and nothing is taken |
+| The default palette against what the app had written in it (`PaletteTest`) | The same in 16 of 20 places. The four: the quieter text beside the bar is the bar's own (`#6b6b6b` for `#737373`, `#a3a3a3` for `#a1a1a1`), a filled button's text in the light form is `#fafafa` for `#ffffff`, and the dark petal color is `#ef86a0` for `#ee86a0` |
+| What was kept, read at a start; nothing kept, or something that is not whole (`PaletteTest`, `LookTest`) | The colors as they were said; else the default |
+| Light or dark by `theme.set` and the system (`LookTest`) | The form that was chosen; with `system` the system's |
+| A change: its time, the way of each color, from light to dark, turned round halfway, the system's animations off (`LookTest`) | 200 ms, `ease-out`, every color between the two from the first picture to the last; from where it is; at once |
+| Names, icons and the count on the bar in the default palette (`BottomBarTest`) | At least 4.5:1, and 3:1 for the count's ground. Other palettes are Core's to hold (`appColors.test.ts`), by pairs of its own |
+| Unit tests in all | 424, all passed. What is kept is written and read by Android (`KeptLook`), which no unit test reaches |
+| The default palette and two others, light and dark, pressed in the settings | The twenty colors that the page says are kept, and the page and the edges have them |
+| Home with each of them, light and dark | Capsule, chosen entry, count and the ground behind have the palette's colors, the icons of the status bar can be read |
+| The app stopped and started again with another palette than the default | The start is magenta as ever; then the page and the bar are in the palette, without a choice being made again |
+| The system from light to dark and back, and the system's animations off | Changed back, the page and what is kept are as before; with the animations off the colors are accepted. What is seen in between is in the films alone, see below |
+| Seven wrong messages, light and dark | `denied` each time, and what is kept is the same as before |
+| Whether the app's change begins in the same picture as the page's, and whether anything flashes at the end of the start | **Not tested:** the films were made and not looked through |
+| Android 11, WebView 140 to 148, a real phone | **Not tested** |
+| After a sign-out, and with somebody else signed in | **Not tested** |
 
 ## The engine, before it is in the app
 
@@ -447,6 +580,6 @@ For signing in, the server is PetalBook's own, in accounts mode with `--public-u
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,
-`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh` and `sizes.mjs <check>…`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
+`slow.mjs`, `start.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh`, `sizes.mjs <check>…` and `palette.mjs`, which makes films. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
 what they found to `results.jsonl`, beside the pictures. `scripts/dev-server.sh off` ends the debug builds' talk to this
 computer.

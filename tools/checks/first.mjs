@@ -6,7 +6,12 @@ start()
 let p = await page()
 await p.until('the interface', () => !!window.petalbookShell && document.querySelector('#root')?.childElementCount > 0)
 await sleep(3000); shot(`${name}-first`)
-note('sign in', { status: await p.run(async () => (await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier: 'admin', username: 'admin', password: 'petalbook-admin' }) })).status) })
+// As the page's own form does it: the app hears first that a sign-in begins, and without that the server's answer is 409.
+note('sign in', await p.run(async () => {
+  const begun = await window.petalbookShell.call('account.signIn', {})
+  const body = JSON.stringify({ identifier: 'admin', username: 'admin', password: 'petalbook-admin' })
+  return { begun, status: (await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status }
+}))
 p.close(); stop(); start(HOME); await sleep(2000); p = await page(); await atHome(p); await sleep(2500)
 await p.run(() => [...document.querySelectorAll('button')].find((b) => /^(Skip|跳过)$/.test(b.textContent))?.click()); await sleep(2000)
 await p.run(() => { window.__mark = 1 })

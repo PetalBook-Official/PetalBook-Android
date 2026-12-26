@@ -25,6 +25,7 @@ class MotionTest {
         assertEquals(Motion.RISE, time("motion_rise"))
         assertEquals(Motion.SINK, time("motion_sink"))
         assertEquals(Motion.MOVE, curve("interpolator/ease_move.xml"))
+        assertEquals(Motion.ENTER, curve("interpolator/start_curve.xml"))
         for ((file, time) in listOf("anim/sheet_comes.xml" to "motion_rise", "anim/sheet_goes.xml" to "motion_sink")) {
             assertEquals("@integer/$time", of(file, "android:duration"))
             assertEquals("@interpolator/ease_move", of(file, "android:interpolator"))

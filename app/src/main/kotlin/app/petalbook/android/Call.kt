@@ -143,7 +143,7 @@ sealed interface Call {
                 "back" -> false
                 else -> throw Refusal.denied()
             }
-            return Slide(opens, (payload["began"] as? Long)?.takeIf { it > 0 } ?: throw Refusal.denied())
+            return Slide(opens, (payload["began"] as? Long)?.takeIf { it > 0 } ?: throw Refusal.denied(), Pace.of(payload["ms"], payload["curve"]))
         }
 
         private fun does(does: Any?) = when (does) {

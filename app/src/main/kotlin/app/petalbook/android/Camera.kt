@@ -37,12 +37,12 @@ class Camera(
         })
     }
 
-    /** [slides]: the page may draw its own way in. Under a picture of ours it does not. */
-    fun isElsewhere(other: Boolean, slides: Boolean) {
+    /** [slides]: the page may draw its own way in, and has ended it after that many milliseconds. Null under a picture of ours, where it does not. */
+    fun isElsewhere(other: Boolean, slides: Long?) {
         if (other) {
             isNew = true
             visit++
-            isClearIn(if (slides) COMES else FADES)
+            isClearIn(if (slides != null) slides + LATER else FADES)
         }
         shootLater()
     }
@@ -85,8 +85,8 @@ class Camera(
     companion object {
         /** Of the window's width and height: a picture is seen for a moment, and takes a quarter of the memory. */
         private const val PART = 2
-        /** A page that slides in stands by then: Core's `web/src/components/ui/slide.ts` ends it after 640 ms at the latest. */
-        private const val COMES = 650L
+        /** What the end of a slide may take to be seen. */
+        private const val LATER = 10L
         /** What fades out over the page is gone. */
         private const val FADES = 350L
         private const val RESTS = 50L

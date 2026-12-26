@@ -60,7 +60,8 @@ it and reports every press, also of the entry that is on. It never selects one b
 names and icons come from Core's `navEntries.json` in the package; an app without that file has no bar and does not list
 `nav.bar`, and the web then draws its own.
 
-- It shows where the page is narrower than 768 dp, no keyboard is up, and the web asks for it.
+- It shows where the page is narrower than 768 dp and the web asks for it. The page says which entry is marked, 搜索 as well while the search is open. The keyboard lies over it: the bar stays where it
+  is, is not pushed up, and is found neither by a screen reader nor by a key while it is covered.
 - `room` in `nav.bar`: with `false` the page is told of the system's bar alone, with `true` the height of the bar counts
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
 - The names are in the system's language. The web's are in the account's; the two can differ.
@@ -82,7 +83,8 @@ fully seen after the first fifth of that, and the one before is gone by then (`P
 is there at once.
 
 Where the web slides one page over another, and one of the two has no bar, the bar goes with the page it belongs to, as Core's
-own bar does in a browser (`BarSlide`): 320 ms, `cubic-bezier(0.32, 0.72, 0, 1)`. Under a page that is opened it gives way by a
+own bar does in a browser (`BarSlide`). How long and by which curve the page says itself (`ms`, `curve`; `Pace`). Where it says neither, or what cannot be (`ms`
+outside 100 to 1000, not four numbers, a first or third one outside 0 to 1), it is 320 ms and `cubic-bezier(0.32, 0.72, 0, 1)`. Under a page that is opened it gives way by a
 third of the width, 10 % darker, and is seen as far as that page does not cover it; back is the same the other way round. The bar
 of a page that comes in over a document moves the whole width with it. Turned round halfway it goes on from where it is. Between
 two pages that both have it, it stays. `nav.page` says which way a page goes and when it began (`how`, `began`); where it says neither,
@@ -92,8 +94,8 @@ slow: the bar starts with the web view's first new picture after it, and moves o
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or
 out over the window's lower edge. With the system's animations off it is there or gone at once. Under the keyboard it
-stands still: that moves over it and off it (`BarMove`). The page takes the bar away while one types, and asks for it again
-only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
+stands still: that moves over it and off it (`BarMove`). In the search the page leaves the bar there, with 搜索 marked. On other
+pages it takes the bar away while one types, and asks for it again only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
 back as the keyboard begins to go, if the page wanted it before and has not opened another page or a dialog since. If the
 page has not asked for it 2 seconds after the keyboard has gone, the bar goes again (`BarWish`). The names have at least 4.5:1 against the ground and the icons 3:1; `BottomBarTest` counts it.
 
@@ -218,7 +220,7 @@ What counts is what the page had said when the finger came down: a touch can clo
 | `web` | The page's own layer. The app sends `nav.backing`, and the last progress again every 300 ms while the finger rests |
 | `shell` | The page, off a picture of the page before. The finger's own place is used; the system's progress comes some 150 ms after it |
 | `shell`, no picture of the page before | The page, a small part of the way, over a plain ground |
-| `shell`, no picture of the page itself | Nothing: it would be blank once the finger lets go. So it is in the first 0.65 s of a page, which may still slide in, and for one that shows a secret; and for a finger that comes down within 1 s of a tap, as that may have opened a page that has not said so yet. `nav.back` goes without `began`, and the page draws its own way back. Until that is done nothing else goes with a finger: 0.65 s after `arrived`, 4 s at the most |
+| `shell`, no picture of the page itself | Nothing: it would be blank once the finger lets go. So it is while a page may still slide in (twice its `ms`: 0.8 s with 400), and for one that shows a secret; and for a finger that comes down within 1 s of a tap, as that may have opened a page that has not said so yet. `nav.back` goes without `began`, and the page draws its own way back. Until that is done nothing else goes with a finger: twice the `ms` of the page after `arrived`, 4 s at the most |
 | `shell`, `asks` | The page, 16 dp at most, and back to its place |
 
 From 768 dp on nothing goes sideways: the page fades. With the system's animations off nothing is drawn at all, and
@@ -247,7 +249,7 @@ everything away that lies over the page.
 ### Pictures of pages
 
 `Pictures` keeps at most five, at half the width and height, in memory only: 2.5 MB each on a phone. One is taken when a page has
-come to rest and when a finger comes down, but not in the first 0.65 s of a page, which may still slide in, nor with the keyboard up or a layer open. All are dropped when `scope`
+come to rest and when a finger comes down, but not while a page may still slide in (twice its `ms`), nor with the keyboard up or a layer open. All are dropped when `scope`
 or the size of the window changes, and when the app goes to the background. Light and dark, the language and the person are
 all in `scope`.
 

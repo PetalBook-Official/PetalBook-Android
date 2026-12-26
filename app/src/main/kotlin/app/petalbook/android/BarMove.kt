@@ -22,10 +22,14 @@ enum class BarMove {
             else -> SLIDES
         }
 
-        /** For what the page asks. It takes the bar away while one types, and wants it back as the keyboard goes. */
-        fun asked(visible: Boolean, moves: Boolean, withPage: Boolean) = when {
+        /**
+         * For what the page asks. On some pages it takes the bar away while one types, and wants it back as the keyboard goes; in the
+         * search it leaves it where it is, under the keyboard.
+         */
+        fun asked(visible: Boolean, moves: Boolean, isTyping: Boolean, withPage: Boolean) = when {
             visible && moves -> UNDER_KEYBOARD
             withPage -> WITH_PAGE
+            isTyping -> if (moves) UNDER_KEYBOARD else AT_ONCE
             else -> SLIDES
         }
     }

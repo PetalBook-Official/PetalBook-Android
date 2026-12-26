@@ -17,20 +17,28 @@ class BarMoveTest {
         assertEquals(BarMove.SLIDES, BarMove.of(wasTyping = true, isTyping = false, moves = false))
 
     @Test fun thePageWantsTheBarBackWhileTheKeyboardGoes() {
-        assertEquals(BarMove.UNDER_KEYBOARD, BarMove.asked(visible = true, moves = true, withPage = false))
-        assertEquals(BarMove.SLIDES, BarMove.asked(visible = true, moves = false, withPage = false))
+        assertEquals(BarMove.UNDER_KEYBOARD, BarMove.asked(visible = true, moves = true, isTyping = false, withPage = false))
+        assertEquals(BarMove.SLIDES, BarMove.asked(visible = true, moves = false, isTyping = false, withPage = false))
     }
 
     @Test fun aPageWithoutTheBarLetsItSlideAway() {
-        assertEquals(BarMove.SLIDES, BarMove.asked(visible = false, moves = true, withPage = false))
-        assertEquals(BarMove.SLIDES, BarMove.asked(visible = false, moves = false, withPage = false))
+        assertEquals(BarMove.SLIDES, BarMove.asked(visible = false, moves = true, isTyping = false, withPage = false))
+        assertEquals(BarMove.SLIDES, BarMove.asked(visible = false, moves = false, isTyping = false, withPage = false))
+    }
+
+    @Test fun whatThePageSaysWhileOneTypesIsNotSeen() {
+        // The keyboard comes up over the bar: it is taken away only once it is covered.
+        assertEquals(BarMove.UNDER_KEYBOARD, BarMove.asked(visible = false, moves = true, isTyping = true, withPage = false))
+        assertEquals(BarMove.AT_ONCE, BarMove.asked(visible = false, moves = false, isTyping = true, withPage = false))
+        assertEquals(BarMove.UNDER_KEYBOARD, BarMove.asked(visible = true, moves = true, isTyping = true, withPage = false))
+        assertEquals(BarMove.AT_ONCE, BarMove.asked(visible = true, moves = false, isTyping = true, withPage = false))
     }
 
     @Test fun theBarGoesWithItsPage() {
-        assertEquals(BarMove.WITH_PAGE, BarMove.asked(visible = false, moves = false, withPage = true))
-        assertEquals(BarMove.WITH_PAGE, BarMove.asked(visible = true, moves = false, withPage = true))
-        assertEquals(BarMove.WITH_PAGE, BarMove.asked(visible = false, moves = true, withPage = true))
-        assertEquals(BarMove.UNDER_KEYBOARD, BarMove.asked(visible = true, moves = true, withPage = true))
+        assertEquals(BarMove.WITH_PAGE, BarMove.asked(visible = false, moves = false, isTyping = false, withPage = true))
+        assertEquals(BarMove.WITH_PAGE, BarMove.asked(visible = true, moves = false, isTyping = false, withPage = true))
+        assertEquals(BarMove.WITH_PAGE, BarMove.asked(visible = false, moves = true, isTyping = false, withPage = true))
+        assertEquals(BarMove.UNDER_KEYBOARD, BarMove.asked(visible = true, moves = true, isTyping = false, withPage = true))
     }
 
     @Test fun otherInsetsMoveItAsThePageDoes() {

@@ -37,6 +37,28 @@ class BarWishTest {
         assertEquals(0, changes)
     }
 
+    @Test fun theSearchKeepsTheBarUnderTheKeyboard() {
+        home()
+        wish.layer(true)
+        wish.says(true)
+        wish.keyboardComes()
+        assertTrue(wish.isWanted)
+        wish.says(true)
+        wish.keyboardGoes(moves = true)
+        wish.keyboardIsGone()
+        late()
+        assertTrue(wish.isWanted)
+        // From a document it is without a bar, and stays so.
+        wish.layer(false)
+        wish.isOn("document")
+        wish.says(false)
+        wish.layer(true)
+        wish.keyboardComes()
+        wish.keyboardGoes(moves = true)
+        assertFalse(wish.isWanted)
+        assertEquals(0, changes)
+    }
+
     @Test fun theAnswerToTheKeyboardMayComeAfterItHasGone() {
         home()
         wish.keyboardComes()

@@ -31,7 +31,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
         signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, script("signout.js").replace("__TAKES__", takes.name), origins) else null
-        val calls = if (entries.isEmpty()) Call.names - "nav.bar" else Call.names
+        val calls = if (entries.isEmpty()) Call.names - "nav.bar" - "menu.choose" else Call.names
         val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.events)).replace("__SIGN_INS__", quoted(Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }

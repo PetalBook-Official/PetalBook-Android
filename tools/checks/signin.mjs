@@ -40,6 +40,8 @@ const cookies = async () => (await p.send('Network.getAllCookies')).cookies.map(
 /** How often this device has been cleared. */
 const clearings = () => Number(sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`).match(/"count" value="(\d+)"/)?.[1] ?? 0)
 const step = () => sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`).match(/"signing-out">(\w+)</)?.[1] ?? 'none'
+/** Whether the app was told that what the page keeps of the server's answers is gone. */
+const swept = () => /name="sweeps" value="false"/.test(sh(`run-as ${APP} cat shared_prefs/sign-in.xml 2>/dev/null || true`))
 const endSessions = () => execFileSync('sh', ['-c', process.env.END_SESSIONS], { input: password + '\n', stdio: 'pipe' })
 const server = (what) => p.run(`() => fetch('/api/check/${what}').then((r) => r.status)`)
 /** Without a word to the app. Android 11 does not let the app's own user do it. */
@@ -70,7 +72,13 @@ const signIn = async () => {
   if (clearings() !== before) throw new Error('cleared by a sign-in')
 }
 /** The web shows a new account around: once, and not here. */
-const noTour = async () => { await sleep(2500); if (await p.run(() => /Step 1 of|第 1 步/.test(document.body.innerText))) { await press('^\\|?(Skip|跳过)'); await sleep(1500) } }
+const noTour = async () => {
+  await sleep(2500)
+  if (await p.run(() => /Step 1 of|第 1 步/.test(document.body.innerText))) { await press('^\\|?(Skip|跳过)'); await sleep(1500) }
+  if (await p.run(offers)) { await press('^\\|?(Continue|继续)$'); await sleep(1500) }
+}
+/** The sheet that offers once to keep the personal space here. It is a dialog too, and no question about a sign-out. */
+const offers = () => [...document.querySelectorAll('[role=dialog]')].some((d) => /Keep your pages at hand|离线时也能使用/.test(d.innerText))
 
 const checks = {
   async fresh() { sh(`pm clear ${APP}`); sh(`cmd locale set-app-locales ${APP} --locales en-US 2>/dev/null || true`); await open(); shot('signin-first'); note('first', { at: await p.run(() => location.pathname), text: await words() }) },
@@ -105,9 +113,29 @@ const checks = {
       if (i < 2) { await checks.out() }
     }
   },
+  /** "Keep on this device", and the app ended before the page has done its part; then no network. PLACE. Nothing of the person is shown, and the text is there. */
+  async keptCut() {
+    const answers = () => p.run(async () => {
+      let n = 0
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise((ok, no) => { const asked = indexedDB.open(name); asked.onsuccess = () => ok(asked.result); asked.onerror = () => no(asked.error) })
+        for (const table of db.objectStoreNames) n += await new Promise((ok) => { const asked = db.transaction(table).objectStore(table).count(); asked.onsuccess = () => ok(asked.result) })
+        db.close()
+      }
+      return n
+    })
+    for (const wait of [0, 150, 400]) {
+      await signIn(); await open(`/s/${place.space}/p/${place.page}`); await sleep(4000)
+      await p.run(() => localStorage.setItem('pb.draft.check/kept/words', 'no server has this')); await sleep(9000)
+      const before = await answers(); await p.run(() => window.petalbookShell.call('account.signOut', { keep: true, changes: 'discard' })); await sleep(wait); kill()
+      const cut = step(); away(true); await sleep(1500); const seen = []
+      for (let n = 0; n < 2; n++) { await open(); await sleep(1500); seen.push({ at: await p.run(() => location.pathname), swept: swept(), answers: await answers(), text: await p.run(() => localStorage.getItem('pb.draft.check/kept/words')), words: (await words()).slice(0, 80) }) }
+      away(false); await sleep(4000); note('kept, cut off', { wait, cut, before, seen, isRight: before > 0 && seen.every((s) => s.swept && s.answers === 0 && s.text === 'no server has this') })
+    }
+  },
   async out() {
     await open('/me'); await press('Sign out|Log out|退出登录'); await sleep(1500)
-    if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText))) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }
+    if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText)) || await ifThere(offers)) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }
     if (await ifThere(() => location.pathname !== '/login' && !!document.querySelector('[role=alertdialog],[role=dialog]'))) { shot('signin-out-asks'); note('asks', { text: await words() }); await press('^\\|?(Keep on this device|留在此设备|Sign out|Log out|退出登录)$') }
     await sleep(5000); p.close(); p = await page(); await p.until('sign-in', () => location.pathname === '/login')
     shot('signin-out'); note('signed out', { ...(await session()), step: step(), cookies: (await cookies()).map((c) => c.name), kept: await kept(), tab: await p.run(() => sessionStorage.length), entries: await p.run(() => history.length) })

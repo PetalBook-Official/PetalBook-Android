@@ -68,11 +68,12 @@ class SignIn(
                 kept.getString("of", null), kept.getBoolean("deletes", false), kept.getInt("count", 0),
                 SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("takes", null) } ?: SigningOut.Takes.ALL_BUT_TEXTS,
                 SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("wanted", null) }, kept.getBoolean("discards", false),
+                kept.getBoolean("sweeps", false),
             )
             // Not `apply`: the app may be ended the next moment.
             @SuppressLint("ApplySharedPref", "UseKtx")
             set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name)
-                .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).commit() }
+                .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).putBoolean("sweeps", value.sweeps).commit() }
     })
 
     private fun session() = sessionIn(cookies.getCookie(origin.text))
@@ -137,6 +138,15 @@ class SignIn(
         if (signingOut.step == SigningOut.Step.ASKED) watch()
         if (signingOut.step == SigningOut.Step.WRITING) cleared()
         return false
+    }
+
+    /** At a start: whether what a sign-out has left to do is still wanted. Not once somebody has signed in, nor where that cannot be said now. */
+    fun goesOnSweeping(then: (isNobody: Boolean) -> Unit) = leaver.execute {
+        val isNobody = session() == null && app.isNobody()
+        main {
+            if (!isNobody && (session() != null || app.account.isSignedIn)) signingOut.isFollowed()
+            then(isNobody)
+        }
     }
 
     /** What the server said when it was asked. */

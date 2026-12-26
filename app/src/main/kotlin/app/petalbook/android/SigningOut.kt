@@ -20,7 +20,7 @@ class SigningOut(private val kept: Kept) {
 
     /** What goes of what the page has stored: `account.signOut`, Core's docs/design/apps.md §7.2. */
     enum class Takes {
-        /** `keep: true`: texts stay for the next sign-in here, and so all of it does. */
+        /** `keep: true`: texts stay for the next sign-in here, and so all of its localStorage does, but for the word of who is signed in. The server's answers go all the same ([Sweeping]). */
         NOTHING,
         /** `keep: false`: no text is there that no server has, or the person gave it up. */
         ALL,
@@ -33,11 +33,11 @@ class SigningOut(private val kept: Kept) {
     /**
      * [of]: which session, without being one. [deletes]: by deleting the account. [count]: of the sign-outs so far, to know
      * what was saved before one. [wanted]: one that was asked for and not begun, and what it takes. [discards]: the person has given up
-     * what of the spaces on this device is on no server.
+     * what of the spaces on this device is on no server. [sweeps]: the server's answers that the page keeps are not known to be gone.
      */
     data class State(
         val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0, val takes: Takes = Takes.ALL_BUT_TEXTS,
-        val wanted: Takes? = null, val discards: Boolean = false,
+        val wanted: Takes? = null, val discards: Boolean = false, val sweeps: Boolean = false,
     )
 
     /** What is set is on the disk when the setter returns. */
@@ -66,7 +66,7 @@ class SigningOut(private val kept: Kept) {
     /** The app was ended before it knew. What is on no server was given up, so nothing holds the person any more. */
     @Synchronized fun goesOn(session: String?) {
         if (!discards) return
-        kept.state = kept.state.run { State(Step.CLEARING, markOf(session), count = count + 1, takes = wanted ?: return, discards = discards) }
+        kept.state = kept.state.run { State(Step.CLEARING, markOf(session), count = count + 1, takes = wanted ?: return, discards = discards, sweeps = true) }
     }
 
     /** The app was ended before it knew, and nothing was given up: it has to be asked for once more, and may be refused. What it takes. */
@@ -76,7 +76,7 @@ class SigningOut(private val kept: Kept) {
 
     /** The app itself signs out, now. [session]: what the web view holds. */
     @Synchronized fun begins(session: String?, takes: Takes) {
-        kept.state = State(Step.CLEARING, markOf(session), count = count + 1, takes = takes)
+        kept.state = State(Step.CLEARING, markOf(session), count = count + 1, takes = takes, sweeps = true)
     }
 
     /** It could not. */
@@ -89,8 +89,24 @@ class SigningOut(private val kept: Kept) {
 
     /** Somebody has signed in since: what they type is not among what was given up. */
     @Synchronized fun isFollowed() {
-        if (step == Step.WRITING && takes == Takes.ALL) kept.state = kept.state.copy(takes = Takes.ALL_BUT_TEXTS)
+        // Until it is cleared there may still be the session of the one who has signed out: [isAnothers] is for that.
+        if (step != Step.CLEARING && isOpen) isAnothers()
     }
+
+    /** What the page keeps of the server's answers, and its word of who is signed in, are somebody else's by now: they stay. */
+    @Synchronized fun isAnothers() {
+        kept.state = kept.state.run {
+            if (takes == Takes.NOTHING) copy(step = Step.NONE, of = null, discards = false, sweeps = false)
+            else copy(takes = if (step == Step.WRITING) Takes.ALL_BUT_TEXTS else takes, sweeps = false)
+        }
+    }
+
+    /** The server's answers are gone. */
+    @Synchronized fun swept() { if (sweeps) kept.state = kept.state.copy(sweeps = false) }
+    val sweeps get() = kept.state.sweeps
+
+    /** Nobody is signed out of any more, but a start of the app has something left to do for it, unless somebody has signed in since. */
+    val isOpen get() = step == Step.WRITING || sweeps
 
     /** What the web view holds [now], and what follows from it. */
     @Synchronized fun sees(session: String?, now: Long): Todo {
@@ -116,7 +132,7 @@ class SigningOut(private val kept: Kept) {
     }
 
     private fun clear(): Todo {
-        kept.state = kept.state.run { copy(step = Step.CLEARING, count = count + 1) }
+        kept.state = kept.state.run { copy(step = Step.CLEARING, count = count + 1, sweeps = true) }
         return Todo.CLEAR
     }
 
@@ -134,7 +150,7 @@ class SigningOut(private val kept: Kept) {
     }
 
     /** Whether a new document has to clear the page's store before anything else. */
-    val clearsPage get() = takes != Takes.NOTHING && (step == Step.CLEARING || step == Step.WRITING)
+    val clearsPage get() = step == Step.CLEARING || step == Step.WRITING
     val takes get() = kept.state.takes
 
     companion object {

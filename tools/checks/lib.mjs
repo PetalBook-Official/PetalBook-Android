@@ -19,12 +19,13 @@ export const inFront = () => /ResumedActivity[:=].*app\.petalbook\.android/.test
 
 export async function page(limit = 90_000) {
   const end = Date.now() + limit
+  // Not the one that is never shown, at the end of a sign-out.
   let target
   while (!target) {
     try {
       const pid = sh(`pidof ${APP}`).split(' ')[0]
       adb('forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${pid}`)
-      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && t.url.startsWith('http'))
+      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && t.url.startsWith('http') && !t.url.endsWith('/device/answers'))
     } catch {}
     if (!target && Date.now() > end) throw new Error('no page to talk to')
     if (!target) await sleep(300)

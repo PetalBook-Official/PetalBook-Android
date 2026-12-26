@@ -28,8 +28,12 @@ class SignIn(
     private val clear: () -> Unit,
     /** Has the page ask the server whether the session still is. */
     private val ask: () -> Unit,
-    /** Somebody has signed in, perhaps another person than before. */
+    /** Somebody has signed in by the page, perhaps another person than before. */
     private val came: () -> Unit,
+    /** Who is there now. Null: it cannot be said. */
+    private val isThere: (Who?) -> Unit,
+    /** The one who is there is somebody else than before, for sure. */
+    private val isOther: (Who) -> Unit,
     /** Has the page in the window take away what somebody else has stored, and says so when it has. */
     private val clears: (then: () -> Unit) -> Unit,
     /** Opens the page anew, which then goes on with the sign-in that it finds. */
@@ -96,6 +100,7 @@ class SignIn(
             cookies.flush()
             written = session
             if (session != null) signingOut.isFollowed()
+            work { app.tellWho() }
             if (signsIn && session != null && session == app.ownSession()) {
                 signsIn = false
                 // By itself, on a server without a sign-in for apps: a device that was signed in before is the last person's.
@@ -104,6 +109,7 @@ class SignIn(
                     app.noteOwn()
                 }
                 came()
+                isThere(Who(Who.OWN))
             }
         }
         when (signingOut.sees(session, clock.now())) {
@@ -179,23 +185,24 @@ class SignIn(
 
     private val hearer: AppSignIn.Hearer = Entering(object : AppSignIn.Hearer {
         override fun carries(carries: Boolean) = main { bridge().send("carries", mapOf("carries" to carries)) }
+        override fun isThere(who: Who?) = main { this@SignIn.isThere(who) }
         override fun changed(user: String?) = main { bridge().send("account.changed", mapOf("user" to user)) }
         override fun replaced(old: String?, new: String) {
             signingOut.renewed(old, new)
             signingOut.isFollowed()
         }
-        override fun clears(whose: String, by: String) = main {
-            val done = "$whose $by"
+        override fun clears(whose: String, by: Who) = main {
+            val done = "$whose ${by.key}"
             if (cleared == done) return@main
             // Once: by the next start there may be something of the new person's.
             if (kept.getString("cleared", null) != done) {
-                came()
+                isOther(by)
                 kept.edit().putString("cleared", done).apply()
             }
             // Kept as still to do until the web view has written it.
             this@SignIn.clears {
                 cleared = done
-                clock.after(WRITTEN) { work { app.account.cleared(whose, by) } }
+                clock.after(WRITTEN) { work { app.account.cleared(whose, by.key) } }
             }
         }
     }) { main(entered) }
@@ -235,12 +242,18 @@ class SignIn(
     }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = tellServer()
+        override fun onAvailable(network: Network) {
+            tellServer()
+            // It may not be known yet who has signed in.
+            work { app.clearLeftover() }
+        }
     }
 
     /** The app is in front, or a network is there. */
     fun seen() {
         work {
+            // First: the rest may wait for the server.
+            app.tellWho()
             app.settle()
             // After it: what it gives up is to be ended too.
             tellServer()

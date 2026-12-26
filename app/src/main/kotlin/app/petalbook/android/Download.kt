@@ -15,11 +15,14 @@ data class Download(
     val state: State = State.RUNNING,
     val why: Why? = null,
     val isSeen: Boolean = false,
+    /** Who saved it: [Who.key], and [Who.user] once that is known. Null: from before the app noted it, or it could not say. */
+    val of: String? = null,
+    val user: String? = null,
 ) {
     enum class State { RUNNING, DONE, FAILED }
     enum class Why { NETWORK, SPACE, SIGNED_OUT, GONE, REFUSED, STOPPED }
 
-    fun toMap() = mapOf("id" to id, "name" to name, "url" to url, "file" to file, "type" to type, "size" to size, "state" to state.name, "why" to why?.name, "seen" to isSeen)
+    fun toMap() = mapOf("id" to id, "name" to name, "url" to url, "file" to file, "type" to type, "size" to size, "state" to state.name, "why" to why?.name, "seen" to isSeen, "of" to of, "user" to user)
 
     companion object {
         fun of(map: Map<String, Any?>): Download? {
@@ -33,6 +36,8 @@ data class Download(
                 state = State.entries.firstOrNull { it.name == map["state"] } ?: return null,
                 why = Why.entries.firstOrNull { it.name == map["why"] },
                 isSeen = map["seen"] == true,
+                of = map["of"] as? String,
+                user = map["user"] as? String,
             )
         }
     }

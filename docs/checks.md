@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 375, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 425, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -133,7 +133,8 @@ Against PetalBook's own server on the same computer, with made-up accounts; its 
 | A picture that is redirected to another port of the host ¹ | **Loaded, and the session's cookie goes along** ([why](packaged-web.md#what-is-refused)) |
 | The stream of events; an upload of 3 MB ¹ | Open; stored |
 
-Not tried: a real provider or single sign-on; moving to another phone.
+Not tried: a real provider or single sign-on; moving to another phone. In unit tests only, on no emulator: that nothing of the one before is seen on the sign-in page after the server has
+ended a session, nor while it is not known who has signed in, and that the same person finds their downloads again.
 
 ### The app's own sign-in
 

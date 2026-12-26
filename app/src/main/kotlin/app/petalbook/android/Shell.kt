@@ -45,8 +45,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var menu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::forgetPerson, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after)
+    private val forgetting = Forgetting(::forget)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -292,22 +293,20 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         root.requestApplyInsets()
     }
 
-    /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
-    private fun signedOut() {
-        forgetPerson()
-        choosing.pageGone()
-    }
-
-    /** Also where somebody else signs in and the page stays: the next person sees nothing of the one before. */
-    private fun forgetPerson() {
-        // Also the picture that lies over the page just now.
-        gesture.resized()
-        pictures.drop()
-        closeMenu()
-        fieldWait.forget()
-        sheet?.close()
-        message.hide()
-        downloads.clear()
+    private fun forget(what: OfPerson) = when (what) {
+        OfPerson.OVER_PAGE -> gesture.resized()
+        OfPerson.PICTURES -> pictures.drop()
+        OfPerson.MENU -> {
+            closeMenu()
+            fieldWait.forget()
+        }
+        OfPerson.SHEET -> sheet?.close() ?: Unit
+        OfPerson.MESSAGE -> message.hide()
+        OfPerson.DOWNLOADS -> {
+            unsaid = null
+            downloads.clear()
+        }
+        OfPerson.CHOICE -> choosing.pageGone()
     }
 
     private var unsupported: Card? = null

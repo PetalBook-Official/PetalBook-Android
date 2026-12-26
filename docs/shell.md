@@ -357,9 +357,9 @@ If the same cookie is still there after 20 s, or after a start, the answer was l
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
 who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
-The app's own memory goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), and what the app has to say about a download.
+What the window itself keeps of a person goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), the list of downloads if it is open, and the message about a file. `OfPerson` names all that `Shell` itself holds, and a test asks about each new field of it.
 
-Cleared are also the list of [downloads](#saving-files) with what is still coming, and the copies of [chosen files](#choosing-files). **Files that were saved stay** in the
+Cleared in both cases is also the list of [downloads](#saving-files) with what is still coming. The copies of [chosen files](#choosing-files) go with the page. **Files that were saved stay** in the
 phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web

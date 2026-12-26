@@ -29,6 +29,7 @@ class Outside(private val app: AppSignIn, private val work: (() -> Unit) -> Unit
     }
 
     private var trip: Trip? = null
+    val isOpen get() = trip != null
     private var limit: (() -> Unit)? = null
     /** Somebody was signed in while no window was there. */
     private var isNews = false

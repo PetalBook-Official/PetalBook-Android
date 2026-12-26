@@ -8,6 +8,7 @@
     <string name="failed_text">What you saved is not affected.</string>
     <string name="try_again">Try again</string>
     <string name="sign_in_unsupported">This app does not support this way of signing in yet</string>
+    <string name="sign_in_late">This sign-in is no longer valid. Sign in again.</string>
     <string name="not_here">Not available here</string>
     <string name="downloads">Downloads</string>
     <string name="downloads_clear">Clear list</string>

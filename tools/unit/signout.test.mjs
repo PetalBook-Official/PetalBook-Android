@@ -46,15 +46,12 @@ test('where text is kept only the word of who was signed in goes', async () => {
   const r = await run('signout.js', { takes: 'NOTHING', local: { ...rest, 'pb.signedIn': 'u' } })
   assert.deepEqual([r.local, r.said.map((m) => m.name)], [Object.keys(rest).sort(), ['storage.cleared']])
 })
-<<<<<<< HEAD
-=======
 test('the word of somebody who has signed in since stays, and nobody else\'s', async () => {
   for (const takes of ['IN_PLACE', 'ALL_BUT_TEXTS']) for (const [mark, there, stays] of [['new', 'new', true], ['old', 'new', false], ['new', null, false], ['', null, false], ['null', null, false]]) {
     const r = await run('signout.js', { takes, there, local: { 'pb.draft.u/s/p': '{}', 'pb.signedIn': mark, x: '1' } })
     assert.deepEqual([takes, mark, r.local], [takes, mark, stays ? ['pb.draft.u/s/p', 'pb.signedIn'] : ['pb.draft.u/s/p']])
   }
 })
->>>>>>> fix/second-person
 test('a frame does nothing', async () => {
   const r = await run('signout.js', { local: { a: '1' }, frame: true })
   assert.deepEqual([r.local, r.said], [['a'], []])

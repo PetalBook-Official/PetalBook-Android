@@ -148,10 +148,7 @@ class SignIn(
     /** At a start: whether what a sign-out has left to do is still wanted. Not once somebody has signed in, nor where that cannot be said now. */
     fun goesOnSweeping(then: (isNobody: Boolean) -> Unit) = leaver.execute {
         val isNobody = session() == null && app.isNobody()
-<<<<<<< HEAD
-=======
         user = app.whoIsThere()?.user
->>>>>>> fix/second-person
         main {
             if (!isNobody && (session() != null || app.account.isSignedIn)) signingOut.isFollowed()
             then(isNobody)

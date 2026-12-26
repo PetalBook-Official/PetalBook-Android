@@ -13,11 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-<<<<<<< HEAD
-| Unit tests | 546, all passed; and 29 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
-=======
 | Unit tests | 547, all passed; and 30 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
->>>>>>> fix/second-person
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
@@ -149,10 +145,7 @@ Against PetalBook's own server on the same computer, with made-up accounts; its 
 | Signing out and cancelled at the web's question (the server took no text, and the page's store was full) | Still signed in, the same store, the text is there |
 | The app ended 0, 0.15, 0.4, 0.9 and 2 s after the sign-out was done or on its way (on Android 11 all but 2 s) ¹ | All cleared at the next start, each time |
 | Text kept on this device, and the app ended 0, 0.15 and 0.4 s after the shell had answered; then two starts without a network (`keptCut`, Android 17 alone) | Nothing of the person is shown, none of the server's answers is left, and the text is there. Before `Sweeping` the second start showed their space each time |
-<<<<<<< HEAD
-=======
 | Somebody signs out, with the text kept, without a word about it, and with nothing kept; another signs in at once, opens the app again and it is ended 12 s later; then two starts without a network (`nextAway`, Android 17 alone) | The new person's home each time, and no answer kept but theirs; the text of the one before is there unless it was given up. As long as each start cleared their `pb.signedIn` too, the first two said each time that PetalBook cannot be reached (the third was not tried then) |
->>>>>>> fix/second-person
 | A service worker put there by hand, then a sign-out | It is gone. One that answers every address itself stays, and stands in for the interface as well |
 | The same with an `answers.js` that says nothing | A mark that something is under way, then after 3 s the sign-in page. Ended 0.3 s later and started three times without a network: each time the page is there after the wait, nothing of the person is shown, and the text is there. Once somebody else has signed in it is not tried again |
 | The answer to a sign-out lost, the server had not done it: the app ended at once; or left running for 26 s | Still signed in, nothing cleared |

@@ -133,8 +133,6 @@ const checks = {
       away(false); await sleep(4000); note('kept, cut off', { wait, cut, before, seen, isRight: before > 0 && seen.every((s) => s.swept && s.answers === 0 && s.text === 'no server has this') })
     }
   },
-<<<<<<< HEAD
-=======
   /** `ann` signs out and `bob` signs in at once; the app is opened, ended soon after, and started twice without a network: his pages, none of hers, and the text that she kept. */
   async nextAway() {
     const seen = () => p.run(async () => {
@@ -159,7 +157,6 @@ const checks = {
     }
     as('ann')
   },
->>>>>>> fix/second-person
   async out() {
     await open('/me'); await press('Sign out|Log out|退出登录'); await sleep(1500)
     if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText)) || await ifThere(offers)) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }

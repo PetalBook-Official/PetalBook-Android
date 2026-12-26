@@ -153,8 +153,6 @@ class SigningOutTest {
         assertFalse(out.isOpen)
     }
 
-<<<<<<< HEAD
-=======
     /** Each start in `WRITING` clears once more, and may be one without a network, which knows by this word alone whose pages to open. */
     @Test fun theWordOfWhoeverIsThereStaysOnceItIsCleared() {
         out.begins("a", SigningOut.Takes.ALL)
@@ -167,7 +165,6 @@ class SigningOutTest {
         assertNull(out.stays("u2"))
     }
 
->>>>>>> fix/second-person
     @Test fun aSessionTheAppRenewedIsNobodyElses() {
         out.asked("a", 0, deletes = true)
         out.renewed("x", "y")

@@ -451,11 +451,7 @@ Then `SigningOut` goes on in steps, each on the disk before the next begins. `AS
 |---|---|---|
 | `ASKED` | The page has asked the server. Ends when the cookie is gone or is that of another sign-in | Goes on |
 | `CLEARING` | The session has ended | Clears before anything is opened |
-<<<<<<< HEAD
-| `WRITING` | All is cleared, but the web view writes that to the disk seconds later. Ends after 30 s | Clears the page's store once more, unless somebody has signed in since and the text was kept |
-=======
 | `WRITING` | All is cleared, but the web view writes that to the disk seconds later. Ends after 30 s | Clears the page's store once more, unless somebody has signed in since and the text was kept. The word of who is signed in now stays |
->>>>>>> fix/second-person
 
 If the same cookie is still there after 20 s, or after a start, the answer was lost. Then the page asks the server (`GET /api/session`), again and
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
@@ -486,12 +482,9 @@ view opens the sign-in page. `signout.js` clears the page's `localStorage` befor
 
 It is tried once, for 3 s at most. At a start the start's picture stands over it, later a mark that something is under way. Then the page opens in any case, also without a network. `sweeps` stays on the disk until `answers.js` has said that all is gone, and each start tries again. Once somebody has signed in, nothing of this is done any more: what is there is theirs.
 
-<<<<<<< HEAD
-=======
 **The word of whoever has signed in since stays.** What the one before has left is cleared in the new person's page, and again at each start until 30 s have passed without the app being ended: it may not be on the disk. By then `pb.signedIn` is the new person's, and a start
 without a network that does not find it says that PetalBook cannot be reached, and has the interface drop what it keeps. So `signout.js` is told whom the app knows to be signed in (`Who.user`), and leaves `pb.signedIn` where it names exactly that person. Where the app cannot say who is there, or the sign-out has not come to `WRITING`, it goes as before.
 
->>>>>>> fix/second-person
 **Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's `localStorage` is left as it is until somebody else signs in, but for `pb.signedIn`; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
 goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes and drafts of templates stay, and the rest goes: the web shows them to their owner alone.
 

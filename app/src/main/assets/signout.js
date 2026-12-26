@@ -25,11 +25,7 @@
   // Of what is kept with its texts only the word of who is signed in goes, which the page empties after a sign-out itself: without it
   // none of the server's answers that it keeps is shown to whoever comes next.
   if (takes === 'NOTHING') localStorage.removeItem('pb.signedIn')
-<<<<<<< HEAD
-  else for (const key of keys) if (takes === 'ALL' || !isUnsent(key, localStorage.getItem(key))) localStorage.removeItem(key)
-=======
   else for (const key of keys) if (!isTheirs(key) && (takes === 'ALL' || !isUnsent(key, localStorage.getItem(key)))) localStorage.removeItem(key)
->>>>>>> fix/second-person
   // The page that is there goes on with what it has of its own.
   if (takes === 'IN_PLACE') return true
   sessionStorage.clear()

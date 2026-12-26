@@ -70,6 +70,19 @@ class SigningOutTest {
         assertEquals(Step.NONE, out.step)
     }
 
+    /** Something may be on this device alone, and the engine had not said so yet. */
+    @Test fun oneThatGaveNothingUpIsAskedForAnewAndNotFinished() {
+        out.wants(SigningOut.Takes.NOTHING, discards = false)
+        SigningOut(Disk(disk.state)).run {
+            goesOn("a")
+            assertEquals(listOf(Step.NONE, 0, false, SigningOut.Takes.NOTHING), listOf(step, count, clearsPage, unanswered))
+            isRefused()
+            assertEquals(null, unanswered)
+        }
+        out.wants(SigningOut.Takes.ALL, discards = true)
+        assertEquals(null, out.unanswered)
+    }
+
     @Test fun aSignOutThatWasRefusedLeavesAllAsItWas() {
         out.begins("a", SigningOut.Takes.ALL)
         out.cleared()

@@ -1,6 +1,9 @@
 package app.petalbook.android
 
+import java.io.File
 import java.io.IOException
+import java.util.Date
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -23,14 +26,14 @@ class EngineKeeperTest {
 
     /** The names are those that TestKeptReadWithoutANetworkAndSignedOut of `engine/bind` asks for. */
     @Test fun `what the library says of the spaces is read, or refused`() {
-        val one = mapOf("id" to "A", "space" to "B", "state" to "ok", "unsent" to 3, "all" to mapOf("Next" to 1))
+        val one = mapOf("id" to "A", "space" to "B", "name" to "Work", "state" to "ok", "unsent" to 3, "aside" to 2, "all" to mapOf("Next" to 1))
         fun read(vararg spaces: Map<String, Any?>) = Engine.Space.all(mapOf("spaces" to spaces.toList()))
         val space = read(one).single()
-        assertEquals(listOf("A", "B", "ok", 3), listOf(space.id, space.space, space.state, space.unsent))
+        assertEquals(listOf("A", "B", "ok", 3, "Work", 2), listOf(space.id, space.space, space.state, space.unsent, space.name, space.aside))
         assertTrue(space != read(one + ("all" to mapOf("Next" to 2))).single())
         assertEquals(emptyList<Engine.Space>(), read())
         val others = listOf(null, emptyMap(), mapOf("Spaces" to listOf(one))).map { runCatching { Engine.Space.all(it) } } + one.keys.minus("all").map { runCatching { read(one - it) } }
-        assertEquals(List(7) { "failed" }, others.map { it.exceptionOrNull()?.message })
+        assertEquals(List(9) { "failed" }, others.map { it.exceptionOrNull()?.message })
     }
 
     private val log = mutableListOf<String>()
@@ -45,7 +48,16 @@ class EngineKeeperTest {
         /** The word of a try to send. */
         var sends: String? = null
         var isClosed = false
-        override fun answer(method: String, path: String, headers: Map<String, String>) = Engine.Answer(200, emptyMap(), "$person $path".byteInputStream())
+        override fun answer(method: String, path: String, headers: Map<String, String>, body: ByteArray?): Engine.Answer {
+            if (body != null) meanwhile()
+            return Engine.Answer(200, emptyMap(), "$person $path${body?.decodeToString().orEmpty()}".byteInputStream())
+        }
+        /** While it writes. */
+        var meanwhile = {}
+        override fun export(id: String, to: File) {
+            fails?.let { throw Engine.Fault(it) }
+            texts[id].orEmpty().forEach { (name, text) -> File(to, name).apply { parentFile!!.mkdirs() }.writeText(text) }
+        }
         override fun spaces() = all
         override fun keep(space: String) { fails?.let { throw Engine.Fault(it) }; all = all + Engine.Space("i-$space", space, "making", 0) }
         override fun drop(id: String, sure: Boolean) { if (!sure && disk[person]!! > 0) throw Engine.Fault("unsent"); all = all.filter { it.id != id } }
@@ -54,7 +66,12 @@ class EngineKeeperTest {
         override fun signedInAgain() { log += "again $person" }
         override fun inFront() { log += "front" }
         override fun inBackground() { log += "background" }
-        override fun signOut(changes: Engine.Changes?) {
+        override fun signOut(changes: Engine.Changes?, to: File?) {
+            assertEquals(changes == Engine.Changes.EXPORT, to != null)
+            if (to != null) {
+                late.forEach { (id, files) -> texts[id] = texts[id].orEmpty() + files }
+                all.forEach { export(it.id, File(to, it.id)) }
+            }
             fails?.let { throw Engine.Fault(it) }
             if (changes == Engine.Changes.SEND && disk[person]!! > 0) sends?.let { throw Engine.Fault(it) }
             try { forgets(person, changes) } catch (e: Engine.Fault) { throw if (e.word == "failed") Engine.Fault("left").also { isClosed = true } else e }
@@ -67,7 +84,7 @@ class EngineKeeperTest {
     private var isStuck = false
 
     private fun forgets(person: String, changes: Engine.Changes?) {
-        if ((disk[person] ?: 0) > 0 && changes != Engine.Changes.DISCARD) throw Engine.Fault("unsent")
+        if ((disk[person] ?: 0) > 0 && changes != Engine.Changes.DISCARD && changes != Engine.Changes.EXPORT) throw Engine.Fault("unsent")
         if (isStuck) throw Engine.Fault("failed")
         disk -= person
         log += "gone $person"
@@ -93,13 +110,29 @@ class EngineKeeperTest {
         override val turn get() = turns
         override fun token(person: String, refused: String?): Engine.Token { asked += refused; return Engine.Token.Is("t${asked.size}") }
     }
-    private val kept = object : EngineKeeper.Kept { override var persons = emptySet<String>() }
+    private val kept = object : EngineKeeper.Kept {
+        override var persons = emptySet<String>()
+        override var givenUp = emptySet<String>()
+    }
     private val now = Executor { it.run() }
     private val waiting = mutableListOf<() -> Unit>()
     private val told = mutableListOf<String>()
+    /** What is unsent, by the ids of the copies: files by their paths. And what comes in the last moment. */
+    private val texts = mutableMapOf<String, Map<String, String>>()
+    private val late = mutableMapOf<String, Map<String, String>>()
+    private val folder = java.nio.file.Files.createTempDirectory("keeper").toFile()
+    /** What the person says to each archive, and what was in it. */
+    private var says = { FileSaver.Outcome.SAVED }
+    private val offered = mutableListOf<Pair<String, Map<String, String>>>()
+    private val exports = Exports(folder, { file, name ->
+        offered += name to java.util.zip.ZipFile(file).use { zip -> zip.entries().toList().associate { it.name to zip.getInputStream(it).reader().readText() } }
+        says()
+    }, { TimeZone.getTimeZone("Pacific/Kiritimati") }) { Date(1_790_000_000_000) }
+    /** 2026-09-21 14:13:20 in Greenwich. */
+    private val day = "2026-09-22 04.13.20"
     private var keeper = start()
 
-    private fun start(steps: Executor = now) = EngineKeeper(maker, people, kept, steps, now, now, { _, work -> waiting += work }, { _, _ -> }, patience = 300).also {
+    private fun start(steps: Executor = now) = EngineKeeper(maker, people, kept, steps, now, now, exports, { _, work -> waiting += work }, { _, _ -> }, patience = 300).also {
         it.hearer = { space, state -> told += "$space $state" }
         it.seen("window", true)
     }
@@ -123,7 +156,10 @@ class EngineKeeperTest {
     }
 
     private val threads = Executors.newSingleThreadExecutor()
-    @After fun over() { threads.shutdownNow() }
+    @After fun over() {
+        threads.shutdownNow()
+        folder.deleteRecursively()
+    }
 
     @Test fun thePageReadsFromTheEngineOfWhoeverIsSignedIn() {
         signIn("ann")
@@ -233,17 +269,187 @@ class EngineKeeperTest {
         assertEquals(emptyMap<String, Int>(), disk)
     }
 
-    @Test fun anEngineThatIsBrokenHoldsNobodyWhoWantsToLeave() {
+    private fun leaves(changes: Engine.Changes?) = runCatching { keeper.leave(changes) }.fold({ "ok" }, { (it as Refusal).code })
+
+    @Test fun anEngineThatIsBrokenRefusesAndDeletesNothing() {
         signIn("ann")
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 0))
+        for (word in listOf("failed", "disk_full")) for (changes in listOf(null, Engine.Changes.SEND, Engine.Changes.EXPORT)) {
+            engines.last().fails = word
+            assertEquals("$word $changes", "failed", leaves(changes))
+            assertEquals(1, disk.size)
+            assertEquals("ann /device/api/x", reads())
+        }
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 0, aside = 1))
+        assertEquals("unsent", leaves(Engine.Changes.SEND))
+        // Who gives it up can always go.
+        assertEquals("ok", leaves(Engine.Changes.DISCARD))
+        assertTrue(engines.last().isClosed)
+        assertEquals(emptyMap<String, Int>(), disk)
+    }
+
+    @Test fun whatWasGivenUpAndCouldNotBeDeletedGoesLater() {
+        signIn("ann")
+        disk["ann"] = 2
         engines.last().fails = "failed"
-        keeper.leave(Engine.Changes.SEND)
+        isStuck = true
+        assertEquals("ok", leaves(Engine.Changes.DISCARD))
         nobody()
         keeper.left()
+        assertEquals(mapOf("ann" to 2), disk)
+        isStuck = false
+        keeper.isThere(Who(Who.NOBODY))
         assertEquals(emptyMap<String, Int>(), disk)
-        // But for what they would lose without a word.
+        assertEquals(emptySet<String>(), kept.persons + kept.givenUp)
+    }
+
+    private fun writes(): String {
+        var said = "nothing"
+        keeper.write("PUT", "/x", emptyMap(), " text".encodeToByteArray()) { result -> said = result.fold({ it.body.reader().readText() }, { (it as Refusal).code }) }
+        return said
+    }
+
+    @Test fun thePageWritesToItsOwnEngineAndNotDuringASignOut() {
+        assertEquals("failed", writes())
         signIn("ann")
-        engines.last().run { fails = "offline"; all = listOf(Engine.Space("i", "A", "ok", 3)) }
-        assertEquals("unsent", (runCatching { keeper.leave(Engine.Changes.SEND) }.exceptionOrNull() as Refusal).code)
+        assertEquals("ann /x text", writes())
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 1, name = "Work"))
+        disk["ann"] = 1
+        texts["i"] = mapOf("One.md" to "one")
+        says = {
+            assertEquals("failed", writes())
+            assertEquals("it still reads", "ann /device/api/x", reads())
+            FileSaver.Outcome.CANCELED
+        }
+        assertEquals("canceled", leaves(Engine.Changes.EXPORT))
+        assertEquals("ann /x text", writes())
+        keeper.isThere(Who(Who.OWN))
+        assertEquals("failed", writes())
+    }
+
+    @Test fun anExportWaitsForWhatIsBeingWritten() {
+        signIn("ann")
+        val engine = engines.last()
+        engine.all = listOf(Engine.Space("i", "A", "ok", 1, name = "Work"))
+        val begun = CountDownLatch(1)
+        engine.meanwhile = {
+            begun.countDown()
+            Thread.sleep(200)
+            texts["i"] = mapOf("One.md" to "one")
+        }
+        val page = thread { writes() }
+        begun.await(5, TimeUnit.SECONDS)
+        assertEquals("ok", leaves(Engine.Changes.EXPORT))
+        page.join()
+        assertEquals(mapOf("Work/One.md" to "one"), offered.single().second)
+    }
+
+    @Test fun aSpaceIsExportedAndNothingDeleted() {
+        signIn("ann")
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 2, name = "Work/Home"), Engine.Space("j", "B", "ok", 1, name = "Other"))
+        texts["i"] = mapOf("One.md" to "one", "Far/Two.md" to "two")
+        fun exports(): String {
+            var said = "nothing"
+            keeper.export("A") { result -> said = result.fold({ "ok" }, { (it as Refusal).code }) }
+            return said
+        }
+        for ((outcome, word) in listOf(FileSaver.Outcome.CANCELED to "canceled", FileSaver.Outcome.FAILED to "failed", FileSaver.Outcome.SAVED to "ok")) {
+            says = { outcome }
+            assertEquals(word, exports())
+        }
+        // The day is the device's.
+        assertEquals("Work Home $day.zip" to mapOf("Work Home/One.md" to "one", "Work Home/Far/Two.md" to "two"), offered.last())
+        assertEquals(1, disk.size)
+        assertEquals(emptyList<File>(), File(folder, "out").listFiles()!!.toList())
+        // Nothing is unsent, so nobody is asked.
+        texts.clear()
+        offered.clear()
+        assertEquals("ok", exports())
+        assertEquals(0, offered.size)
+    }
+
+    @Test fun aSignOutThatExportsDeletesOnlyOnceItIsSaved() {
+        signIn("ann")
+        disk["ann"] = 2
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 1, name = "Work"), Engine.Space("j", "B", "ok", 1, name = "work"))
+        texts["i"] = mapOf("One.md" to "one")
+        texts["j"] = mapOf("One.md" to "two")
+        for ((outcome, word) in listOf(FileSaver.Outcome.CANCELED to "canceled", FileSaver.Outcome.FAILED to "failed")) {
+            says = { outcome }
+            assertEquals(word, leaves(Engine.Changes.EXPORT))
+            assertEquals(mapOf("ann" to 2), disk)
+        }
+        says = { FileSaver.Outcome.SAVED }
+        assertEquals("ok", leaves(Engine.Changes.EXPORT))
+        assertEquals("PetalBook $day.zip" to mapOf("Work/One.md" to "one", "work 2/One.md" to "two"), offered.last())
+        assertEquals(emptyMap<String, Int>(), disk)
+        // The engine wrote the same once more, which the person has.
+        assertTrue(!exports.isWaiting)
+    }
+
+    @Test fun whatCameAfterTheFilesIsOfferedUntilItIsSaved() {
+        signIn("ann")
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 1, name = "Work"))
+        texts["i"] = mapOf("One.md" to "one", "Two.md" to "two")
+        late["i"] = mapOf("One.md" to "one, and more")
+        assertEquals("ok", leaves(Engine.Changes.EXPORT))
+        // The app is ended in between.
+        exports.clear()
+        offered.clear()
+        for (outcome in listOf(FileSaver.Outcome.CANCELED, FileSaver.Outcome.FAILED)) {
+            says = { outcome }
+            keeper.saveLeft { assertEquals(outcome, it) }
+            assertTrue(exports.isWaiting)
+        }
+        says = { FileSaver.Outcome.SAVED }
+        keeper.saveLeft { assertNull(it) }
+        assertEquals("PetalBook $day.zip" to mapOf("Work/One.md" to "one, and more"), offered.last())
+        assertTrue(!exports.isWaiting)
+    }
+
+    /** What cannot be looked at first is not deleted. */
+    @Test fun anExportWithoutAnOpenEngineDeletesNothingUnsent() {
+        kept.persons = setOf("ann")
+        disk["ann"] = 1
+        held = Vault.Held("d", "ann", "refresh")
+        assertEquals("unsent", leaves(Engine.Changes.EXPORT))
+        assertEquals(1, disk["ann"])
+    }
+
+    /** The app was started with a keystore that does not answer, or with a file that cannot be read: no engine is open, and only it knows what is unsent. */
+    @Test fun nobodyIsLetOutWhileItCannotBeSaidWhoIsThere() {
+        kept.persons = setOf("ann")
+        disk["ann"] = 1
+        for (isLost in listOf(false, true)) {
+            isBusy = !isLost
+            held = if (isLost) Vault.Held(isLost = true) else Vault.Held("d", "ann", "refresh")
+            keeper = start()
+            keeper.isThere(null)
+            for (changes in listOf(null, Engine.Changes.SEND, Engine.Changes.EXPORT)) assertEquals("$isLost $changes", "unsent", leaves(changes))
+            assertEquals("who gives it up can always go", "ok", leaves(Engine.Changes.DISCARD))
+            assertEquals("nor is it said whose that is", mapOf("ann" to 1), disk)
+        }
+        // Nobody has anything here.
+        kept.persons = emptySet()
+        assertEquals("ok", leaves(null))
+        // It answers again.
+        kept.persons = setOf("ann")
+        isBusy = false
+        held = Vault.Held("d", "ann", "refresh")
+        assertEquals("unsent", leaves(Engine.Changes.SEND))
+        disk["ann"] = 0
+        assertEquals("ok", leaves(Engine.Changes.SEND))
+        assertEquals(emptyMap<String, Int>(), disk)
+    }
+
+    /** The file can no longer be read, but the engine is open. */
+    @Test fun anOpenEngineIsAskedAlsoWhereTheSignInCannotBeRead() {
+        signIn("ann")
+        disk["ann"] = 1
+        held = Vault.Held(isLost = true)
+        assertEquals("unsent", leaves(Engine.Changes.SEND))
+        assertEquals("ok", leaves(Engine.Changes.DISCARD))
+        assertEquals(emptyMap<String, Int>(), disk)
     }
 
     /** Held although nothing in it is unsent, as one whose space the server does not have any more: only the engine knows. */

@@ -512,14 +512,14 @@ software, so a motion has between 3 and 25 pictures and the times are rough. Tha
 ## The engine
 
 With Core `66072cdc`, a debug package made with Gradle, and PetalBook's own server with made-up data: 60 pages, one of them 560 KB in the engine's answer, and an attachment of 700,000 bytes.
-Android 17 (API 37.2), WebView 149; the rows marked with * also on Android 11, WebView 147. `tools/checks/engine.mjs`. Core's interface shows nothing of an engine that does not write, so the calls were made in the page by their names.
+Android 17 (API 37.2), WebView 149; the rows marked with * also on Android 11, WebView 147. `tools/checks/engine.mjs`. Core's interface showed nothing of an engine that did not write, so the calls were made in the page by their names.
 
 | What | Result |
 |---|---|
 | A space kept * | There after 0.3 to 0.5 s; `copies.list` says `ok`, and `copies.changed` came twice |
 | The page's requests to `/device/api` * | The large page whole, in 26 to 53 ms at the start and up to 240 ms for the first; 30 at once, all whole |
 | An attachment, whole and in part * | The right bytes. **The web view skips to the beginning of a part by itself,** also in an answer that is only the part: without `Engine.Part` nothing or an error came |
-| Refused * | A write 403; a frame shows nothing; other addresses below `/device` 404; `changes: 'export'` `denied`; `copies.export` and `engine.request` `unsupported` |
+| Refused * | A write 403; a frame shows nothing; other addresses below `/device` 404. Before there was [writing](#writing) |
 | The network cut, the app ended and started * | Home and a page that was open before are there, the page as "the version from … on this device": from the interface's own store. The engine answers for every page of the space, and says `offline`. With the network back it goes on |
 | The same within 30 s of a sign-out before | The engine answers; the interface says that PetalBook cannot be reached, as each start still clears its store then ([signing out](shell.md#signing-out)) |
 | The app left for 12 s, and back * | Nothing asked of the server meanwhile, `copies.set` refused; asked once on the return |
@@ -536,6 +536,34 @@ Android 17 (API 37.2), WebView 149; the rows marked with * also on Android 11, W
 
 **Not tested:** a real phone, arm64 at run time, pages of 16 KB, a network that asks for a sign-in, a proxy, a change between two networks while a copy is made, a large space in the app, and Android's freezing of the app, of which the emulator showed nothing.
 The step in the workflow that builds the engine has not run yet.
+
+### Writing
+
+With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up data. Android 17 (API 37.2), WebView 149, on an emulator. `tools/checks/writes.mjs`. Most writes were made in the page by the call's name, as the interface makes them; `typed` is by the keyboard.
+
+| What | Result |
+|---|---|
+| Typed in the editor without a network, the app ended, the network back | The text is on the server. 6 s after typing, the interface had left it with the engine as something unsent, and not yet in the page |
+| Changed, made, moved and deleted without a network, the app ended | All is there after the start, and each is once on the server |
+| Ended 44 times, 25 to 2,860 ms after a save of 2.1 MB was asked for | Always the old text or the new one, whole. All 9 saves that had been answered were there |
+| The process stopped (`SIGSTOP`) for 6 s, 30 to 400 ms after a save of 2 MB was asked for | All five were answered after it, and are whole |
+| One line changed on the device and on the server | Two pages, with one text each |
+| A page of 5.06 MB with letters outside ASCII | Answered after 3.0 to 4.3 s; carrying 5 MB to the engine alone takes 0.18 s. The app then held 200 to 241 MB in all. The same on the server |
+| No room on the device | The save is answered with 500 (`internal`), the page is as it was; a sign-out is `unsent`, one with files `failed`. With room again it is saved and sent |
+| Signed out without a network with something unsent | `unsent`, with `changes: 'send'` and without a choice. With the network back it is sent once, and no copy is left |
+| `copies.export`, closed and then saved | `canceled`, then the archive with the page; it is still unsent |
+| A sign-out with `changes: 'export'`, closed and then saved | `canceled`, the copy as it was, no file. Then the archive with the page, and no copy is left. A page made while the system's window is there is refused (`failed`) |
+| A sign-out with `changes: 'discard'` | No copy is left, and the server has nothing of it |
+| The app ended while the system's window for the files is there, then Save pressed in it | No archive is left, not an empty one either. After the start: signed in, and the text is there |
+| The app's window taken away under the system's (`always_finish_activities`), then Save pressed (`remade`) | The new window goes to the sign-in, no copy is left, and what the page had stored is gone. What is stored after the next sign-in is still there after a new start. In the first version the new window went on showing the person's space, and nothing was cleared |
+| Files left from an earlier sign-out, put there by hand | The app offers them after its start, again after the window was closed, and no more once they were saved. The first version did not offer them after a start |
+| Ended 0 to 100 ms after a sign-out was asked for, with something unsent | Signed in, and the text is there. The note of the sign-out was on the disk in none of these, so it was put there by hand too: dropped with something unsent, and brought to its end with nothing |
+| A damaged database | `unsent` with `send` and `export`, and nothing is deleted; with `discard` no copy is left |
+| Refused | `engine.request` with `GET`, another address or 17 MB: `denied`. A write by `fetch`: 405. A page of 9 MB: 413, from the engine. The page's own call is not in a frame |
+| The day in Kiritimati (UTC+14) and Pago Pago (UTC−11) | A page without a title has the device's day in its name and in `created`. Only in Kiritimati was that another day than in UTC |
+| The server's list of copies | After a sign-out with a network the copy is gone. After one without, it was still listed 15 s after the network was back |
+
+**Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, storage that fails as an archive is written through to it, a keystore that does not answer at a sign-out (only in `EngineKeeperTest`), and Android's own freezing of an app.
 
 ## The engine, before it was in the app
 
@@ -629,7 +657,7 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…` is for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
+`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…` and `writes.mjs <check>…` are for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,

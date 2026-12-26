@@ -1,6 +1,8 @@
 package app.petalbook.android
 
+import java.io.File
 import java.io.IOException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicBoolean
@@ -19,6 +21,8 @@ class EngineKeeper(
     private val calls: Executor,
     /** The one thread that asks the server for tokens. It never waits for the engine. */
     private val asks: Executor,
+    /** Files of what is on this device alone. */
+    private val exports: Exports,
     private val after: (milliseconds: Long, work: () -> Unit) -> Unit,
     /** For the system's log: a word, never what it is about. */
     private val report: (what: String, word: String) -> Unit,
@@ -34,7 +38,11 @@ class EngineKeeper(
     }
 
     /** Whose copies there may be on this device, by their ids. On the disk when it is set. */
-    interface Kept { var persons: Set<String> }
+    interface Kept {
+        var persons: Set<String>
+        /** Of whom also what is on no server was given up, and could not be deleted yet. */
+        var givenUp: Set<String>
+    }
 
     /** To the page: `copies.changed`. */
     @Volatile var hearer: ((space: String, state: String) -> Unit)? = null
@@ -48,6 +56,10 @@ class EngineKeeper(
     private var isTold = false
     private var waiting = 0
     private var isLeaving = false
+    /** Requests of the page that the engine is at. */
+    private var writing = 0
+    /** What they carry, in bytes. */
+    private var carried = 0
     private var isMetered = false
     private val inFront = mutableSetOf<Any>()
 
@@ -96,7 +108,13 @@ class EngineKeeper(
             turn = now
             if (wanted != null) open(wanted)
         }
-        for (other in kept.persons - setOfNotNull(wanted)) if (tried("the copies of somebody else") { maker.forget(other, null) } == null) kept.persons -= other
+        for (other in kept.persons - setOfNotNull(wanted)) forget(other)
+    }
+
+    private fun forget(other: String) {
+        if (tried("the copies of somebody else") { maker.forget(other, Engine.Changes.DISCARD.takeIf { other in kept.givenUp }) } != null) return
+        kept.persons -= other
+        kept.givenUp -= other
     }
 
     /** Null: it went well. Else the word for it. */
@@ -112,6 +130,11 @@ class EngineKeeper(
     }
 
     private fun open(wanted: String) {
+        if (wanted in kept.givenUp) {
+            forget(wanted)
+            // What they write from now on was not given up.
+            kept.givenUp -= wanted
+        }
         // First: what is there of them must not be forgotten when the app is ended now.
         kept.persons += wanted
         tried("the engine does not open") {
@@ -133,14 +156,16 @@ class EngineKeeper(
     }
 
     /** The engine of the person whose the page is. At a start, and after a sign-in, it is waited for a little. */
-    private fun ready(): Engine? = synchronized(lock) {
+    private fun ready(): Engine? = synchronized(lock) { waited() }
+
+    private fun waited(): Engine? {
         val until = System.nanoTime() + patience * 1_000_000
         while (!isTold || waiting > 0) {
             val left = (until - System.nanoTime()) / 1_000_000
             if (left <= 0) break
             lock.wait(left)
         }
-        engine.takeIf { person != null && person == page && !isLeaving }
+        return engine.takeIf { person != null && person == page }
     }
 
     // ---- The app's life, and the network's
@@ -163,12 +188,29 @@ class EngineKeeper(
 
     // ---- What the page asks for
 
-    /** Null: there is no engine for this page. On threads of the web view. */
+    /** What the page reads. Null: there is no engine for this page. On threads of the web view. */
     fun answer(method: String, path: String, headers: Map<String, String>): Engine.Answer? = try {
         ready()?.answer(method, path, headers)
     } catch (e: Engine.Fault) {
         report("no answer", e.word)
         null
+    }
+
+    /**
+     * `engine.request`: what the page writes. An answer means that it is on the disk; without one it may be or not. Nothing is written during a
+     * sign-out, as it might be in no file, and be deleted.
+     */
+    fun write(method: String, path: String, headers: Map<String, String>, body: ByteArray, done: (Result<Engine.Answer>) -> Unit) = calls.execute {
+        done(runCatching {
+            val engine = synchronized(lock) {
+                val engine = waited()
+                if (engine == null || isLeaving || writing >= MOST_WRITING || carried + body.size > MOST_CARRIED) throw Refusal.failed()
+                writing++
+                carried += body.size
+                engine
+            }
+            try { engine.answer(method, path, headers, body) } finally { synchronized(lock) { writing--; carried -= body.size; lock.notifyAll() } }
+        }.recoverCatching { throw refusal(it) })
     }
 
     /** `copies.list`. */
@@ -179,10 +221,45 @@ class EngineKeeper(
     /** `copies.set`. */
     fun set(space: String, keep: Boolean, sure: Boolean, done: (Result<Unit>) -> Unit) = calls.execute {
         done(runCatching {
-            val engine = ready() ?: throw Refusal.failed()
+            val engine = ready()?.takeIf { !synchronized(lock) { isLeaving } } ?: throw Refusal.failed()
             if (keep) engine.keep(space) else engine.spaces().firstOrNull { it.space == space }?.let { engine.drop(it.id, sure) } ?: Unit
         }.recoverCatching { throw refusal(it) })
         changed()
+    }
+
+    /** `copies.export`: done once the files are where the person chose. */
+    fun export(space: String, done: (Result<Unit>) -> Unit) = calls.execute {
+        done(runCatching {
+            val engine = ready()?.takeIf { !synchronized(lock) { isLeaving } } ?: throw Refusal.failed()
+            val copy = engine.spaces().firstOrNull { it.space == space } ?: throw Refusal.failed()
+            written(engine, listOf(copy), copy.name) {}
+        }.recoverCatching { throw refusal(it) })
+    }
+
+    /** Has the engine write what is only here of [copies], and the person say where it goes. [then] gets the folder, once it is saved. Throws where it is not. */
+    private fun written(engine: Engine, copies: List<Engine.Space>, called: String, then: (File) -> Unit) {
+        var place: File? = null
+        try {
+            place = exports.newOut()
+            if (!place.mkdirs()) throw IOException("no folder")
+            for (copy in copies) try { engine.export(copy.id, File(place, copy.id)) } catch (e: Engine.Fault) { if (e.word != "no_copy") throw e }
+            when (exports.save(place, copies.associate { it.id to it.name }, called)) {
+                null, FileSaver.Outcome.SAVED -> then(place)
+                FileSaver.Outcome.CANCELED -> throw Refusal.canceled()
+                FileSaver.Outcome.FAILED -> throw Refusal.failed()
+            }
+        } catch (_: IOException) {
+            report("an export", "io")
+            throw Refusal.failed()
+        } finally { place?.let(exports::forget) }
+    }
+
+    /** Whether files wait that are nowhere else, and of nobody who is here. */
+    fun isLeft(done: (Boolean) -> Unit) = calls.execute { done(exports.isWaiting) }
+
+    /** Offers them, and deletes them here once they are saved. Null: none wait any more. */
+    fun saveLeft(done: (FileSaver.Outcome?) -> Unit) = calls.execute {
+        done(try { exports.saveLeft() } catch (_: IOException) { FileSaver.Outcome.FAILED })
     }
 
     private fun refusal(from: Throwable) = when {
@@ -217,17 +294,34 @@ class EngineKeeper(
     // ---- Signing out
 
     /**
-     * The first step of a sign-out: deletes what is kept of the person, and waits until it is done. Throws a [Refusal] where something
-     * is left that the server does not have and the person has not given up: then all is as it was. From here to [left] no
-     * engine is opened, and the page gets nothing.
+     * The first step of a sign-out: deletes what is kept of the person, and waits until it is done, for [Engine.Changes.EXPORT] also for the person.
+     * Throws a [Refusal] where it is not: then all is as it was, but for [Engine.Changes.DISCARD], which always lets the person out. From here to [left] no
+     * engine is opened, and nothing is written.
      */
     fun leave(changes: Engine.Changes?) {
         synchronized(lock) { isLeaving = true }
-        val step = FutureTask { leaveNow(changes) }
+        try {
+            // Not on `steps`, while the person looks for a place: the page reads meanwhile. After it, for the engine that is just being opened.
+            var saved: File? = null
+            val engine = if (changes == Engine.Changes.EXPORT) FutureTask { mine() }.also(steps::execute).get() else null
+            if (engine == null) return now { leaveNow(changes, null) }
+            // What the page has written is in the files.
+            synchronized(lock) {
+                val until = System.nanoTime() + WRITES * 1_000_000
+                while (writing > 0 && System.nanoTime() < until) lock.wait(100)
+            }
+            val copies = try { engine.spaces() } catch (e: Engine.Fault) { throw refusal(e) }
+            try { written(engine, copies, "PetalBook") { saved = it; now { leaveNow(changes, saved) } } } catch (e: Engine.Fault) { throw refusal(e) }
+        } catch (e: Refusal) {
+            left()
+            throw e
+        }
+    }
+
+    private fun now(work: () -> Unit) {
+        val step = FutureTask { work() }
         steps.execute(step)
-        if (step.get()) return
-        left()
-        throw Refusal.unsent()
+        try { step.get() } catch (e: ExecutionException) { throw e.cause ?: e }
     }
 
     /** The sign-out is over, or came to nothing. */
@@ -236,27 +330,62 @@ class EngineKeeper(
         follow()
     }
 
-    /** False: something here is on no server, or is held for another reason. */
-    private fun leaveNow(changes: Engine.Changes?): Boolean {
-        val user = try { people.held().user } catch (_: IOException) { null } ?: return true
-        val mine = synchronized(lock) { engine.takeIf { person == user } }
-        fun ask(changes: Engine.Changes?) = tried("the engine did not sign out") { if (mine != null) mine.signOut(changes) else maker.forget(user, changes) }
-        var word = ask(changes)
+    /** Null: it cannot be said now who is signed in. */
+    private fun held() = try { people.held().takeIf { !it.isLost } } catch (_: IOException) { null }
+    /** Whose the engine is counts where [held] is null. */
+    private fun user(held: Vault.Held?) = if (held != null) held.user else synchronized(lock) { person }
+    private fun mine() = mine(user(held()))
+    private fun mine(user: String?) = synchronized(lock) { engine.takeIf { user != null && person == user } }
+
+    /** [saved]: the files that the person has by now. */
+    private fun leaveNow(changes: Engine.Changes?, saved: File?) {
+        val held = held()
+        val user = user(held)
+        if (user == null) {
+            // Without an engine nobody knows whose that is here, nor whether it is unsent.
+            if (held == null && changes != Engine.Changes.DISCARD && kept.persons.isNotEmpty()) throw Refusal.unsent()
+            return
+        }
+        val mine = mine(user)
+        val names = try { mine?.spaces().orEmpty() } catch (_: Engine.Fault) { emptyList() }.associate { it.id to it.name }
+        // The engine writes by itself what it deletes: also what came since, or is of a space that is on no list.
+        val rest = if (saved != null) try { exports.newLeft() } catch (_: IOException) { throw Refusal.failed() } else null
+        fun ask(changes: Engine.Changes?) = tried("the engine did not sign out") { if (mine != null) mine.signOut(changes, rest) else maker.forget(user, changes) }
+        var word = ask(changes.takeIf { it != Engine.Changes.EXPORT || rest != null })
         // Where it cannot send now it does not say what is here, and that may be a copy with nothing unsent in it that is held all the same.
         if (changes == Engine.Changes.SEND && word !in setOf(null, LEFT, "unsent")) word = ask(null)
         if (word == null || word == LEFT) {
             if (mine != null) gone()
             // Else still remembered, so that the rest goes with the next look at who is there.
             if (word == null) kept.persons -= user
-            return true
+            if (rest != null) {
+                exports.drop(rest, saved!!)
+                exports.keepLeft(rest, names)
+            }
+            return
         }
-        val isUnsent = word == "unsent" || try { mine?.spaces()?.any { it.unsent > 0 } == true } catch (_: Engine.Fault) { false }
-        // Whatever else is wrong with the engine must not hold a person who wants to leave: what is here goes when it can.
-        return changes == Engine.Changes.DISCARD || !isUnsent
+        rest?.let(exports::forget)
+        if (changes == Engine.Changes.DISCARD) {
+            // Whatever is wrong with the engine must not hold a person who has given everything up.
+            if (mine != null) {
+                tried("it") { mine.close() }
+                gone()
+            }
+            kept.persons += user
+            kept.givenUp += user
+            return forget(user)
+        }
+        val isUnsent = word == "unsent" || try { mine?.spaces()?.any { it.isUnsent } == true } catch (_: Engine.Fault) { true }
+        throw if (isUnsent) Refusal.unsent() else Refusal.failed()
     }
 
     companion object {
         private const val TOGETHER = 100L
+        /** At once. The page waits for each of its writes, so there are never so many. */
+        private const val MOST_WRITING = 32
+        private const val MOST_CARRIED = 2 * Call.MOST_WRITTEN
+        /** How long an export waits for what the page has written before it, in milliseconds. The page itself gives up after as long. */
+        private const val WRITES = 30_000L
         /** Of a copy that is not there any more. */
         private const val REMOVED = "removed"
         /** The account is gone from this device, but for files that could not be deleted yet. */

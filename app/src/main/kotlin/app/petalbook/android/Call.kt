@@ -18,6 +18,8 @@ class Refusal(val code: String) : Exception(code) {
         fun failed() = Refusal("failed")
         /** Something is only on this device. */
         fun unsent() = Refusal("unsent")
+        /** The person chose nothing. */
+        fun canceled() = Refusal("canceled")
     }
 }
 
@@ -81,7 +83,13 @@ sealed interface Call {
     data class SignOut(val keep: Boolean?, val changes: Engine.Changes? = null) : Call
     data object ListCopies : Call
     data class SetCopy(val space: String, val keep: Boolean, val sure: Boolean) : Call
+    /** `copies.export` */
+    data class ExportCopy(val space: String) : Call
     data class Unsent(val count: Int) : Call
+
+    /** `engine.request`, which the app's own script hands over in pieces. [size]: of the whole body, in bytes. */
+    data class Writes(val method: String, val path: String, val headers: Map<String, String>, val size: Int) : Call
+    class WritePart(val bytes: ByteArray) : Call
 
     /** Of the app's own script: what a request of a sign-in carries, which a web view does not tell the app. */
     data class Body(val text: String) : Call
@@ -92,7 +100,7 @@ sealed interface Call {
             "shell.info", "link.openExternal", "theme.set", "theme.colors", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.send", "menu.choose")
         /** Only where there is an engine. */
-        val ofEngine = listOf("copies.list", "copies.set")
+        val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export")
         val eventsOfEngine = listOf("copies.changed")
         val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
 
@@ -132,16 +140,19 @@ sealed interface Call {
             "account.signOut" -> SignOut(flag(payload, "keep"), when (payload["changes"]) {
                 null -> null
                 "send" -> Engine.Changes.SEND
+                "export" -> Engine.Changes.EXPORT
                 "discard" -> Engine.Changes.DISCARD
-                // Files are saved only by an app that says so (`account.signOut.export`).
                 else -> throw Refusal.denied()
             })
             "copies.list" -> ListCopies
             "copies.set" -> SetCopy(
-                space = (payload["space"] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied(),
+                space = space(payload),
                 keep = payload["keep"] as? Boolean ?: throw Refusal.denied(),
                 sure = flag(payload, "sure") == true,
             )
+            "copies.export" -> ExportCopy(space(payload))
+            "engine.request" -> writes(payload)
+            "engine.part" -> WritePart(bytes(payload["data"]))
             "signin.external" -> GoOutside(AppSignIn.Way(word(payload, "provider") ?: throw Refusal.denied(), word(payload, "address"), word(payload, "invite"), word(payload, "link")))
             "signin.finish" -> Finish
             "unsent.changed" -> Unsent((payload["count"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied())
@@ -153,6 +164,16 @@ sealed interface Call {
             "session.said" -> SessionSaid(payload["over"] as? Boolean ?: throw Refusal.denied(), payload["why"] as? Boolean ?: throw Refusal.denied())
             else -> throw Refusal.unsupported()
         }
+
+        private fun space(payload: Map<String, Any?>) = (payload["space"] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied()
+
+        private fun writes(payload: Map<String, Any?>) = Writes(
+            // Reads go with `fetch`.
+            method = (payload["method"] as? String)?.takeIf { it in listOf("POST", "PUT", "PATCH", "DELETE") } ?: throw Refusal.denied(),
+            path = (payload["path"] as? String)?.takeIf { it.startsWith("/device/api/") && it.length <= MOST_PATH } ?: throw Refusal.denied(),
+            headers = (payload["headers"] as? Map<*, *> ?: emptyMap<Any, Any>()).entries.associate { (name, value) -> (name as? String ?: throw Refusal.denied()) to (value as? String ?: throw Refusal.denied()) },
+            size = (payload["size"] as? Int)?.takeIf { it in 0..MOST_WRITTEN } ?: throw Refusal.denied(),
+        )
 
         private fun flag(payload: Map<String, Any?>, of: String) = payload[of]?.let { it as? Boolean ?: throw Refusal.denied() }
         private fun word(payload: Map<String, Any?>, of: String) = payload[of]?.let { (it as? String)?.takeIf { word -> word.length in 1..2048 } ?: throw Refusal.denied() }
@@ -187,6 +208,10 @@ sealed interface Call {
         }
 
         private const val MOST = 200
+        private const val MOST_PATH = 8 * 1024
+
+        /** The engine takes half of it, and says so itself of what is a little longer. */
+        const val MOST_WRITTEN = 16 * 1024 * 1024
 
         private fun share(payload: Map<String, Any?>): Share {
             fun words(of: String, most: Int) = payload[of]?.let { (it as? String)?.takeIf { text -> text.length <= most } ?: throw Refusal.denied() }?.takeIf { it.isNotBlank() }

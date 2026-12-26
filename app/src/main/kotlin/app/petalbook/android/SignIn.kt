@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.webkit.CookieManager
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 
@@ -51,6 +52,7 @@ class SignIn(
     private val app = shared(activity, origin)
     /** The spaces that are kept on this device. Null: this build keeps none. */
     val keeper get() = engines
+    private val saver = files!!
     private val outside = trips ?: Outside(app, { working.execute(it) }, { Handler(Looper.getMainLooper()).post(it) }, SystemClock::elapsedRealtime).also { trips = it }
     private val cookies = CookieManager.getInstance()
     private var watchedUntil = 0L
@@ -233,7 +235,26 @@ class SignIn(
     /** On the thread that asks the server. What cannot be done now is done another time. */
     private fun work(work: () -> Unit) = working.execute { try { work() } catch (_: IOException) {} }
 
-    /** `copies.list` and `copies.set`. */
+    /** `engine.request` */
+    fun writes(asked: Bridge.Written): Bridge.Later {
+        val keeper = keeper ?: throw Refusal.unsupported()
+        val later = Bridge.Later()
+        asked.head.run {
+            keeper.write(method, path, headers, asked.body) { result ->
+                // Here, and not on the main thread: it may be a whole page.
+                val told = result.mapCatching(Bridge::told)
+                main {
+                    told.fold({ (head, pieces) ->
+                        later.pieces = pieces
+                        later.answer(head)
+                    }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
+                }
+            }
+        }
+        return later
+    }
+
+    /** `copies.list`, `copies.set` and `copies.export`. */
     fun <T> ofCopies(ask: EngineKeeper.(done: (Result<T>) -> Unit) -> Unit, said: (T) -> Any?): Bridge.Later {
         val keeper = keeper ?: throw Refusal.unsupported()
         val later = Bridge.Later()
@@ -258,7 +279,11 @@ class SignIn(
     fun starts() {
         app.hearer = hearer
         keeper?.hearer = copies
+        there = this
         outside.window = window
+        saver.window = saves
+        // The app was ended before the engine had said whether something would be lost. It is asked now, and until then the person is signed in.
+        if (!isAsking) signingOut.unanswered?.let { signOut(it, null, ::clearSoon) }
         activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         seen()
     }
@@ -298,10 +323,12 @@ class SignIn(
 
     fun close() {
         left()
+        if (there === this) there = null
         keeper?.run {
             seen(this@SignIn, false)
             if (hearer === copies) hearer = null
         }
+        saver.closed(saves, isOver = activity.isFinishing)
         // Else Android has taken the window away, and there will be another one.
         if (activity.isFinishing) outside.cancel()
         if (outside.window === window) outside.window = null
@@ -318,23 +345,27 @@ class SignIn(
      * [page] then takes away what is left. In a sign-in that is not finished it ends that alone. [changes]: what becomes of those that
      * only this device has; it is refused where there are any that the person has not given up.
      */
-    fun signOut(keep: Boolean?, changes: Engine.Changes?, page: () -> Unit): Bridge.Later {
+    fun signOut(keep: Boolean?, changes: Engine.Changes?, page: () -> Unit) =
+        signOut(when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS }, changes, page)
+
+    private fun signOut(takes: SigningOut.Takes, changes: Engine.Changes?, page: () -> Unit): Bridge.Later {
         leaving?.let { return it }
         val later = Bridge.Later()
         leaving = later
         outside.cancel()
-        app.leaves(true)
         // Not after what waits for the server: that may take a while.
         leaver.execute {
             var why: Refusal? = null
             try {
+                app.leaves(true)
                 val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
                 if (tell != null) {
                     telling.execute(tell)
                     work { app.settle() }
                 } else {
-                    val takes = when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS }
-                    // Before all else, as it may be refused. It may wait for the server for some seconds; from here on a start of the app goes on with it.
+                    app.leaves(false)
+                    // Before all else, as it may be refused. It may wait for the server, or for the person who looks for a place for files: until it is done
+                    // they are signed in as before. A start of the app asks once more.
                     keeper?.let {
                         isAsking = true
                         signingOut.wants(takes, changes == Engine.Changes.DISCARD)
@@ -343,14 +374,20 @@ class SignIn(
                             throw e
                         }
                     }
+                    app.leaves(true)
                     signingOut.begins(session(), takes)
-                    try { app.leave(keep == true) } catch (e: IOException) {
+                    try { app.leave(takes == SigningOut.Takes.NOTHING) } catch (e: IOException) {
                         signingOut.givesUp()
                         throw e
                     }
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
                     cookies.flush()
-                    main { page() }
+                    // Another window may have taken the place of this one, as while the person looked for a place for files. That one clears then; without
+                    // any, the next one does as it opens.
+                    Handler(Looper.getMainLooper()).post {
+                        val there = there
+                        if (there === this) page() else if (there?.signingOut?.step == SigningOut.Step.CLEARING) there.clear()
+                    }
                 }
             } catch (_: IOException) { why = Refusal.failed() } catch (e: Refusal) { why = e }
             isAsking = false
@@ -378,6 +415,8 @@ class SignIn(
         return later
     }
 
+    @Suppress("DEPRECATION") private val saves = SystemSaver.Window(activity::startActivityForResult)
+
     private val window = object : Outside.Window {
         override fun open(url: String) = browser.open(url, origin.text + ProviderRequest.CALLBACK)
         override fun close() = browser.close()
@@ -393,7 +432,7 @@ class SignIn(
         if (late.take()) leaver.execute { if (app.isNobody()) main(saysLate) }
     }
 
-    fun answered(request: Int, result: Int, data: Intent?) = browser.answered(request, result, data) { address ->
+    fun answered(request: Int, result: Int, data: Intent?) = saver.answered(request, result, data) || browser.answered(request, result, data) { address ->
         // An Auth Tab gives its address to the app that Android has started anew, too.
         if (address == null || outside.isOpen) outside.answered(address) else late.comes(address, outside, app)
     }
@@ -439,6 +478,10 @@ class SignIn(
         private var one: AppSignIn? = null
         private var trips: Outside? = null
         private var engines: EngineKeeper? = null
+        private var files: SystemSaver? = null
+        /** That of the window that is there now. On the main thread. */
+        @SuppressLint("StaticFieldLeak") // Until the window is closed.
+        private var there: SignIn? = null
         /** A sign-out is under way in this process, and not one that an earlier one was ended in. */
         @Volatile private var isAsking = false
         private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
@@ -477,6 +520,7 @@ class SignIn(
             AppSignIn(server, account, jar, made, SystemClock::elapsedRealtime).also {
                 it.name = (Settings.Global.getString(context.contentResolver, "device_name") ?: Build.MODEL ?: "Android").take(80)
                 one = it
+                files = SystemSaver(context.contentResolver)
                 if (GoEngine.isHere) engines = engines(context, origin, it)
             }
         }
@@ -488,6 +532,10 @@ class SignIn(
                     get() = file.getStringSet("persons", null).orEmpty().toSet()
                     @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended the next moment.
                     set(value) { file.edit().putStringSet("persons", value).commit() }
+                override var givenUp: Set<String>
+                    get() = file.getStringSet("given-up", null).orEmpty().toSet()
+                    @SuppressLint("ApplySharedPref", "UseKtx")
+                    set(value) { if (value != givenUp) file.edit().putStringSet("given-up", value).commit() }
             }
             val people = object : EngineKeeper.People {
                 override fun held() = app.account.held()
@@ -495,9 +543,12 @@ class SignIn(
                 override fun token(person: String, refused: String?) = app.token(person, refused)
             }
             val clock = Handler(Looper.getMainLooper())
+            val exports = Exports(File(context.noBackupFilesDir, "engine-files"), files!!)
+            val calls = Executors.newCachedThreadPool()
+            calls.execute(exports::clear)
             val keeper = EngineKeeper(
                 GoEngine.Maker(context, origin.text, app.name) { Dev.connect(context, it) }, people, kept,
-                steps = Executors.newSingleThreadExecutor(), calls = Executors.newCachedThreadPool(), asks = working,
+                steps = Executors.newSingleThreadExecutor(), calls = calls, asks = working, exports = exports,
                 after = { milliseconds, work -> clock.postDelayed(work, milliseconds) }, report = { what, word -> Log.w(GoEngine.TAG, "$what: $word") },
             )
             app.follower = keeper::isThere

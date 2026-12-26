@@ -36,7 +36,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     } catch (_: IOException) {
         emptyList()
     }
-    private val bridge = Bridge(activity, origin, entries, GoEngine.isHere, { signIn.carries }, ::answer)
+    private val bridge = Bridge(activity, origin, entries, GoEngine.isHere, { signIn.carries }, { signIn.writes(it) }, ::answer)
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
@@ -212,6 +212,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close(atOnce = true)
+        left?.dismiss()
         dropMenu()
         message.drop()
         notices.drop()
@@ -227,7 +228,36 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     /** Whether nothing lies over the app's window. */
-    fun inFront(isInFront: Boolean) = signIn.inFront(isInFront)
+    fun inFront(isInFront: Boolean) {
+        this.isInFront = isInFront
+        signIn.inFront(isInFront)
+        offerLeft()
+    }
+    private var isInFront = false
+
+    /** Files of an earlier sign-out that are nowhere else: they are offered until they are saved, each time the app comes to the front. */
+    private fun offerLeft() {
+        val keeper = signIn.keeper ?: return
+        if (!isInFront || start?.isUp == true || left != null) return
+        fun main(work: () -> Unit) = activity.runOnUiThread { if (!activity.isDestroyed) work() }
+        keeper.isLeft { isLeft -> main {
+            if (!isLeft || !isInFront || left != null) return@main
+            var isSaving = false
+            left = Card(activity, look, R.string.left_unsaved, waits = false, R.string.save_files, act = {
+                isSaving = true
+                keeper.saveLeft { outcome -> main {
+                    left = null
+                    if (outcome == FileSaver.Outcome.FAILED) Toast.makeText(activity, R.string.not_saved, Toast.LENGTH_LONG).show()
+                    offerLeft()
+                } }
+            }) { if (!isSaving) left = null }.apply {
+                setCanceledOnTouchOutside(false)
+                show()
+            }
+        } }
+    }
+    /** While it is there, or the files are being saved. */
+    private var left: Card? = null
 
     /** The app is in front, or no longer. */
     fun seen(seen: Boolean) {
@@ -324,7 +354,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     /** The mark of the start leaves, or has gone. */
     fun startChanged() {
         paint(activity, look, start)
-        if (start?.isUp != true) camera.shootLater()
+        if (start?.isUp == true) return
+        camera.shootLater()
+        offerLeft()
     }
 
     /** What the page has painted is not on the screen yet: the web view says when it is in its next picture. */
@@ -535,10 +567,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.SignOut -> return signIn.signOut(call.keep, call.changes, page::clearSoon)
             Call.ListCopies -> return signIn.ofCopies(EngineKeeper::list) { all -> all.map { mapOf("space" to it.space, "state" to it.state, "unsent" to it.unsent) } }
             is Call.SetCopy -> return signIn.ofCopies<Unit>({ set(call.space, call.keep, call.sure, it) }) { null }
+            is Call.ExportCopy -> return if (isSeen) signIn.ofCopies<Unit>({ export(call.space, it) }) { null } else throw Refusal.denied()
             // Nothing is taken away unasked: the page says with the sign-out what is to become of them.
             is Call.Unsent -> {}
             // The bridge keeps it itself.
-            is Call.Body -> throw Refusal.denied()
+            is Call.Body, is Call.Writes, is Call.WritePart -> throw Refusal.denied()
             // For updates of the interface, which there are none of yet. Of the start it says nothing.
             Call.Ready -> {}
             Call.Shown -> pageIsThere()

@@ -156,7 +156,32 @@ class CallTest {
         assertEquals(Call.SignOut(null), Call.read("account.signOut", emptyMap(), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.SEND), Call.read("account.signOut", mapOf("keep" to false, "changes" to "send"), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.DISCARD), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard"), emptySet()))
-        // Not listed, and never taken for one that may lose them.
-        for (wrong in listOf("export", "", 1)) assertEquals("denied", (runCatching { Call.read("account.signOut", mapOf("changes" to wrong), emptySet()) }.exceptionOrNull() as? Refusal)?.code)
+        assertEquals(Call.SignOut(false, Engine.Changes.EXPORT), Call.read("account.signOut", mapOf("keep" to false, "changes" to "export"), emptySet()))
+        // Never taken for one that may lose them.
+        for (wrong in listOf("Discard", "", 1)) assertEquals("denied", (runCatching { Call.read("account.signOut", mapOf("changes" to wrong), emptySet()) }.exceptionOrNull() as? Refusal)?.code)
+    }
+
+    @Test fun whatThePageWrites() {
+        fun read(vararg more: Pair<String, Any?>) = Call.read("engine.request", mapOf("method" to "PUT", "path" to "/device/api/spaces/s", "headers" to mapOf("Content-Type" to "application/json"), "size" to 3) + more, emptySet())
+        assertEquals(Call.Writes("PUT", "/device/api/spaces/s", mapOf("Content-Type" to "application/json"), 3), read())
+        for (wrong in listOf("method" to "GET", "method" to "put", "path" to "/api/spaces/s", "path" to "https://a.test/device/api/x", "path" to null, "headers" to mapOf("A" to 1), "size" to -1, "size" to Call.MOST_WRITTEN + 1, "size" to null))
+            assertEquals("$wrong", "denied", (runCatching { read(wrong) }.exceptionOrNull() as? Refusal)?.code)
+        assertEquals(Call.ExportCopy("s1"), Call.read("copies.export", mapOf("space" to "s1"), emptySet()))
+        assertEquals("denied", (runCatching { Call.read("copies.export", emptyMap(), emptySet()) }.exceptionOrNull() as? Refusal)?.code)
+    }
+
+    @Test fun aBodyIsPutTogetherAsItWas() {
+        val written = Bridge.Written(Call.Writes("PUT", "/device/api/x", emptyMap(), 5))
+        assertTrue(written.takes(byteArrayOf(0, -1, 2)) && !written.isWhole)
+        assertTrue("more than was said", !written.takes(ByteArray(3)) && !written.takes(ByteArray(0)))
+        assertTrue(written.takes(byteArrayOf(3, 4)) && written.isWhole)
+        assertEquals(listOf<Byte>(0, -1, 2, 3, 4), written.body.toList())
+        assertTrue(Bridge.Written(Call.Writes("DELETE", "/device/api/x", emptyMap(), 0)).isWhole)
+    }
+
+    @Test fun aLongAnswerIsNeverCutInASign() {
+        assertEquals(listOf("ab", "c", "🌼", "d"), Bridge.split("abc🌼d", 2))
+        assertEquals(emptyList<String>(), Bridge.split("", 2))
+        assertEquals("🌼🌼x".repeat(9), Bridge.split("🌼🌼x".repeat(9), 4).joinToString(""))
     }
 }

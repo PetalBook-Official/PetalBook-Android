@@ -141,13 +141,18 @@ func is(t *testing.T, err error, word string) {
 	}
 }
 
-func with(dir, origin, person string) string {
-	return encode(options{Dir: dir, Origin: origin, Person: person, Device: "phone", Version: "0.1.0", Engine: "abc123", Bridge: 1, Temp: os.TempDir()})
+func with(dir, origin, person string, writes bool) string {
+	return encode(options{Writes: writes, Dir: dir, Origin: origin, Person: person, Device: "phone", Version: "0.1.0", Engine: "abc123", Bridge: 1, Temp: os.TempDir()})
 }
 
 func opened(t *testing.T, a *app, dir, origin, person string) *Engine {
 	t.Helper()
-	e, err := Open(with(dir, origin, person), a)
+	return openedTo(t, a, dir, origin, person, false)
+}
+
+func openedTo(t *testing.T, a *app, dir, origin, person string, writes bool) *Engine {
+	t.Helper()
+	e, err := Open(with(dir, origin, person, writes), a)
 	is(t, err, "")
 	t.Cleanup(func() { e.Close() })
 	return e
@@ -172,7 +177,7 @@ func paused(s phone.State) bool { return s.Reason == phone.ReasonPaused }
 
 func get(t *testing.T, e *Engine, path string) (int, string) {
 	t.Helper()
-	a, err := e.Handle("GET", path, `{"Accept":"*/*"}`)
+	a, err := e.Handle("GET", path, `{"Accept":"*/*"}`, nil)
 	is(t, err, "")
 	defer a.Close()
 	var all strings.Builder
@@ -215,7 +220,7 @@ func TestKeptReadWithoutANetworkAndSignedOut(t *testing.T) {
 	a, dir := newApp(t), t.TempDir()
 	a.says(`{"token":"` + tok + `"}`)
 	e := opened(t, a, dir, srv.URL, "bo")
-	_, err := Open(with(dir, srv.URL, "bo"), a)
+	_, err := Open(with(dir, srv.URL, "bo", false), a)
 	is(t, err, "open")
 	is(t, e.Drop(sp.ID, false), "") // there is none
 	is(t, e.Keep(sp.ID), "")
@@ -224,7 +229,7 @@ func TestKeptReadWithoutANetworkAndSignedOut(t *testing.T) {
 		t.Error("no word of a change")
 	}
 	// The names are what the app reads (EngineKeeperTest).
-	if s := `{"spaces":[{"id":"` + sp.ID + `","space":"` + sp.ID + `","state":"ok","unsent":0,"all":{`; !strings.HasPrefix(e.State(), s) {
+	if s := `{"spaces":[{"id":"` + sp.ID + `","space":"` + sp.ID + `","name":"Work","state":"ok","unsent":0,"aside":0,"all":{`; !strings.HasPrefix(e.State(), s) {
 		t.Errorf("%s, not %s", e.State(), s)
 	}
 	if c := srv.Clients(); !slices.ContainsFunc(c, func(h string) bool { return strings.HasPrefix(h, "android/0.1.0 (os android; bridge 1; engine abc123") }) {
@@ -246,7 +251,7 @@ func TestKeptReadWithoutANetworkAndSignedOut(t *testing.T) {
 		t.Errorf("%d", status)
 	}
 	// Writing is off, whatever the page asks for.
-	w, err := e.Handle("PUT", page, `{"Content-Type":"application/json"}`)
+	w, err := e.Handle("PUT", page, `{"Content-Type":"application/json"}`, []byte(`{}`))
 	is(t, err, "")
 	if w.Status != 403 {
 		t.Errorf("%d", w.Status)
@@ -261,16 +266,93 @@ func TestKeptReadWithoutANetworkAndSignedOut(t *testing.T) {
 	if status, _ := get(t, other, page); status != 404 {
 		t.Errorf("%d", status)
 	}
-	is(t, other.SignOut(""), "")
+	is(t, other.SignOut("", ""), "")
 
-	is(t, e.SignOut("nonsense"), "failed")
-	is(t, e.SignOut("send"), "") // nothing to send, so no network is needed
+	is(t, e.SignOut("nonsense", ""), "failed")
+	is(t, e.SignOut("send", ""), "") // nothing to send, so no network is needed
 	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
 		t.Errorf("%v %v", left, err)
 	}
-	_, err = e.Handle("GET", page, `{}`)
+	_, err = e.Handle("GET", page, `{}`, nil)
 	is(t, err, "closed")
-	is(t, e.SignOut(""), "closed")
+	is(t, e.SignOut("", ""), "closed")
+}
+
+func ask(t *testing.T, e *Engine, method, path string, body any) (int, map[string]any) {
+	t.Helper()
+	a, err := e.Handle(method, path, `{"Content-Type":"application/json"}`, []byte(encode(body)))
+	is(t, err, "")
+	defer a.Close()
+	text, err := io.ReadAll(reader{a})
+	is(t, err, "")
+	if !strings.Contains(a.Header, `"Petalbook-Api":"1"`) {
+		t.Errorf("%s", a.Header)
+	}
+	var said map[string]any
+	if len(text) > 0 && json.Unmarshal(text, &said) != nil {
+		t.Errorf("%s", text)
+	}
+	return a.Status, said
+}
+
+func files(t *testing.T, dir string) string {
+	t.Helper()
+	var all strings.Builder
+	if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		text, err := os.ReadFile(p)
+		all.Write(text)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return all.String()
+}
+
+func TestWrittenWithoutANetworkExportedAndGivenUp(t *testing.T) {
+	srv, sp, tok := server(t)
+	a, dir, out := newApp(t), t.TempDir(), t.TempDir()
+	a.says(`{"token":"` + tok + `"}`)
+	e := openedTo(t, a, dir, srv.URL, "bo", true)
+	is(t, e.Keep(sp.ID), "")
+	until(t, e, "kept", kept)
+	srv.CloseClientConnections()
+	srv.Close()
+
+	_, now := ask(t, e, "GET", page, nil)
+	text := "Ümlaut 🌼\n" + strings.Repeat("The marigold grows.\n", 100_000)
+	if status, said := ask(t, e, "PUT", page, map[string]any{"baseRev": now["rev"], "meta": now["meta"], "body": text}); status != 200 {
+		t.Fatalf("%d %v", status, said)
+	}
+	// It is on the disk, so the next start has it.
+	is(t, e.Close(), "")
+	e = openedTo(t, a, dir, srv.URL, "bo", true)
+	if _, now = ask(t, e, "GET", page, nil); now["body"] != text {
+		t.Errorf("another text")
+	}
+	if s := state(t, e).Spaces; len(s) != 1 || s[0].Unsent != 1 {
+		t.Errorf("%+v", s)
+	}
+	is(t, e.Export("nowhere", filepath.Join(out, "none")), "no_copy")
+	is(t, e.Export(sp.ID, filepath.Join(dir, "within")), "failed")
+	is(t, e.Export(sp.ID, filepath.Join(out, "one")), "")
+	if !strings.Contains(files(t, filepath.Join(out, "one")), text) {
+		t.Error("the text is not in the files")
+	}
+	is(t, e.SignOut("", ""), "unsent")
+	is(t, e.SignOut("export", ""), "failed")
+	if s := state(t, e).Spaces; len(s) != 1 || s[0].Unsent != 1 {
+		t.Errorf("something is gone: %+v", s)
+	}
+	is(t, e.SignOut("export", filepath.Join(out, "all")), "")
+	if !strings.Contains(files(t, filepath.Join(out, "all", sp.ID)), text) {
+		t.Error("the text is not in the files of the sign-out")
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("%v %v", left, err)
+	}
 }
 
 // A copy whose space the server does not have any more is held, with nothing
@@ -288,14 +370,14 @@ func TestHeldAtASignOutWithoutANetwork(t *testing.T) {
 	until(t, e, "held", func(s phone.State) bool {
 		return len(s.Spaces) == 1 && s.Spaces[0].State == copies.StateReadOnly && s.Spaces[0].Unsent == 0
 	})
-	is(t, e.SignOut("send"), "unsent")
+	is(t, e.SignOut("send", ""), "unsent")
 	srv.CloseClientConnections()
 	srv.Close()
-	is(t, e.SignOut("send"), "offline")
-	is(t, e.SignOut(""), "unsent")
+	is(t, e.SignOut("send", ""), "offline")
+	is(t, e.SignOut("", ""), "unsent")
 	is(t, e.Close(), "")
-	is(t, Forget(dir, srv.URL, "bo", "send"), "unsent")
-	is(t, Forget(dir, srv.URL, "bo", "discard"), "")
+	is(t, Forget(dir, srv.URL, "bo", "send", ""), "unsent")
+	is(t, Forget(dir, srv.URL, "bo", "discard", ""), "")
 	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
 		t.Errorf("%v %v", left, err)
 	}
@@ -308,10 +390,10 @@ func TestForgotten(t *testing.T) {
 	e := opened(t, a, dir, srv.URL, "bo")
 	is(t, e.Keep(sp.ID), "")
 	until(t, e, "kept", kept)
-	is(t, Forget(dir, srv.URL, "bo", ""), "open")
+	is(t, Forget(dir, srv.URL, "bo", "", ""), "open")
 	is(t, e.Close(), "")
-	is(t, Forget(dir, srv.URL, "kim", ""), "")
-	is(t, Forget(dir, srv.URL, "bo", ""), "")
+	is(t, Forget(dir, srv.URL, "kim", "", ""), "")
+	is(t, Forget(dir, srv.URL, "bo", "", ""), "")
 	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
 		t.Errorf("%v %v", left, err)
 	}
@@ -366,7 +448,7 @@ func TestCutShort(t *testing.T) {
 	is(t, e.Keep(sp.ID), "")
 	until(t, e, "kept", kept)
 	begin := func() *Answer {
-		r, err := e.Handle("GET", page, `{}`)
+		r, err := e.Handle("GET", page, `{}`, nil)
 		is(t, err, "")
 		_, err = r.Read(10)
 		is(t, err, "")
@@ -394,7 +476,7 @@ func TestCutShort(t *testing.T) {
 		t.Error("read on after the engine was closed")
 	}
 	r.Close()
-	_, err := e.Handle("GET", page, `{}`)
+	_, err := e.Handle("GET", page, `{}`, nil)
 	is(t, err, "closed")
 }
 

@@ -19,8 +19,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** One sentence of the app's own in the middle of the window, and one answer. [waits]: something is under way. */
-class Card(activity: Activity, look: Look, words: Int, waits: Boolean, action: Int, over: () -> Unit) : Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
+/** One sentence of the app's own in the middle of the window, and one answer. [waits]: something is under way. [act]: the answer was pressed; [over]: it is gone, pressed or not. */
+class Card(activity: Activity, look: Look, words: Int, waits: Boolean, action: Int, act: () -> Unit = {}, over: () -> Unit) : Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
     init {
         val dp = activity::dp
         val said = LinearLayout(activity).apply {
@@ -32,7 +32,7 @@ class Card(activity: Activity, look: Look, words: Int, waits: Boolean, action: I
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(20), dp(16), dp(12))
             addView(said)
-            addView(quietButton(activity, look, action, null) { dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
+            addView(quietButton(activity, look, action, null) { act(); dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
         }
         setContentView(ScrollView(activity).apply {
             background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(look.sheet); setStroke(maxOf(1, dp(1) / 2), look.line) }

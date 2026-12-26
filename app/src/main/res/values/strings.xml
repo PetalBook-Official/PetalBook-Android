@@ -29,6 +29,9 @@
     <string name="file_moved">The file is not in Downloads any more</string>
     <string name="reading_file">Reading the file…</string>
     <string name="not_read">The file could not be read</string>
+    <string name="left_unsaved">Some changes from an earlier sign-out are not saved yet. They are only on this device.</string>
+    <string name="save_files">Save as files</string>
+    <string name="not_saved">The file could not be saved</string>
     <plurals name="unread">
         <item quantity="one">%1$s, %2$d unread</item>
         <item quantity="other">%1$s, %2$d unread</item>

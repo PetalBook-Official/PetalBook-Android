@@ -491,14 +491,14 @@ Android 17，WebView 149，触摸由脚本发出。
 ## 引擎
 
 使用 Core `66072cdc`、Gradle 构建的调试版，以及带虚构数据的 PetalBook 服务器：60 个页面，其中一个在引擎的回答中为 560 KB，另有一个 700,000 字节的附件。
-Android 17（API 37.2），WebView 149；标有 * 的各行也在 Android 11、WebView 147 上试过。脚本是 `tools/checks/engine.mjs`。引擎还不能写入时，Core 的界面不显示任何相关内容，所以在页面中直接按名称调用。
+Android 17（API 37.2），WebView 149；标有 * 的各行也在 Android 11、WebView 147 上试过。脚本是 `tools/checks/engine.mjs`。当时引擎还不能写入，Core 的界面不显示任何相关内容，所以在页面中直接按名称调用。
 
 | 内容 | 结果 |
 |---|---|
 | 保留一个空间 * | 0.3 至 0.5 秒后完成；`copies.list` 为 `ok`，`copies.changed` 收到两次 |
 | 页面向 `/device/api` 的请求 * | 大页面完整，启动后为 26 至 53 毫秒，第一次最长 240 毫秒；同时 30 个请求，全部完整 |
 | 附件，全部与部分 * | 字节正确。**网页视图会自己跳到所要部分的开头**，即使回答里只有这一部分：没有 `Engine.Part` 时，得到的是空内容或错误 |
-| 被拒绝的 * | 写入 403；框架中不显示内容；`/device` 下的其他地址 404；`changes: 'export'` 为 `denied`；`copies.export` 和 `engine.request` 为 `unsupported` |
+| 被拒绝的 * | 写入 403；框架中不显示内容；`/device` 下的其他地址 404。这是可以[写入](#写入)之前的结果 |
 | 断网，结束 App 后重新启动 * | 首页和之前打开过的页面都在，页面注明是此设备上某时的版本：来自界面自己的存储。引擎能回答该空间的每个页面，状态为 `offline`。网络恢复后继续 |
 | 同上，但距离上一次退出登录不到 30 秒 | 引擎能回答；界面显示无法连接 PetalBook，因为这时每次启动仍会清除它的存储（见[退出登录](shell.zh-CN.md#退出登录)） |
 | 离开 App 12 秒后返回 * | 期间没有询问服务器，`copies.set` 被拒绝；返回时询问一次 |
@@ -515,6 +515,34 @@ Android 17（API 37.2），WebView 149；标有 * 的各行也在 Android 11、W
 
 **没有试过**：真实手机、在 arm64 上运行、16 KB 内存页、需要登录的网络、代理、复制过程中切换网络、在 App 中保留大的空间，以及 Android 冻结 App（模拟器上没有看到）。
 工作流中构建引擎的步骤还没有运行过。
+
+### 写入
+
+使用 Core `71c8d8c6`、调试版，以及带虚构数据的 PetalBook 服务器。Android 17（API 37.2），WebView 149，在模拟器上。脚本是 `tools/checks/writes.mjs`。大部分写入在页面中直接按名称调用，与界面的调用方式相同；`typed` 用键盘输入。
+
+| 内容 | 结果 |
+|---|---|
+| 没有网络时在编辑器中输入，结束 App，再恢复网络 | 文字已在服务器上。输入 6 秒后，界面已把它作为未发送的内容交给引擎，但还没有写进页面 |
+| 没有网络时修改、新建、移动和删除，然后结束 App | 启动后都在，服务器上各有一次 |
+| 请求保存 2.1 MB 后 25 至 2,860 毫秒结束 App，共 44 次 | 每次都是完整的旧文字或完整的新文字。已得到回答的 9 次保存都在 |
+| 请求保存 2 MB 后 30 至 400 毫秒让进程停住（`SIGSTOP`）6 秒 | 五次都在恢复后得到回答，内容完整 |
+| 设备和服务器上修改同一行 | 两个页面，各有一份文字 |
+| 5.06 MB、含 ASCII 以外文字的页面 | 3.0 至 4.3 秒后得到回答；仅把 5 MB 传给引擎用时 0.18 秒。之后整个 App 占用 200 至 241 MB。服务器上内容相同 |
+| 设备没有空间 | 保存的回答为 500（`internal`），页面保持原样；退出登录为 `unsent`，保存文件的退出为 `failed`。有空间后可以保存并发送 |
+| 没有网络、有未发送内容时退出登录 | `unsent`，`changes: 'send'` 和不作选择时都一样。网络恢复后发送一次，不留副本 |
+| `copies.export`，先关闭窗口，再保存 | 先是 `canceled`，然后得到含该页面的压缩包；内容仍为未发送 |
+| 以 `changes: 'export'` 退出，先关闭窗口，再保存 | 先是 `canceled`，副本保持原样，没有文件。然后得到含该页面的压缩包，不留副本。系统窗口打开时新建页面会被拒绝（`failed`） |
+| 以 `changes: 'discard'` 退出 | 不留副本，服务器上也没有这些内容 |
+| 保存文件的系统窗口打开时结束 App，然后在窗口中按保存 | 没有留下压缩包，也没有空文件。启动后仍是登录状态，文字都在 |
+| 系统窗口打开期间 App 的窗口被收回（`always_finish_activities`），然后按保存（`remade`） | 新窗口进入登录页，不留副本，页面保存过的内容已清除。再次登录后保存的内容，重新启动后仍在。第一个版本的新窗口仍显示这个人的空间，什么也没有清除 |
+| 以前退出时留下的文件（手动放入） | App 启动后提供保存，关闭窗口后再次提供，保存后不再提供。第一个版本在启动后没有提供 |
+| 有未发送内容，请求退出后 0 至 100 毫秒结束 App | 仍是登录状态，文字都在。这几次磁盘上都没有退出的记录，所以又手动放入记录：有未发送内容时取消，没有时完成退出 |
+| 数据库损坏 | `send` 和 `export` 为 `unsent`，不删除任何内容；`discard` 时不留副本 |
+| 被拒绝的 | `engine.request` 使用 `GET`、其他地址或 17 MB：`denied`。用 `fetch` 写入：405。9 MB 的页面：413，来自引擎。框架中没有页面的这个调用 |
+| 基里蒂马蒂（UTC+14）和帕果帕果（UTC−11）的日期 | 没有标题的页面，名称和 `created` 中都是设备的日期。只有在基里蒂马蒂时与 UTC 的日期不同 |
+| 服务器的副本列表 | 有网络时退出后，副本消失。没有网络时退出，网络恢复 15 秒后仍在列表中 |
+
+**没有试过**：真实手机、Android 11、保存到云服务、写压缩包时结束 App、写压缩包时空间不足、写入压缩包时存储出错、退出时密钥库没有响应（只在 `EngineKeeperTest` 中），以及 Android 自己对 App 的冻结。
 
 ## 引擎：装进 App 之前的检查
 
@@ -607,7 +635,7 @@ OUT=<仓库以外的文件夹> node tools/checks/first.mjs phone
 ```
 
 检查登录时，使用 PetalBook 自己的服务器：accounts 模式，`--public-url` 是 `server.json` 中的地址；`REAL=1 node tools/dev-server/server.mjs …`，然后运行
-`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
+`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…` 和 `writes.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
 
 `first.mjs` 会登录，其余的接着它做：`changes.mjs`、`plugged.mjs`、`back.mjs`、`finger.mjs`、`held.mjs`、`starts.mjs`、`lost.mjs`、`slow.mjs`、`start.mjs`、`refused.mjs`、`safe.mjs`、`windows.mjs`、
 `split.sh`、`sizes.mjs <检查>…`，以及录制视频的 `palette.mjs`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。

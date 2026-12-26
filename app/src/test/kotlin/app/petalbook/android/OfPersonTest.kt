@@ -10,7 +10,7 @@ class OfPersonTest {
     private val ofNobody = setOf(
         "activity", "root", "start", "backChanged", "leave", "hides", "origin", "entries", "bridge", "signIn", "page", "forgetting", "pageClears", "listener", "kept", "slop",
         "holder", "scale", "notices", "retry", "unsupported", "fade", "fades", "system", "keyboard", "corners", "overPage", "motion", "isSeen", "isTap", "downAt",
-        "bottomBar", "bar", "barWasShown", "barWish", "step", "back", "hasLayer",
+        "isInFront", "left", "bottomBar", "bar", "barWasShown", "barWish", "step", "back", "hasLayer",
     )
     private val fields = Shell::class.java.declaredFields.filter { !it.isSynthetic && !Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
     private val ofPerson = OfPerson.entries.flatMap { it.fields.toList() }

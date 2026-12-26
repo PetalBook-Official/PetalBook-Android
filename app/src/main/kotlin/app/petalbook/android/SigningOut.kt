@@ -20,7 +20,7 @@ class SigningOut(private val kept: Kept) {
 
     /** What goes of what the page has stored: `account.signOut`, Core's docs/design/apps.md §7.2. */
     enum class Takes {
-        /** `keep: true`: texts stay for the next sign-in here, and so all of it does. */
+        /** `keep: true`: texts stay for the next sign-in here, and so all of its localStorage does. The server's answers go all the same ([Sweeping]). */
         NOTHING,
         /** `keep: false`: no text is there that no server has, or the person gave it up. */
         ALL,

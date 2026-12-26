@@ -54,6 +54,15 @@ class WebPage(
     private val reopening = Reopening(origin.text)
     private var waits = false
     private var asked: WebView? = null
+    private var sweeper: WebView? = null
+    private val sweeping = Sweeping(::sweep, {
+        (view ?: make()).loadUrl(reopening.address)
+        // No text goes, so nothing of the page says that it has.
+        if (signIn.signingOut.takes == SigningOut.Takes.NOTHING) signIn.cleared()
+    }) {
+        close()
+        failed()
+    }
 
     /** A page whose process ended while nobody saw it is opened when the app comes to the front, not before. */
     var isSeen = true
@@ -77,7 +86,11 @@ class WebPage(
     }
 
     /** The person tries again: the start page, as it may be the page before that cannot be kept open. */
-    fun openAgain() = make().loadUrl(reopening.retry())
+    fun openAgain() {
+        val address = reopening.retry()
+        // Not before what somebody has left who has signed out is gone.
+        if (isClearing) clear() else make().loadUrl(address)
+    }
 
     /** Somebody has signed out, and the page is still theirs. */
     val isClearing get() = signIn.signingOut.step == SigningOut.Step.CLEARING
@@ -90,12 +103,55 @@ class WebPage(
         signIn.end { isSignedIn ->
             if (activity.isDestroyed) return@end
             if (!isSignedIn && pathOf(reopening.address) != LOGIN) visited(origin.text + LOGIN)
-            val new = make()
-            new.clearCache(true)
-            new.loadUrl(reopening.address)
-            // Nothing of what is stored goes, so nothing says that it has.
-            if (signIn.signingOut.takes == SigningOut.Takes.NOTHING) signIn.cleared()
+            make().clearCache(true)
+            sweeping.begin(isSignedIn)
         }
+    }
+
+    /**
+     * What the page has in databases and caches. Android clears these only together with the page's localStorage, where the texts are that no
+     * server has: so a page of our address does it, which is never shown and has nothing but `answers.js`.
+     */
+    @SuppressLint("SetJavaScriptEnabled", "RequiresFeature") // As for the page, and the bridge.
+    private fun sweep(said: (Boolean?) -> Unit) {
+        dropSweeper()
+        val new = WebView(activity)
+        sweeper = new
+        var stop = {}
+        val done = { isGone: Boolean? ->
+            stop()
+            // Not at once: the web view is in the middle of saying it.
+            activity.mainExecutor.execute {
+                if (sweeper === new) {
+                    dropSweeper()
+                    said(isGone)
+                }
+            }
+        }
+        stop = later(SWEPT) { done(null) }
+        new.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        new.webViewClient = object : WebViewClient() {
+            // The web view asks for what it is given below, too. There is nothing else to load.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                if (request.isForMainFrame) null else WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                done(null)
+                return true
+            }
+        }
+        WebViewCompat.addWebMessageListener(new, "petalbookAnswers", setOf(origin.text)) { _, message, _, _, _ -> done(message.data == "gone") }
+        new.loadDataWithBaseURL(origin.text + "/", "<!doctype html><script>${bridge.script("answers.js")}</script>", "text/html", "utf-8", null)
+    }
+
+    private fun dropSweeper() {
+        sweeper?.destroy()
+        sweeper = null
     }
 
     private var leaves: (() -> Unit)? = null
@@ -156,6 +212,8 @@ class WebPage(
     }
 
     fun close() {
+        sweeping.drop()
+        dropSweeper()
         view?.destroy()
         view = null
         asked?.destroy()
@@ -262,7 +320,12 @@ class WebPage(
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view !== this@WebPage.view) return true
-            if (isSeen) reopen { make().loadUrl(reopening.address) }
+            // Nothing is opened yet: there is a new one when it is.
+            if (sweeping.isBusy) {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                this@WebPage.view = null
+            } else if (isSeen) reopen { make().loadUrl(reopening.address) }
             else {
                 // The system took the memory. It is not asked for again before the page is needed.
                 waits = true
@@ -322,5 +385,8 @@ class WebPage(
 
         /** For the page to go to its sign-in after a sign-out. */
         const val PATIENCE = 3_000L
+
+        /** `answers.js` gives up after 5 s itself. */
+        const val SWEPT = 15_000L
     }
 }

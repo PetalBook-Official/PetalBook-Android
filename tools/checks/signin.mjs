@@ -105,6 +105,26 @@ const checks = {
       if (i < 2) { await checks.out() }
     }
   },
+  /** "Keep on this device", and the app ended before the page has done its part; then no network. PLACE. Nothing of the person is shown, and the text is there. */
+  async keptCut() {
+    const answers = () => p.run(async () => {
+      let n = 0
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise((ok, no) => { const asked = indexedDB.open(name); asked.onsuccess = () => ok(asked.result); asked.onerror = () => no(asked.error) })
+        for (const table of db.objectStoreNames) n += await new Promise((ok) => { const asked = db.transaction(table).objectStore(table).count(); asked.onsuccess = () => ok(asked.result) })
+        db.close()
+      }
+      return n
+    })
+    for (const wait of [0, 150, 400]) {
+      await signIn(); await open(`/s/${place.space}/p/${place.page}`); await sleep(4000)
+      await p.run(() => localStorage.setItem('pb.draft.check/kept/words', 'no server has this')); await sleep(9000)
+      const before = await answers(); await p.run(() => window.petalbookShell.call('account.signOut', { keep: true, changes: 'discard' })); await sleep(wait); kill()
+      const cut = step(); away(true); await sleep(1500); const seen = []
+      for (let n = 0; n < 2; n++) { await open(); await sleep(1500); seen.push({ at: await p.run(() => location.pathname), answers: await answers(), text: await p.run(() => localStorage.getItem('pb.draft.check/kept/words')), words: (await words()).slice(0, 80) }) }
+      away(false); await sleep(4000); note('kept, cut off', { wait, cut, before, seen, isRight: before > 0 && seen.every((s) => s.answers === 0 && s.text === 'no server has this') })
+    }
+  },
   async out() {
     await open('/me'); await press('Sign out|Log out|退出登录'); await sleep(1500)
     if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText))) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }

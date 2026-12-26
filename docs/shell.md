@@ -471,10 +471,15 @@ another page. A message that names nothing of theirs stays: that a sign-in came 
 A download that still waited for others does not begin with the session of the next person. The app asks again with each document, on its return, when a network is there, and
 every five minutes. On a server without a sign-in for apps there is no device: there the list goes with each sign-in.
 
-Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
-view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.
+Cleared are all cookies, the page's `localStorage` and `sessionStorage`, its databases and caches with the server's last answers, the web view's cache, the pictures of pages, and the history: a new web
+view opens the sign-in page. `signout.js` clears the page's `localStorage` before any script of the page runs.
 
-**Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's store is left as it is until somebody else signs in; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
+**The server's last answers** go before a page is opened, whatever is kept, and also at the next start where the app was ended before that (`Sweeping`): whoever opened the app next without a network would be shown them. Android clears the
+databases of an address only together with its `localStorage`, where the unsent text is. So a page of the app's own at the server's address does it, in a web view that is never shown: `answers.js` deletes all databases, caches and service workers there, and empties
+`pb.signedIn`, as the interface does after a sign-out, so that nothing kept is shown even where something could not be deleted. It is tried twice. Where not even the script could run, no page is opened: the app says that it could not be, and tries again when asked or at its next start.
+Where somebody has signed in since, nothing of this is done.
+
+**Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's `localStorage` is left as it is until somebody else signs in, but for `pb.signedIn`; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
 goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes and drafts of templates stay, and the rest goes: the web shows them to their owner alone.
 
 **A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.

@@ -34,9 +34,49 @@ const reload = async () => {
     const [x1, y1, x2, y2] = /content-desc="Load URL"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(seen).slice(1).map(Number); sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`)
   }
 }
-const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); /* The page moves while it opens. */ await sleep(2000); await press('with Company'); await reload(); if (wait === 'yes') await until('the browser', () => front() !== APP) }
+const toCompany = async (is = 'carol', wait = 'no') => { await company(`who=${is}&wait=${wait}`); /* The page moves while it opens. */ await sleep(2000); await press('with Company|使用 Company'); await reload(); if (wait === 'yes') await until('the browser', () => front() !== APP) }
 
+/** Between two windows there is nothing to be read for a moment. No answer is never taken for an empty screen. */
+const screen = () => {
+  for (let n = 0; n < 8; n++) { const seen = sh('uiautomator dump /sdcard/seen.xml > /dev/null 2>&1; cat /sdcard/seen.xml 2>/dev/null; rm -f /sdcard/seen.xml'); if (seen.includes('<node')) return seen }
+  throw new Error('the screen cannot be read')
+}
+const LATE = /no longer valid|此次登录已失效/
+/** How often the app's own message is on the screen. The page has none of these words. */
+const saysLate = () => screen().split(LATE).length - 1
+const windows = () => Number(sh(`dumpsys activity activities | grep -c 'Hist .*${APP}/.*MainActivity' || true`))
+/** Presses the button on the server's return page, which the browser has open: false if the app came by itself, which reading the screen shows as well. */
+const pressBack = async () => {
+  let place; await until('the button', () => { const seen = screen(); place = /(?:text|content-desc)="(?:Open PetalBook|打开 PetalBook)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(seen); return place || LATE.test(seen) }, 25_000)
+  if (!place) return false
+  const [a, b, c, d] = place.slice(1).map(Number); sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`); return true
+}
 const checks = {
+  /** A return to a sign-in that is not there any more: from the button on the server's page, for a server that has it. */
+  async late() {
+    const old = `${HOST}/app/callback/android?code=made-up&state=made-up&iss=${encodeURIComponent(HOST)}`
+    const page = async () => { sh(`am start -a android.intent.action.VIEW -p ${process.env.BROWSER} -d '${old}'`); await sleep(4000) }
+    const seen = async (name) => { const says = saysLate(); note(name, { front: front(), says, windows: windows() }) }
+    await signedOut(); kill(); await page(); await pressBack(); await until('the app', () => front() === APP); await sleep(2500); await seen('ended, nobody signed in'); shot('late-ended')
+    await sleep(3000); await join(); note('its page', { who: await who(), at: await at() })
+    await sleep(6000); await run(() => { window.isSame = true }); await page(); await pressBack(); await until('the app', () => front() === APP); await sleep(1000); await seen('running, nobody signed in')
+    for (let n = 0; n < 3; n++) comeBack(old); await sleep(1500); await seen('three more'); await sleep(9000); await seen('and later'); note('the page', { same: await run(() => window.isSame === true) })
+    comeBack(old.replace('/android?', '/android/?')); comeBack(old.replace(/iss=.*/, 'iss=https%3A%2F%2Fevil.test')); await sleep(1500); await seen('not the server\'s')
+    await signIn(); await sleep(3000); await field('[data-slot=home-quick-note] textarea'); await type('not sent'); await run(() => { window.isSame = true })
+    const asked = Number(await direct('/api/check/count?path=/api/app/signin')); await page(); await pressBack(); await until('the app', () => front() === APP); await sleep(1500); await seen('signed in')
+    note('its page', { who: await who(), same: await run(() => window.isSame === true), text: await run(() => document.querySelector('[data-slot=home-quick-note] textarea').value), asked: (await direct('/api/check/count?path=/api/app/signin')) - asked })
+    kill(); await page(); await pressBack(); await until('the app', () => front() === APP); await sleep(5000); await seen('signed in, ended')
+    await before.out(); await toCompany('carol', 'yes'); await sleep(3000); const browser = front(); comeBack(old); await sleep(2000); note('one is open', { same: front() === browser, front: front() })
+    sh('input keyevent 4'); await until('the app', () => front() === APP); await sleep(1500); await seen('and closed')
+  },
+  /** The app is ended while an Auth Tab is open, which gives its address to the app that Android starts anew. */
+  async lateTab() {
+    await signedOut(); await toCompany('carol', 'yes'); await sleep(5000); kill(); await sleep(1500); note('ended', { front: front() })
+    await company('who=carol&wait=no'); const [wide, tall] = sh('wm size').match(/\d+x\d+/)[0].split('x'); sh(`input tap ${wide >> 1} ${tall >> 1}`)
+    // A browser's tab may stay on the server's page, or open the app by itself after the touch.
+    const pressed = process.env.PRESSES ? await pressBack() : null
+    await until('the app', () => front() === APP, 40_000); if (pressed !== false) await sleep(2500); note('back', { pressed, says: pressed === false ? 'seen' : saysLate(), windows: windows() }); shot('late-tab'); await sleep(3000); await join(); note('its page', { who: await who(), at: await at() })
+  },
   /** In the browser over the app, and back by itself. */
   async provider() {
     await signedOut(); await toCompany(); await until('the way back', () => front() === APP, 40_000); await home()

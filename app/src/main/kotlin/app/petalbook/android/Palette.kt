@@ -31,7 +31,7 @@ data class Colors(
     fun toward(to: Colors, part: Float) = of(all.zip(to.all) { from, next -> mix(from, next, part) })
 
     /** As they are kept. */
-    fun text() = all.joinToString(" ") { Integer.toHexString(it and 0xFFFFFF).padStart(6, '0') }
+    fun toKeep() = all.joinToString(" ") { Integer.toHexString(it and 0xFFFFFF).padStart(6, '0') }
 
     companion object {
         val names = listOf("ground", "text", "muted", "accent", "onAccent", "bar", "chosen", "onChosen", "danger", "onDanger")
@@ -60,7 +60,7 @@ data class Palette(val light: Colors, val dark: Colors) {
     fun of(isDark: Boolean) = if (isDark) dark else light
 
     /** To be kept on the device, and read again with [kept]. */
-    fun text() = "${light.text()} ${dark.text()}"
+    fun toKeep() = "${light.toKeep()} ${dark.toKeep()}"
 
     companion object {
         /** Before the page has ever said one: Core's default palette (`web/src/lib/appColors.ts`, `DEFAULT`). */

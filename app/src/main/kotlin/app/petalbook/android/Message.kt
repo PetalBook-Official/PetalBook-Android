@@ -24,10 +24,11 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
     private var view: View? = null
     private var clear = Sides.NONE
     private val leave = Runnable(::hide)
+    /** Gives the one that is shown its colors. */
+    private var painted: (Look) -> Unit = {}
 
-    fun show(words: Int, name: String, action: Int, ground: Ground, act: () -> Unit) {
+    fun show(words: Int, name: String, action: Int, look: Look, act: () -> Unit) {
         hide()
-        val look = Look.of(ground.dark)
         // With large text the words have a row, and the button the next.
         val stands = activity.resources.configuration.fontScale > 1.3f
         val place = place()
@@ -37,31 +38,35 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
             stateListAnimator = null
             typeface = Typeface.create(Typeface.DEFAULT, 600, false)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(look.brand)
             minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(48); minimumHeight = dp(48)
             setPadding(dp(12), 0, dp(12), 0)
-            background = RippleDrawable(ColorStateList.valueOf(look.text and 0x00FFFFFF or 0x1F000000), null, GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(-1) })
             setOnClickListener { hide(); act() }
         }
+        val said = TextView(activity)
         button.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val new = LinearLayout(activity).apply {
             orientation = if (stands) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (stands) Gravity.END else Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(2), dp(4), dp(2))
             elevation = dp(6).toFloat()
-            // As Core's notices: the ground and the corner of what floats, with a hair line.
-            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(ground.floating); setStroke(maxOf(1, dp(1) / 2), ground.line) }
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             // What is under it must not be pressed through it.
             isClickable = true
-            addView(TextView(activity).apply {
+            addView(said.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(look.text)
                 setPadding(0, dp(8), if (stands) dp(12) else 0, if (stands) 0 else dp(8))
                 text = fitted(words, name, paint, place.width - dp(if (stands) 32 else 20) - if (stands) 0 else button.measuredWidth, if (stands) 4 else 2)
             }, if (stands) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
+        painted = {
+            button.setTextColor(it.accent)
+            button.background = RippleDrawable(ColorStateList.valueOf(it.pressed()), null, GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(-1) })
+            said.setTextColor(it.text)
+            // As Core's notices: the ground and the corner of what floats, with a hair line.
+            new.background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(it.floating); setStroke(maxOf(1, dp(1) / 2), it.line) }
+        }
+        painted(look)
         view = new
         root.addView(new, place)
         val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(STAYS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
@@ -72,7 +77,11 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
         root.removeCallbacks(leave)
         view?.let(root::removeView)
         view = null
+        painted = {}
     }
+
+    /** The one that is shown goes with the web's colors as they change. */
+    fun paint(look: Look) = painted(look)
 
     /** What lies at the window's edges: the system's bars, the app's own, the keyboard. */
     fun keepClear(sides: Sides) {

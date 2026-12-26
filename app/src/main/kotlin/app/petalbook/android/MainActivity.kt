@@ -61,10 +61,11 @@ class MainActivity : Activity() {
     /** In place of the interface, which an older web view would show wrongly. */
     private fun askForUpdate() {
         asksForUpdate = true
-        val ground = Ground.plain(isNight())
-        Shell.paint(this, ground)
+        // In the colors that the page last said: an app that was updated may find its web view too old.
+        val look = KeptLook(this).look
+        Shell.paint(this, look)
         root.removeAllViews()
-        root.addView(Notice(this, ground, R.string.update_title, R.string.update_text, R.string.update_action) {
+        root.addView(Notice(this, look, R.string.update_title, R.string.update_text, R.string.update_action) {
             val name = WebViewVersion.installed?.packageName ?: "com.google.android.webview"
             for (address in listOf("market://details?id=$name", "https://play.google.com/store/apps/details?id=$name")) {
                 try {
@@ -78,8 +79,6 @@ class MainActivity : Activity() {
         })
         root.requestApplyInsets()
     }
-
-    private fun isNight() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     override fun onStart() {
         super.onStart()

@@ -29,6 +29,19 @@ class PaletteTest {
         assertEquals(read, Palette.read(nord + ("light" to nordLight + ("ground" to "#ECEFF4"))))
     }
 
+    /** Each name is its own color: ten that differ, and each is found where the contract says. */
+    @Test fun everyColorGoesToItsName() {
+        val said = Colors.names.withIndex().associate { (n, name) -> name to "#0000%02x".format(n + 1) }
+        val read = Palette.read(mapOf("light" to said, "dark" to nordDark)).light
+        val found = read.run {
+            mapOf("ground" to ground, "text" to text, "muted" to muted, "accent" to accent, "onAccent" to onAccent, "bar" to bar, "chosen" to chosen, "onChosen" to onChosen, "danger" to danger, "onDanger" to onDanger)
+        }
+        assertEquals(Colors.names.withIndex().associate { (n, name) -> name to (0xFF000000.toInt() or (n + 1)) }, found)
+        // As Core's docs/design/apps.md §7.2 lists them.
+        assertEquals(listOf("ground", "text", "muted", "accent", "onAccent", "bar", "chosen", "onChosen", "danger", "onDanger"), Colors.names)
+        assertEquals(read, Palette.kept(Palette(read, read).toKeep()).dark)
+    }
+
     @Test fun aFormIsMissingOrThereIsAThird() {
         assertEquals("denied", refused(emptyMap()))
         assertEquals("denied", refused(mapOf("light" to nordLight)))
@@ -66,40 +79,33 @@ class PaletteTest {
     }
 
     /**
-     * What `Look.kt` had written in it before the page said its colors. Core's default palette is the same but for four places,
-     * none of them on the bar: the quieter text beside the bar was #737373 and #a1a1a1 and is now the bar's own, which is a
-     * little stronger; a filled button's text in the light form was #ffffff; and the dark petal color was #ee86a0.
+     * What `Look.kt` and `Ground.kt` had written in them before the page said its colors: the default theme looks as it did.
+     * Core's default palette is the same but for four places, none of them on the bar: the quieter text beside the bar was
+     * #737373 and #a1a1a1 and is now the bar's own, which is a little stronger; a filled button's text in the light form was
+     * #ffffff; and the dark petal color was #ee86a0.
      */
     @Test fun theDefaultIsWhatTheAppHadWrittenInIt() {
-        for (isDark in listOf(false, true)) {
-            val before = Look.of(isDark)
-            val now = Palette.DEFAULT.of(isDark)
-            assertEquals(Ground.plain(isDark).color, now.ground)
-            assertEquals(before.text, now.text)
-            assertEquals(before.bar.muted, now.muted)
-            assertEquals(before.bar.ground, now.bar)
-            assertEquals(before.bar.pill, now.chosen)
-            assertEquals(before.bar.chosen, now.onChosen)
-            assertEquals(before.bar.count, now.danger)
-            assertEquals(before.bar.onCount, now.onDanger)
-        }
-        assertEquals(Look.of(false).brand, Palette.DEFAULT.light.accent)
-        assertEquals(Look.of(true).onBrand, Palette.DEFAULT.dark.onAccent)
-        // The four places.
-        assertEquals(listOf(0xFF737373.toInt(), 0xFF6B6B6B.toInt()), listOf(Look.of(false).muted, Palette.DEFAULT.light.muted))
-        assertEquals(listOf(0xFFA1A1A1.toInt(), 0xFFA3A3A3.toInt()), listOf(Look.of(true).muted, Palette.DEFAULT.dark.muted))
-        assertEquals(listOf(0xFFFFFFFF.toInt(), 0xFFFAFAFA.toInt()), listOf(Look.of(false).onBrand, Palette.DEFAULT.light.onAccent))
-        assertEquals(listOf(0xFFEE86A0.toInt(), 0xFFEF86A0.toInt()), listOf(Look.of(true).brand, Palette.DEFAULT.dark.accent))
+        fun hex(colors: Colors) = colors.run { listOf(ground, text, muted, accent, onAccent, bar, chosen, onChosen, danger, onDanger) }.map { "%08X".format(it) }
+        //                        ground      text        muted (bar) brand       on brand    bar         pill        chosen      count       on count
+        val light = listOf("FFFFFFFF", "FF0A0A0A", "FF6B6B6B", "FFBA1F5A", "FFFFFFFF", "FFF8F1F3", "FFF7D5DF", "FF8F0F3E", "FFE7000B", "FFFFFFFF")
+        val dark = listOf("FF0A0A0A", "FFFAFAFA", "FFA3A3A3", "FFEE86A0", "FF0A0A0A", "FF1C1A1B", "FF5A2436", "FFFFD9E2", "FFE7000B", "FFFFFFFF")
+        // The places that differ: on a filled button, and the petal color.
+        assertEquals(light.toMutableList().also { it[4] = "FFFAFAFA" }, hex(Palette.DEFAULT.light))
+        assertEquals(dark.toMutableList().also { it[3] = "FFEF86A0" }, hex(Palette.DEFAULT.dark))
+        // And the quieter text beside the bar, which had a color of its own: #737373 and #a1a1a1.
+        assertEquals(listOf("FF6B6B6B", "FFA3A3A3"), listOf(hex(Palette.DEFAULT.light)[2], hex(Palette.DEFAULT.dark)[2]))
+        val beside = listOf(0xFF737373.toInt(), 0xFFA1A1A1.toInt())
+        assertEquals(listOf(8, 2), beside.zip(listOf(Palette.DEFAULT.light.muted, Palette.DEFAULT.dark.muted)) { before, now -> kotlin.math.abs((before and 255) - (now and 255)) })
     }
 
     @Test fun whatWasKeptIsThereAtTheNextStart() {
         val read = Palette.read(nord)
-        assertEquals(read, Palette.kept(read.text()))
-        assertEquals(Palette.DEFAULT, Palette.kept(Palette.DEFAULT.text()))
+        assertEquals(read, Palette.kept(read.toKeep()))
+        assertEquals(Palette.DEFAULT, Palette.kept(Palette.DEFAULT.toKeep()))
     }
 
     @Test fun withNothingKeptOrSomethingThatIsNotWholeItIsTheDefault() {
-        val kept = Palette.read(nord).text()
+        val kept = Palette.read(nord).toKeep()
         for (wrong in listOf(null, "", " ", kept.dropLast(1), kept.drop(7), "$kept 000000", kept.replace("eceff4", "ECEFF4"), kept.replace("eceff4", "#eceff"), kept.replace(" ", ","), "{\"light\":{}}"))
             assertEquals("$wrong", Palette.DEFAULT, Palette.kept(wrong))
     }

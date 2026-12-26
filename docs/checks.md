@@ -351,6 +351,25 @@ WebViews. 140.0.7339.0 and 147 draw them all. So the app asks for 140.
 **Known in Core:** when the window's width or the density changes, the place in the text moves a little. That is Core's, and is
 being repaired there.
 
+### The colors of the palette
+
+With Core `5d5af82f`, which is the commit in `core.json` here. **Nothing of it was tried on an emulator or a phone yet**: what is below is
+what the unit tests hold, and what `tools/checks/palette.mjs` is to film on Android 17 and Android 11.
+
+| What | Result |
+|---|---|
+| The message: a form missing or one too many, a form that is no set of colors, each of the ten names missing, one name too many, 25 ways to write a color wrongly in each of the twenty places (`PaletteTest`, `CallTest`) | `denied`, and nothing is taken |
+| The default palette against what the app had written in it (`PaletteTest`) | The same in 16 of 20 places. The four: the quieter text beside the bar is the bar's own (`#6b6b6b` for `#737373`, `#a3a3a3` for `#a1a1a1`), a filled button's text in the light form is `#fafafa` for `#ffffff`, and the dark petal color is `#ef86a0` for `#ee86a0` |
+| What was kept, read at a start; nothing kept, or something that is not whole (`PaletteTest`, `LookTest`) | The colors as they were said; else the default |
+| Light or dark by `theme.set` and the system (`LookTest`) | The form that was chosen; with `system` the system's |
+| A change: its time, the way of each color, from light to dark, turned round halfway, the system's animations off (`LookTest`) | 200 ms, `ease-out`, every color between the two from the first picture to the last; from where it is; at once |
+| Names, icons and the count on the bar in the default palette (`BottomBarTest`) | At least 4.5:1, and 3:1 for the count's ground. Other palettes are Core's to hold (`appColors.test.ts`), by pairs of its own |
+| Unit tests in all | 383, all passed. What is kept is written and read by Android (`KeptLook`), which no unit test reaches |
+| On a device: a palette pressed in the settings, the bar and the page together, a start after the app was stopped, light and dark, default, Nord and Gruvbox, animations off, a wrong message | **Not tested** |
+| Whether the app's change begins in the same picture as the page's | **Not tested** |
+| The start screen with another palette than the default | **Not tested.** It cannot follow ([shell.md](shell.md#light-and-dark-and-the-palette)): one change of the ground is expected where the app's first frame takes its place |
+| After a sign-out, and with somebody else signed in | **Not tested** |
+
 ## The engine, before it is in the app
 
 The app has no engine yet. Core's Go engine with SQLite was tried as a library, bound with gomobile, in a test app of its own:
@@ -447,6 +466,6 @@ For signing in, the server is PetalBook's own, in accounts mode with `--public-u
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,
-`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh` and `sizes.mjs <check>…`. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
+`slow.mjs`, `refused.mjs`, `safe.mjs`, `windows.mjs`, `split.sh`, `sizes.mjs <check>…` and `palette.mjs`, which makes films. They need Node.js, `adb` and one device; `DEVTOOLS_PORT` and `SERVER_PORT` name other ports. They write
 what they found to `results.jsonl`, beside the pictures. `scripts/dev-server.sh off` ends the debug builds' talk to this
 computer.

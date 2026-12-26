@@ -340,6 +340,25 @@ Android 17，WebView 149，触摸由脚本发出。
 
 **Core 的已知问题**：窗口宽度或显示密度改变时，正文的位置会移动一点。这是 Core 的问题，正在那边修复。
 
+### 配色的颜色
+
+使用 Core `5d5af82f`，也就是这里 `core.json` 所写的提交。**这一部分还没有在模拟器或手机上试过**：下面列出的是单元测试核对的内容，
+以及 `tools/checks/palette.mjs` 准备在 Android 17 和 Android 11 上录制的内容。
+
+| 内容 | 结果 |
+|---|---|
+| 消息：少一套或多一套、某一套不是一组颜色、十个名字各缺一个、多一个名字、二十个位置上各 25 种写错的颜色（`PaletteTest`、`CallTest`） | 回答 `denied`，什么都不接受 |
+| 默认配色与以前写在 App 里的颜色相比（`PaletteTest`） | 20 处里 16 处相同。不同的四处：底部栏以外的次要文字改用底部栏的那一个（`#737373` 变为 `#6b6b6b`，`#a1a1a1` 变为 `#a3a3a3`），浅色实心按钮上的字由 `#ffffff` 变为 `#fafafa`，深色的花瓣色由 `#ee86a0` 变为 `#ef86a0` |
+| 启动时读取保存的颜色；没有保存过，或保存的内容不完整（`PaletteTest`、`LookTest`） | 与页面说的一致；否则用默认配色 |
+| 按 `theme.set` 和系统决定浅色或深色（`LookTest`） | 用所选的那一套；选 `system` 时跟随系统 |
+| 变化：用时、每个颜色的过渡、从浅色到深色、中途改变方向、系统关闭动画（`LookTest`） | 200 毫秒，`ease-out`，从第一帧到最后一帧每个颜色都在两者之间；从当前位置继续；直接出现 |
+| 默认配色下底部栏的名称、图标和数字（`BottomBarTest`） | 对比度至少 4.5:1，数字的底色至少 3:1。其他配色由 Core 自己核对（`appColors.test.ts`），核对的颜色组合与这里不完全相同 |
+| 单元测试总数 | 383 个，全部通过。保存的内容由 Android 写入和读取（`KeptLook`），单元测试覆盖不到 |
+| 在设备上：在设置里按下一个配色、底部栏与页面一起变化、停止 App 后再启动、浅色和深色、默认、Nord 和 Gruvbox、关闭动画、错误的消息 | **未测试** |
+| App 的变化是否与页面的变化在同一帧开始 | **未测试** |
+| 使用非默认配色时的启动画面 | **未测试。** 它不能跟随配色（见 [shell.zh-CN.md](shell.zh-CN.md#深浅色与配色)）：预计在 App 的第一帧接替它时，底色会变一次 |
+| 退出登录之后，以及换了另一个人登录之后 | **未测试** |
+
 ## 引擎：装进 App 之前的检查
 
 App 里还没有引擎。这里是把 Core 的 Go 引擎（带 SQLite）用 gomobile 做成库，放进一个单独的测试 App 里试的结果：
@@ -434,5 +453,5 @@ OUT=<仓库以外的文件夹> node tools/checks/first.mjs phone
 `signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
 
 `first.mjs` 会登录，其余的接着它做：`changes.mjs`、`plugged.mjs`、`back.mjs`、`finger.mjs`、`held.mjs`、`starts.mjs`、`lost.mjs`、`slow.mjs`、`refused.mjs`、`safe.mjs`、`windows.mjs`、
-`split.sh` 和 `sizes.mjs <检查>…`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。
+`split.sh`、`sizes.mjs <检查>…`，以及录制视频的 `palette.mjs`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。
 `scripts/dev-server.sh off` 让之后的调试版不再连接这台电脑。

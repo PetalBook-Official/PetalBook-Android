@@ -32,15 +32,27 @@ class CallTest {
         assertEquals("denied", refused("link.openExternal", "url" to 1))
     }
 
-    @Test fun theGroundIsOpaqueAndKnowsHowBrightItIs() {
-        assertEquals(Call.Painted(Ground(0xFF0A0A0A.toInt(), true)), read("document.painted", "r" to 10, "g" to 10, "b" to 10))
-        assertEquals(Call.Painted(Ground(0xFFFDF6E3.toInt(), false)), read("document.painted", "r" to 253, "g" to 246, "b" to 227))
-        assertEquals("denied", refused("document.painted", "r" to 256, "g" to 0, "b" to 0))
+    @Test fun theColorsOfThePaletteAreTakenWholeOrNotAtAll() {
+        fun said(colors: Colors) = Colors.names.zip(colors.toKeep().split(" ")).associate { (name, color) -> name to "#$color" }
+        val light = said(Palette.DEFAULT.light)
+        val dark = said(Palette.DEFAULT.dark)
+        assertEquals(Call.SetColors(Palette.DEFAULT), read("theme.colors", "light" to light, "dark" to dark))
+        assertTrue("theme.colors" in Call.names)
+        assertEquals("denied", refused("theme.colors"))
+        assertEquals("denied", refused("theme.colors", "light" to light))
+        assertEquals("denied", refused("theme.colors", "light" to light, "dark" to dark, "mode" to "dark"))
+        assertEquals("denied", refused("theme.colors", "light" to light, "dark" to dark - "bar"))
+        assertEquals("denied", refused("theme.colors", "light" to light + ("bar" to "#fff"), "dark" to dark))
+        assertEquals("denied", refused("theme.colors", "light" to light + ("line" to "#ffffff"), "dark" to dark))
+        // The app's script no longer reads a color off the page.
+        assertEquals("unsupported", refused("document.painted", "r" to 10, "g" to 10, "b" to 10))
+    }
+
+    @Test fun whatBecameOfABackIsRead() {
         assertEquals(Call.WentBack(3), read("back.went", "press" to 3))
         assertEquals("denied", refused("back.went", "press" to "3"))
         assertEquals(Call.MissedBack(3), read("back.missed", "press" to 3))
         assertEquals("denied", refused("back.missed"))
-        assertEquals("denied", refused("document.painted", "r" to 1, "g" to 0))
     }
 
     @Test fun whatIsShared() {

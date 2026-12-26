@@ -46,7 +46,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
 
     private val items = entries.map(::Item)
     private var bar = NavBar()
-    private var look = Look.of(false)
+    private var look = Look(Palette.DEFAULT.light, false)
     private var shown = false
     val isUp get() = shown
     /** Where it is at a time, as it goes with its page, and what goes on moving it. */
@@ -79,7 +79,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         override fun draw(canvas: Canvas) {
             val end = (bounds.bottom - under).toFloat()
             val from = end - dp(FADE)
-            val color = shaded(look.bar.ground)
+            val color = shaded(look.bar)
             // Clamped: full from the system's bar down.
             paint.shader = LinearGradient(0f, from, 0f, end, color and 0x00FFFFFF, color, Shader.TileMode.CLAMP)
             canvas.drawRect(bounds.left.toFloat(), from, bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
@@ -134,13 +134,13 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         draw()
     }
 
-    fun paint(ground: Ground) {
-        look = Look.of(ground.dark)
-        capsule.background = GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor(look.bar.ground) }
+    fun paint(look: Look) {
+        this.look = look
+        capsule.background = GradientDrawable().apply { cornerRadius = dp(BarPlace.HEIGHT) / 2f; setColor(look.bar) }
         // Soft: on a light page as light as this, on a dark one there is little to see of it anyway.
-        capsule.outlineSpotShadowColor = if (ground.dark) 0xFF000000.toInt() else 0xB0000000.toInt()
+        capsule.outlineSpotShadowColor = if (look.dark) 0xFF000000.toInt() else 0xB0000000.toInt()
         fade.invalidateSelf()
-        draw()
+        items.forEach { it.tint() }
     }
 
     /** [sides]: what the system has beside it. [under]: what it has under it. */
@@ -352,24 +352,29 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             val active = entry.id == bar.active
             val dimmed = entry.id == NEW && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
-            val color = if (active) look.bar.chosen else look.bar.muted
             icon.setImageResource(iconOf(entry.icon, active))
-            icon.imageTintList = ColorStateList.valueOf(color)
-            label.setTextColor(color)
             label.typeface = if (active) CHOSEN else OTHERS
             // Dimmed, but it still takes a press: the web then says why there is nothing to make here.
             icon.alpha = if (dimmed) 0.4f else 1f
             label.alpha = icon.alpha
             isSelected = active
-            pill.background = shape(ROUND, look.bar.pill)
             if (active != isActive) choose(active)
             stateDescription = if (dimmed) context.getString(R.string.not_here) else null
             count.visibility = if (unread > 0) VISIBLE else GONE
             count.text = if (unread > 99) "99+" else unread.toString()
-            count.setTextColor(look.bar.onCount)
-            count.background = shape(8, look.bar.count)
             contentDescription = if (unread > 0) resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
-            touch.background = RippleDrawable(ColorStateList.valueOf(look.bar.chosen and 0x00FFFFFF or 0x1F000000), if (isHeld) shape(ROUND, look.bar.chosen and 0x00FFFFFF or 0x1F000000) else null, shape(ROUND, look.bar.chosen))
+            tint()
+        }
+
+        /** The colors alone: on every picture while they go over to others. */
+        fun tint() {
+            val color = if (entry.id == bar.active) look.onChosen else look.muted
+            icon.imageTintList = ColorStateList.valueOf(color)
+            label.setTextColor(color)
+            pill.background = shape(ROUND, look.chosen)
+            count.setTextColor(look.onDanger)
+            count.background = shape(8, look.danger)
+            touch.background = RippleDrawable(ColorStateList.valueOf(look.pressed(look.onChosen)), if (isHeld) shape(ROUND, look.pressed(look.onChosen)) else null, shape(ROUND, look.onChosen))
         }
 
         fun holds(held: Boolean) {

@@ -21,6 +21,39 @@ kept is always one that the interface draws, never a file or an answer of the se
 form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. When Android ends the app in the background, the history of the page comes
 back with it.
 
+## The start
+
+From the press on the icon to the first screen the app shows PetalBook's mark on the brand's magenta, never an empty page: Core's
+`docs/design/apps.md` §7.10. `Start` knows how long, without a view, and its tests; `StartScreen` draws it, over the page and the bar.
+
+| What is there | Who draws it |
+|---|---|
+| The ground alone, `#be185d` in light and dark | The system, while the app is not there yet: from Android 12 on its start screen, whose icon is an empty picture (without one it would take the app's); on Android 11 the window's background |
+| The bud grows, the leaves unfold: 0.73 s | `start_motion.xml`. The system moves it apart from the app's main thread, which makes the web view and loads the page meanwhile |
+| The mark stands | The same picture, as it has come to rest |
+| It fades with its ground and grows to 1.12, in 250 ms | `StartScreen`, over the page |
+
+- **It leaves** once its motion has ended and the page has said `app.shown`, and the web view has that on the screen
+  (`postVisualStateCallback`, then a picture that did not take long, or the fourth: a page's first ones can take longer than the whole fade). Also after ten seconds, and where the app itself has something to say in the
+  page's place: that the page could not be loaded, or that the WebView is too old. Those two are under it, and it gives way to them.
+- **If the page's process ends meanwhile,** the app loads the page again, and the mark stays until the new one says `app.shown`; the ten seconds
+  are still those from the start.
+- **The system's start screen is taken away at once** (`setOnExitAnimationListener`). By itself it would go with a motion of its own that
+  shifts the window under it. The mark sets out only then. Where none has come 300 ms
+  after the window's first picture, it sets out without, and once more from the beginning should one still have lain over it.
+  Android 11 always goes that way: it fades its screen out after that first picture, and tells the app nothing.
+  `StartScreen` asks for the picture itself, as nobody else may; and 1.5 s after the window's first layout the mark sets out whatever is missing.
+- **The web view is made after the motion's first picture,** as making it holds the main thread. On Android 11 it is made while
+  the system's screen fades, before the motion: the page does not wait for it. What Android tells the window before that waits
+  for the shell (`MainActivity.early`).
+- **When:** each time the app has to load its page into a new window: at a cold start, also where Android had ended the app in the
+  background. Not on coming back to a window that is there, on turning, folding or another theme, nor where the page is loaded again. If the
+  system makes the window anew in the middle of it, the mark stands there at rest.
+- **With the system's animations off** the whole mark is there from the first picture on, and only fades.
+- A touch does not reach the page, also not a finger that stays down after the mark has gone. Back leaves the app. A screen reader does not find
+  the mark. Dialogs, the app's, the page's and the system's, are over it.
+- The icons of the system's bars are light on it, and follow the page's ground from the moment it leaves.
+
 ## The bridge
 
 `bridge.js` runs before any script of the page and offers `window.petalbookShell`. It speaks through the web view's own
@@ -35,6 +68,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `link.openExternal` | http, https and mailto, in the browser or the mail app. Never the app's own address |
 | `theme.set`, `theme.colors` | [Light and dark, and the palette](#light-and-dark-and-the-palette) |
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
+| `app.shown` | [The start](#the-start) |
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
@@ -223,12 +257,8 @@ page says its colors anew at every load. After a sign-out that keeps nothing the
 the app goes over to it; one that keeps what is on the device keeps the palette in the page, and so here. The one color of the ground that an earlier build kept is not read: the first start after it has the default palette until the page speaks. Before the page has ever said any, the app has Core's default palette, which is what it had written in it
 before; `PaletteTest` holds that, and names the four places that differ by a little.
 
-**The system's start screen cannot follow the palette, and by the contract it is not to:** it has the brand's color in every palette (Core's `docs/design/apps.md` §7.10), which comes here with the app's start animation. Until then it is as follows. Android draws it before any code of the app runs, from the theme in the package
-(`windowBackground`, and from Android 12 `windowSplashScreenBackground`): colors that were fixed when the app was built. So it has
-the default palette's ground, `#ffffff` or `#0a0a0a`, and with another palette the ground changes once, as the app's first frame takes its place.
-Light and dark it does follow: from Android 12 by what the app told the system, on Android 11 by the system's own setting alone. From Android 12
-an app may name another of its built-in themes for its next starts (`SplashScreen.setSplashScreenTheme`); that would do for a fixed list of
-palettes whose grounds were written into the app a second time, and not for colors that the page is free to say. It is not done.
+**The start does not follow the palette, and by the contract it is not to:** the system's start screen and the app's own that goes on from it have the brand's
+color in every palette ([The start](#the-start)). Behind them the window already has the last colors, so that the page is on the right ground as the mark goes.
 
 **Not from the palette**, each for its reason:
 
@@ -236,7 +266,7 @@ palettes whose grounds were written into the app a second time, and not for colo
 |---|---|
 | The app's icon, and the mark with the name on the app's own page (`logo_light`, `logo_dark`) | The brand's, in every palette. The name is dark or light with the form |
 | Shadows: of the capsule, over the page behind one that slides, behind a sheet or a card | Black at a part of its strength: a shadow has no color of a palette |
-| The start screen's ground (`colors.xml`) | Above |
+| The ground and the mark of the start (`colors.xml`) | The brand's, above |
 | The web view's own dialogs (`confirm`, `alert`), the system's sheets for sharing and for files, a toast | The system draws them |
 
 ## Back
@@ -248,6 +278,9 @@ Only the page knows what back would do. `WebView.canGoBack` leaves out steps tha
   in the page. `shell`: it leads to another page. `none`: there is nothing, the app has no part in back, and the system shows
   where it leads and leaves the app. `asks`: the page would ask first. A new document, or the end of the page's process,
   counts as `none` until it says otherwise.
+- **Home, Notifications and Me** begin anew: at Home the page says `none`, whatever pages the history has, and back leaves the app. At the
+  other two it says `web` with no layer open: back leads to Home, which takes the place of the page, and nothing goes with the finger.
+  `nav.page` calls these three `first`: the app then draws no page before them, also in the moment before `nav.back.state` has followed.
 - **Every back has a number.** The app sends `nav.back` `{n, began?}`, with `n` one more each time for as long as it runs, also
   over a new document. The page answers each with `nav.back.done` `{result, n}`, in order. An answer to any other number than
   those that are waited for changes nothing. A web that knows no numbers gives one answer for all that wait.
@@ -366,11 +399,17 @@ A provider or single sign-on opens in the person's browser over the app: an Auth
 ordinary page of it. `Browser` does it with plain intents; the library for it would bring nine others. Without any browser the page says that it did not work. The page itself never leaves.
 
 The way back is `https://<server>/app/callback/android`, an App Link. **Any app can open `ReturnActivity`, so an address counts only if** a sign-in is
-open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit changes nothing, and the browser stays in front.
+open, it is exactly that address, `state` is that of this sign-in, `iss` is the server, and nothing is in it twice. What does not fit an open sign-in changes nothing, and the browser stays in front.
 `Outside` holds what is open for the whole app, not for one window: Android may take the window away while the person is in the browser. What comes back then is kept for the next window, whose page looks once more who is signed in. If Android ends the whole app
 meanwhile, the sign-in begins anew. One answer has no `state`, as the contract has it: `error=expired`, by which the server says that it has forgotten the sign-in. Another app can send
 that too; it ends the open sign-in, and signs nobody in. The code
 is of use only with the verifier (PKCE) and the secret, which are nowhere but in the app's memory. An address counts once.
+
+**No sign-in open** (`LateReturn`): Android has ended the app in between, or it is an old page of the browser's. If the address is exactly the server's way back and `iss` the server, the app comes to the front as it is, and where
+nobody is signed in it says once "This sign-in is no longer valid. Sign in again.", however often it was pressed; the words go when somebody signs in. Nothing of the address is shown, stored or logged, the server is not asked, the page is not loaded anew. It says
+nothing where it is not sure that nobody is signed in: while the keystore is away, and where the server refuses the sign-in without a reason that ends it for good, so that the page asks for a new one although the token is kept.
+Another app or a link on some page can bring this about too; they gain no more than by opening the app.
+A sign-in by password counts as open from its beginning until it is done, given up or 30 minutes old, and until then such an address is ignored. On a server without a sign-in for apps the app does not know of it, and the words may come while somebody types; nothing is lost by it.
 
 Android gives such a link to the app only where the server names the app and its certificate in `assetlinks.json`. PetalBook's server does it when it is started with
 `--android-app package:sha256`. **Until the official server has the fingerprint of the key the app is signed with, a provider's sign-in ends in the browser** and does not come back; signing in
@@ -410,9 +449,9 @@ If the same cookie is still there after 20 s, or after a start, the answer was l
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
 who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
-The app's own memory goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), and what the app has to say about a download.
+What the window itself keeps of a person goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), the list of downloads if it is open, and the message about a file. `OfPerson` names all that `Shell` itself holds, and a test asks about each new field of it.
 
-Cleared are also the list of [downloads](#saving-files) with what is still coming, and the copies of [chosen files](#choosing-files). **Files that were saved stay** in the
+Cleared in both cases is also the list of [downloads](#saving-files) with what is still coming. The copies of [chosen files](#choosing-files) go with the page. **Files that were saved stay** in the
 phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web

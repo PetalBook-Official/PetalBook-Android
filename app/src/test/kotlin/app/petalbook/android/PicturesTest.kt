@@ -9,8 +9,8 @@ import org.junit.Test
 class PicturesTest {
     private val size = Pictures.Size(1080, 2400)
     private val pictures = Pictures<String>()
-    private fun at(index: Int?, key: String = "k$index", scroll: Int = 0, scope: String = "a", isPrivate: Boolean = false) =
-        pictures.page(PageEntry(key, scroll, scope, isPrivate, index))
+    private fun at(index: Int?, key: String = "k$index", scroll: Int = 0, scope: String = "a", isPrivate: Boolean = false, isRoot: Boolean = false) =
+        pictures.page(PageEntry(key, scroll, scope, isPrivate, index, isRoot))
     private fun ask(scroll: Int = 0) = pictures.ask(scroll, size, false)
     private fun shoot(image: String, scroll: Int = 0) = pictures.take(ask(scroll)!!, image)
     private fun before(size: Pictures.Size = this.size) = when (val before = pictures.before(size)) {
@@ -41,6 +41,25 @@ class PicturesTest {
         assertTrue(pictures.isFirst)
         at(1)
         assertFalse(pictures.isFirst)
+    }
+
+    @Test fun fromAPlaceOfTheBarTheFingerGoesToNoPageBefore() {
+        assertTrue(pictures.leadsBack)
+        at(0, isRoot = true); shoot("home")
+        at(1); shoot("note")
+        assertTrue(pictures.leadsBack)
+        at(2, isRoot = true)
+        assertFalse(pictures.leadsBack)
+        // The settings, which are opened from there, lead back to it.
+        shoot("me")
+        at(3)
+        assertTrue(pictures.leadsBack)
+        assertEquals("me", before())
+        at(2, isRoot = true)
+        assertFalse(pictures.leadsBack)
+        // Said anew for the same entry, as in a window that has become wide.
+        at(2)
+        assertTrue(pictures.leadsBack)
     }
 
     @Test fun anEntryThatTookAnothersPlaceIsNotAStep() {

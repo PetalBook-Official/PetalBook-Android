@@ -11,6 +11,8 @@ data class PageEntry(
     val isPrivate: Boolean = false,
     /** Its place in the history. The app's own script adds it for a web that does not say it. Null: not known. */
     val index: Int? = null,
+    /** `first`: a place of the bar. The finger goes to no page before it, whatever the history has there. */
+    val isRoot: Boolean = false,
 )
 
 /**
@@ -32,12 +34,14 @@ class Pictures<B : Any> {
         data object Unknown : Before<Nothing>
     }
 
-    private class Entry<B>(val key: String, var scroll: Int, var isPrivate: Boolean, var shot: Shot<B>?)
+    private class Entry<B>(val key: String, var scroll: Int, var isPrivate: Boolean, var isRoot: Boolean, var shot: Shot<B>?)
     private val entries = sortedMapOf<Int, Entry<B>>()
     private var scope: String? = null
     private var here: Int? = null
     private var epoch = 0
-    val current: PageEntry? get() = here?.let { at -> entries[at]?.run { PageEntry(key, scroll, scope.orEmpty(), isPrivate, at) } }
+    val current: PageEntry? get() = here?.let { at -> entries[at]?.run { PageEntry(key, scroll, scope.orEmpty(), isPrivate, at, isRoot) } }
+    /** Whether the finger may take hold of the page on the screen for the one before it. */
+    val leadsBack get() = current?.isRoot != true
     /** Nothing is before the page on the screen. */
     val isFirst get() = here == 0
     val count get() = entries.values.count { it.shot != null }
@@ -53,9 +57,10 @@ class Pictures<B : Any> {
         val before = here?.let { entries[it]?.key to it }
         // What lay beyond it is not come back to, and an entry that took another's place has nothing of it.
         entries.keys.filter { it > index }.forEach(entries::remove)
-        val entry = entries[index]?.takeIf { it.key == page.key } ?: Entry<B>(page.key, page.scroll, page.isPrivate, null).also { entries[index] = it }
+        val entry = entries[index]?.takeIf { it.key == page.key } ?: Entry<B>(page.key, page.scroll, page.isPrivate, page.isRoot, null).also { entries[index] = it }
         entry.scroll = page.scroll
         entry.isPrivate = page.isPrivate
+        entry.isRoot = page.isRoot
         if (page.isPrivate) entry.shot = null
         here = index
         val isOther = before != page.key to index

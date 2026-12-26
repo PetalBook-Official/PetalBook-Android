@@ -27,6 +27,8 @@ sealed interface Call {
     /** `theme.colors`: both forms of the palette that is chosen in the web. */
     data class SetColors(val palette: Palette) : Call
     data object Ready : Call
+    /** The page has something to show. */
+    data object Shown : Call
     data class Bar(val bar: NavBar) : Call
     data class Choose(val entry: String, val choices: List<MenuChoice>) : Call
     data class SetBack(val state: BackState) : Call
@@ -83,7 +85,7 @@ sealed interface Call {
     companion object {
         /** What the page is told it may call. */
         val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
-            "shell.info", "link.openExternal", "theme.set", "theme.colors", "app.ready", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
+            "shell.info", "link.openExternal", "theme.set", "theme.colors", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.send", "menu.choose")
         val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
 
@@ -91,6 +93,7 @@ sealed interface Call {
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
             "shell.info" -> Info
             "app.ready" -> Ready
+            "app.shown" -> Shown
             "document.starts" -> Starts
             "link.openExternal" -> OpenOutside(payload["url"] as? String ?: throw Refusal.denied())
             "theme.set" -> SetTheme(Theme.of(payload["mode"]) ?: throw Refusal.denied())
@@ -154,14 +157,13 @@ sealed interface Call {
 
         private fun page(payload: Map<String, Any?>): PageEntry {
             fun name(of: String) = (payload[of] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied()
-            val isPrivate = payload["private"]
-            if (isPrivate != null && isPrivate !is Boolean) throw Refusal.denied()
             return PageEntry(
                 key = name("key"),
                 scroll = (payload["scroll"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied(),
                 scope = name("scope"),
-                isPrivate = isPrivate == true,
+                isPrivate = flag(payload, "private") == true,
                 index = (payload["index"] as? Int)?.takeIf { it >= 0 },
+                isRoot = flag(payload, "first") == true,
             )
         }
 

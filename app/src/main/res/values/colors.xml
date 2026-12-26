@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The ground of Core's default palette, for the start screen: the system draws that before the app runs, so it cannot have
-         the colors of another palette (docs/shell.md). -->
-    <color name="ground">#FFFFFFFF</color>
+    <!-- The brand's magenta, light and dark: the system's own start screen, and the app's that takes its place. -->
+    <color name="start">#FFBE185D</color>
 </resources>

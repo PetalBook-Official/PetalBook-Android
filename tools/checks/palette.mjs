@@ -1,5 +1,5 @@
 // The colors of the palette, in films to be looked through picture by picture: palette.mjs [tag]
-// It goes on from first.mjs. Light and then dark, each with the default palette, Nord and Gruvbox: chosen by a press in the
+// It goes on from first.mjs. Light and then dark, each with the default palette and two others, whichever the settings offer: chosen by a press in the
 // settings, the bar and the page together on home, a start after the app was stopped, the system's animations off, and a
 // message that is not right. SETTINGS: the page of the settings that has the palettes. FILM_SIZE: of the films.
 import path from 'node:path'
@@ -48,13 +48,16 @@ const had = SCALES.map((s) => { const v = sh(`settings get global ${s}`).trim();
 const animations = (on) => sh(SCALES.map((s, i) => `settings put global ${s} ${on ? had[i] : 0}`).join('; '))
 
 const colors = {}
+/** The first two that are not the default. */
+let one, two
 try {
   for (const form of ['light', 'dark']) {
     sh(`cmd uimode night ${form === 'dark' ? 'yes' : 'no'}`); await sleep(2000)
     // Chosen by a press, in the settings: the page, the ground at the edges and the icons of the status bar.
     await settings()
-    note(tag, { form, what: 'the settings', ...(await seen()), bar: !!entry(FIRST) })
-    for (const id of ['nord', 'gruvbox', 'default']) {
+    ;[one, two] = await p.run(() => [...document.querySelectorAll('[data-palette-option]')].map((e) => e.dataset.paletteOption).filter((id) => id !== 'default'))
+    note(tag, { form, what: 'the settings', one, two, ...(await seen()), bar: !!entry(FIRST) })
+    for (const id of [one, two, 'default']) {
       await film(`${form}-pressed-${id}`, 5, async () => { await choose(id); await sleep(2500) })
       colors[id] = kept().colors
       shot(`${tag}-${form}-settings-${id}`); note(tag, { form, pressed: id, ...(await seen()), kept: kept() })
@@ -64,16 +67,16 @@ try {
     await film(`${form}-system`, 8, async () => { sh(`cmd uimode night ${form === 'dark' ? 'no' : 'yes'}`); await sleep(3000); sh(`cmd uimode night ${form === 'dark' ? 'yes' : 'no'}`); await sleep(2500) })
     note(tag, { form, what: 'after the system changed and changed back', ...(await seen()), kept: kept() })
     // And from one palette to another, which no page with the bar offers: made by the script, with the colors that the page said above.
-    for (const [id, next] of [['nord', 'gruvbox'], ['gruvbox', 'default']]) {
+    for (const [id, next] of [[one, two], [two, 'default']]) {
       await made(id, said(colors[id])); await sleep(1500); shot(`${tag}-${form}-home-${id}`)
       await film(`${form}-together-${id}-to-${next}`, 5, async () => { note(tag, { form, made: next, answer: await made(next, said(colors[next])) }); await sleep(2500) })
     }
     // With the system's animations off: there at once.
     animations(false); await home()
-    await film(`${form}-still`, 5, async () => { note(tag, { form, made: 'nord', still: true, less: (await seen()).less, answer: await made('nord', said(colors.nord)) }); await sleep(2500) })
+    await film(`${form}-still`, 5, async () => { note(tag, { form, made: one, still: true, less: (await seen()).less, answer: await made(one, said(colors[one])) }); await sleep(2500) })
     animations(true)
     // After a start: chosen by a press, the app stopped, and opened again. The first pictures are the ones that count.
-    for (const id of ['nord', 'gruvbox']) {
+    for (const id of [one, two]) {
       await settings(); await choose(id); await sleep(2500); p.close(); p = null; stop(); await sleep(1500)
       await film(`${form}-start-${id}`, 9, async () => { sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity --es path '${HOME}'`); for (let i = 0; i < 6; i++) { shot(`${tag}-${form}-start-${id}-${i}`); await sleep(150) } await sleep(5000) })
       p = await page(); await atHome(p); await drawn(p); shot(`${tag}-${form}-started-${id}`); note(tag, { form, started: id, ...(await seen()), kept: kept(), bar: !!entry(FIRST) })

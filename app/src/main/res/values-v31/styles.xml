@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="App" parent="App.Base">
-        <item name="android:windowSplashScreenBackground">@color/ground</item>
+        <item name="android:windowSplashScreenBackground">@color/start</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/start_nothing</item>
     </style>
 </resources>

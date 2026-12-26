@@ -54,29 +54,29 @@ class LookTest {
 
     // ---- From one to another
 
-    private val nord = Look(other.light, false)
+    private val next = Look(other.light, false)
 
     @Test fun itGoesOverInTheTimeOfThePage() {
         val fade = Fade(light)
         assertEquals(light, fade.at(0))
         assertTrue(fade.isOver(0))
-        fade.go(nord, 1_000, moves = true)
-        assertEquals(nord, fade.to)
+        fade.go(next, 1_000, moves = true)
+        assertEquals(next, fade.to)
         assertEquals(light, fade.at(1_000))
         assertFalse(fade.isOver(1_199))
         assertTrue(fade.isOver(1_200))
-        assertEquals(nord, fade.at(1_200))
-        assertEquals(nord, fade.at(9_000))
+        assertEquals(next, fade.at(1_200))
+        assertEquals(next, fade.at(9_000))
         assertEquals(200L, Fade.TIME)
     }
 
     /** `ease-out`: fast first. After half the time two thirds of the way are done. */
     @Test fun onTheWayEveryColorIsBetweenTheTwo() {
         val fade = Fade(light)
-        fade.go(nord, 0, moves = true)
+        fade.go(next, 0, moves = true)
         val part = Fade.CURVE.at(0.5).toFloat()
         assertEquals(0.68f, part, 0.01f)
-        assertEquals(light.colors.toward(nord.colors, part), fade.at(100).colors)
+        assertEquals(light.colors.toward(next.colors, part), fade.at(100).colors)
         var before = 0xFF
         for (time in 0..200L step 10) {
             val blue = fade.at(time).ground and 0xFF
@@ -90,7 +90,7 @@ class LookTest {
 
     /** Also from light to dark, and what is made of the ground and the text: nothing jumps at the start, nor at the end. */
     @Test fun fromLightToDarkNothingJumps() {
-        for ((from, to) in listOf(light to dark, dark to light, light to nord, dark to Look(other.light, false))) {
+        for ((from, to) in listOf(light to dark, dark to light, light to next, dark to Look(other.light, false))) {
             val fade = Fade(from)
             fade.go(to, 0, moves = true)
             assertEquals(all(from), all(fade.at(0)))
@@ -109,8 +109,8 @@ class LookTest {
 
     @Test fun withTheSystemsAnimationsOffItIsThereAtOnce() {
         val fade = Fade(light)
-        fade.go(nord, 1_000, moves = false)
-        assertEquals(nord, fade.at(1_000))
+        fade.go(next, 1_000, moves = false)
+        assertEquals(next, fade.at(1_000))
         assertTrue(fade.isOver(1_000))
         fade.go(dark, 1_000, moves = false)
         assertEquals(dark, fade.at(1_000))
@@ -126,7 +126,7 @@ class LookTest {
 
     @Test fun turnedRoundHalfwayItGoesOnFromWhereItIs() {
         val fade = Fade(light)
-        fade.go(nord, 0, moves = true)
+        fade.go(next, 0, moves = true)
         val halfway = fade.at(60)
         fade.go(light, 60, moves = true)
         assertEquals(halfway.colors, fade.at(60).colors)

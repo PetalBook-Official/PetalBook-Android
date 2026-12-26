@@ -20,11 +20,13 @@ import android.window.OnBackInvokedDispatcher
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private var shell: Shell? = null
+    private var start: StartScreen? = null
     private var asksForUpdate = false
     private var onBack: OnBackInvokedCallback? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        restored = state
         root = FrameLayout(this)
         setContentView(root)
         // The page reaches every edge of the window, and nothing of the system's lies between it and the bars' icons.
@@ -36,21 +38,37 @@ class MainActivity : Activity() {
             window.statusBarColor = 0
             window.navigationBarColor = 0
         }
-        start(state)
+        // Over all that the window ever shows, and with its first picture. A window that takes the place of another has it only
+        // if that was still in the middle of it, and then at rest.
+        val before = lastNonConfigurationInstance as? Boolean
+        if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start(state) }.also { addContentView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
+        else start(state)
+    }
+
+    @Deprecated("Its successor is in a library that the app does not need otherwise")
+    override fun onRetainNonConfigurationInstance(): Any = start?.isUp != true
+
+    private fun startChanged() {
+        shell?.startChanged() ?: Shell.paint(this, KeptLook(this).look, start)
+        backChanged()
     }
 
     /** What the system said before there was a shell. */
     private val early = mutableListOf<(Shell) -> Unit>()
+    private var isStarted = false
     private var isInFront = false
+    private var restored: Bundle? = null
 
     private fun start(state: Bundle?) {
         if (!WebViewVersion.isEnough(WebViewVersion.installed?.versionName) || !Bridge.isSupported) return askForUpdate()
         root.removeAllViews()
         Dev.prepare(this) {
             if (isDestroyed) return@prepare
-            val shell = Shell(this, root, ::backChanged, ::leave, ::hide).also { shell = it }
+            val shell = Shell(this, root, start, ::backChanged, ::leave, ::hide).also { shell = it }
             shell.open(state, Dev.path(intent))
-            // In this order: what came back from the browser, and then that the app is in front, which without it means that the person gave up.
+            // In this order: whether the app is seen, what came back from the browser, and then that the app is in front, which without it
+            // means that the person gave up.
+            shell.seen(isStarted)
             early.forEach { it(shell) }
             early.clear()
             if (isInFront) shell.inFront(true)
@@ -63,7 +81,8 @@ class MainActivity : Activity() {
         asksForUpdate = true
         // In the colors that the page last said: an app that was updated may find its web view too old.
         val look = KeptLook(this).look
-        Shell.paint(this, look)
+        Shell.paint(this, look, start)
+        start?.pageIsThere()
         root.removeAllViews()
         root.addView(Notice(this, look, R.string.update_title, R.string.update_text, R.string.update_action) {
             val name = WebViewVersion.installed?.packageName ?: "com.google.android.webview"
@@ -82,6 +101,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        isStarted = true
         shell?.seen(true)
     }
 
@@ -118,12 +138,14 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        isStarted = false
         shell?.seen(false)
     }
 
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
-        shell?.save(state)
+        // Without a shell yet, what the window before had is still what counts.
+        shell?.save(state) ?: restored?.let(state::putAll)
     }
 
     override fun onDestroy() {
@@ -144,7 +166,8 @@ class MainActivity : Activity() {
     /** The callback is there only while back is ours: without it the system shows where back leads, and goes there. */
     private fun backChanged() {
         val shell = shell ?: return
-        val isOurs = shell.back.decide(shell.isTyping, shell.gesture.run { isRunning || isWaiting })
+        // Under the mark nobody sees what back would do in the page: it is the system's.
+        val isOurs = shell.back.decide(shell.isTyping, shell.gesture.run { isRunning || isWaiting }) && start?.isUp != true
         if (Build.VERSION.SDK_INT < 33) return
         val registered = onBack
         if (isOurs && registered == null) {
@@ -181,11 +204,15 @@ class MainActivity : Activity() {
     @Deprecated("Up to Android 12")
     override fun onBackPressed() {
         val shell = shell ?: return leave()
-        if (shell.back.isOurs) shell.gesture.invoked() else leave()
+        if (shell.back.isOurs && start?.isUp != true) shell.gesture.invoked() else leave()
     }
 
+    private var isOnStart = false
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        shell?.touched(event)
+        // One that came down on the mark is not the page's, also once the mark has gone.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) isOnStart = start?.isUp == true
+        if (!isOnStart) shell?.touched(event)
         return super.dispatchTouchEvent(event)
     }
 

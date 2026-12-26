@@ -15,8 +15,8 @@ import java.net.URLConnection
 
 /** The engine as Core's library, which scripts/engine.sh builds. It is loaded with the first call. */
 class GoEngine private constructor(private val engine: app.petalbook.go.bind.Engine) : Engine {
-    override fun answer(method: String, path: String, headers: Map<String, String>): Engine.Answer = trying {
-        val answer = engine.handle(method, path, Json.text(headers))
+    override fun answer(method: String, path: String, headers: Map<String, String>, body: ByteArray?): Engine.Answer = trying {
+        val answer = engine.handle(method, path, Json.text(headers), body)
         Engine.Answer(answer.status.toInt(), words(Json.map(answer.header)), Stream(answer))
     }
 
@@ -24,12 +24,13 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
 
     override fun keep(space: String) = trying { engine.keep(space) }
     override fun drop(id: String, sure: Boolean) = trying { engine.drop(id, sure) }
+    override fun export(id: String, to: File) = trying { engine.export(id, to.path) }
     override fun metered(isMetered: Boolean) = engine.metered(isMetered)
     override fun networkBack() = engine.networkBack()
     override fun signedInAgain() = engine.signedInAgain()
     override fun inFront() = engine.inFront()
     override fun inBackground() = engine.inBackground()
-    override fun signOut(changes: Engine.Changes?) = trying { engine.signOut(word(changes)) }
+    override fun signOut(changes: Engine.Changes?, to: File?) = trying { engine.signOut(word(changes), to?.path.orEmpty()) }
     override fun close() = trying { engine.close() }
 
     /** The web view closes it, also when it does not want the rest. */
@@ -88,12 +89,12 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
         override fun open(person: String, isMetered: Boolean, token: (isFresh: Boolean) -> Engine.Token, changed: () -> Unit): Engine {
             val options = mapOf(
                 "dir" to made(), "origin" to origin, "person" to person, "device" to device, "version" to BuildConfig.VERSION_NAME, "engine" to BuildConfig.ENGINE,
-                "bridge" to BRIDGE, "metered" to isMetered, "temp" to temp.path,
+                "bridge" to BRIDGE, "metered" to isMetered, "writes" to isHere, "temp" to temp.path,
             )
             return trying { GoEngine(Bind.open(Json.text(options), Host(connect, token, changed))) }
         }
 
-        override fun forget(person: String, changes: Engine.Changes?) = trying { Bind.forget(made(), origin, person, word(changes)) }
+        override fun forget(person: String, changes: Engine.Changes?) = trying { Bind.forget(made(), origin, person, word(changes), "") }
     }
 
     companion object {
@@ -103,7 +104,7 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
         private const val PIECE = 64 * 1024
         private const val MOST = 256 * 1024
 
-        /** Whether this build keeps spaces. Then the library is in it, and Android installs it only on a device that the library is made for. */
+        /** Whether this build keeps spaces, and the person can write in them without a network. The one switch of all that is of the engine. Then the library is in it, and Android installs it only on a device that the library is made for. */
         val isHere get() = BuildConfig.KEEPS_SPACES
 
         private fun word(changes: Engine.Changes?) = changes?.name?.lowercase().orEmpty()

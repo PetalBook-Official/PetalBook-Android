@@ -63,10 +63,14 @@ class SigningOut(private val kept: Kept) {
     /** All is as it was. */
     @Synchronized fun isRefused() { kept.state = kept.state.copy(wanted = null, discards = false) }
 
-    /** The app was ended before it knew. The person wanted to leave, so they do; what is on no server stays, unseen, unless they gave it up. */
+    /** The app was ended before it knew. What is on no server was given up, so nothing holds the person any more. */
     @Synchronized fun goesOn(session: String?) {
+        if (!discards) return
         kept.state = kept.state.run { State(Step.CLEARING, markOf(session), count = count + 1, takes = wanted ?: return, discards = discards) }
     }
+
+    /** The app was ended before it knew, and nothing was given up: it has to be asked for once more, and may be refused. What it takes. */
+    val unanswered get() = kept.state.run { wanted.takeIf { !discards } }
 
     val discards get() = kept.state.discards
 

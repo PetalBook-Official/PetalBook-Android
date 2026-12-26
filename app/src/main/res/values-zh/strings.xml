@@ -28,6 +28,9 @@
     <string name="file_moved">文件已不在“下载”中</string>
     <string name="reading_file">正在读取文件…</string>
     <string name="not_read">无法读取该文件</string>
+    <string name="left_unsaved">之前退出登录时有更改尚未保存，目前仅存在于此设备上。</string>
+    <string name="save_files">保存为文件</string>
+    <string name="not_saved">无法保存该文件</string>
     <plurals name="unread">
         <item quantity="other">%1$s，%2$d 条未读</item>
     </plurals>

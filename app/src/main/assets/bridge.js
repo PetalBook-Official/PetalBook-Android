@@ -34,7 +34,7 @@
   const ask = (name, payload) =>
     new Promise((resolve, reject) => {
       const id = ++last
-      waiting.set(id, { resolve, reject })
+      waiting.set(id, { resolve, reject, parts: [] })
       send(JSON.stringify({ id, name: String(name), payload: payload ?? {} }))
     })
   const emit = (name, payload) => {
@@ -43,7 +43,7 @@
     for (const handler of [...(handlers.get(name) ?? [])]) handler(payload)
   }
   port.onmessage = ({ data }) => {
-    const { id, event, payload, code, result, until } = JSON.parse(data)
+    const { id, event, payload, code, result, until, part } = JSON.parse(data)
     if (until) {
       // The app waits for a page that is slow, but not for ever: from then on the press is not the page's any more.
       const isLate = Date.now() >= until
@@ -54,9 +54,28 @@
     if (event === 'file.wanted') return void save(payload.url, '')
     if (event) return emit(event, payload)
     const call = waiting.get(id)
+    // Of a long answer, before the rest of it.
+    if (part !== undefined) return void call?.parts.push(part)
     waiting.delete(id)
     if (code) call?.reject({ code, message: code })
-    else call?.resolve(result)
+    else call?.resolve(call.parts.length ? { ...result, body: call.parts.join('') } : result)
+  }
+  // `engine.request`. The bytes go in pieces, as one message is no place for a whole page, and the pieces of one request after
+  // those of the other. Not after its answer: that may wait for the server.
+  const PIECE = 45_000
+  let sent = Promise.resolve()
+  const write = async ({ body, ...head } = {}) => {
+    const bytes = new TextEncoder().encode(body ?? '')
+    const mine = sent.then(async () => {
+      let answer = ask('engine.request', { ...head, size: bytes.length })
+      for (let at = 0; at < bytes.length; at += PIECE) {
+        await answer
+        answer = ask('engine.part', { data: bytes.subarray(at, at + PIECE).toBase64() })
+      }
+      return { answer }
+    })
+    sent = mine.catch(() => {})
+    return { body: '', ...(await (await mine).answer) }
   }
   // After a choice in the app's menu: tells of the first field that the page enters, for the keyboard. (The one that had the
   // focus before hears of it again as the menu goes, which is no entering.)
@@ -85,7 +104,7 @@
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
     // The app has to know which page is before this one. An older web does not say the entry's place: it is the number that
     // its router keeps.
-    call: (name, payload) => name === 'menu.choose' ? choose(payload) : ask(name, name === 'nav.page' ? { ...payload, index: payload?.index ?? history.state?.idx } : payload),
+    call: (name, payload) => name === 'menu.choose' ? choose(payload) : name === 'engine.request' ? write(payload) : ask(name, name === 'nav.page' ? { ...payload, index: payload?.index ?? history.state?.idx } : payload),
     on: (name, handler) => {
       if (!handlers.has(name)) handlers.set(name, new Set())
       handlers.get(name).add(handler)

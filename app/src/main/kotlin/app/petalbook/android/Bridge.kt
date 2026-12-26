@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
@@ -13,7 +14,7 @@ import androidx.webkit.WebViewFeature
 
 /** Carries calls and events between the page and the app. What a call means is the [answer]'s part. */
 @SuppressLint("RequiresFeature") // MainActivity asks isSupported before there is a bridge.
-class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val hasEngine: Boolean, private val carries: () -> Boolean, private val answer: (Call) -> Any?) {
+class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val hasEngine: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
     /** Another one for each document. */
@@ -27,6 +28,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         page = null
         insets = null
         bodies.clear()
+        writing = null
         val origins = setOf(origin.text)
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
@@ -59,10 +61,29 @@ class Bridge(private val context: Context, private val origin: Origin, private v
             if (call == Call.Starts) {
                 page = reply
                 bodies.clear()
+                writing = null
             }
             if (call is Call.Body) mapOf("result" to keep(call.text)) else {
-                val result = answer(call)
-                if (result is Later) return result.then { reply.postMessage(Json.text(mapOf("id" to id) + it)) }
+                val result = when (call) {
+                    // The script asks for the answer with the last piece, and an empty body has none.
+                    is Call.Writes -> Written(call).let { if (it.isWhole) written(it) else { writing = it; null } }
+                    is Call.WritePart -> (writing ?: throw Refusal.denied()).let {
+                        if (!it.takes(call.bytes)) {
+                            writing = null
+                            throw Refusal.denied()
+                        }
+                        if (it.isWhole) {
+                            writing = null
+                            written(it)
+                        } else null
+                    }
+                    else -> answer(call)
+                }
+                if (result is Later) return result.then { outcome ->
+                    // What is long goes ahead in pieces.
+                    result.pieces.forEach { reply.postMessage(it(id)) }
+                    reply.postMessage(Json.text(mapOf("id" to id) + outcome))
+                }
                 mapOf("result" to if (result is Insets) mapOf("insets" to told(result), "carries" to carries()) else result)
             }
         } catch (e: Refusal) {
@@ -73,6 +94,8 @@ class Bridge(private val context: Context, private val origin: Origin, private v
 
     /** An answer that takes its time. Given once, on the main thread. */
     class Later {
+        /** Messages before the last one, ready to go but for the number of the call. */
+        var pieces = emptyList<(id: Int) -> String>()
         private var outcome: Map<String, Any?>? = null
         private var then: ((Map<String, Any?>) -> Unit)? = null
         fun answer(result: Any?) = give(mapOf("result" to result))
@@ -85,6 +108,24 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         fun then(work: (Map<String, Any?>) -> Unit) {
             then = work
             outcome?.let(work)
+        }
+    }
+
+    // ---- What the page writes
+
+    /** A request to the engine on its way. The script sends one after the other, so there is one at most, and a new document drops it. */
+    private var writing: Written? = null
+
+    class Written(val head: Call.Writes) {
+        val body = ByteArray(head.size)
+        private var at = 0
+        val isWhole get() = at == body.size
+        /** False: it is more than was said. */
+        fun takes(piece: ByteArray): Boolean {
+            if (piece.isEmpty() || piece.size > body.size - at) return false
+            piece.copyInto(body, at)
+            at += piece.size
+            return true
         }
     }
 
@@ -129,6 +170,38 @@ class Bridge(private val context: Context, private val origin: Origin, private v
     companion object {
         private const val MOST = 64 * 1024
         private const val MOST_BODY = 30_000
+
+        /** An answer of the engine for the page: `{status, headers}` for [Later.answer], and the messages with its body. Not on the main thread, which has only to send them. */
+        fun told(answer: Engine.Answer): Pair<Map<String, Any?>, List<(id: Int) -> String>> {
+            val text = answer.body.use { body ->
+                val all = java.io.ByteArrayOutputStream()
+                val piece = ByteArray(64 * 1024)
+                while (true) {
+                    val count = body.read(piece)
+                    if (count < 0) break
+                    if (all.size() + count > Call.MOST_WRITTEN) throw IOException("too long")
+                    all.write(piece, 0, count)
+                }
+                all.toString("UTF-8")
+            }
+            return mapOf("status" to answer.status, "headers" to answer.headers) to split(text, PIECE).map { part ->
+                val said = Json.text(listOf(part)).removeSurrounding("[", "]")
+                ({ id: Int -> """{"id":$id,"part":$said}""" })
+            }
+        }
+
+        /** Never between the two halves of a sign. */
+        fun split(text: String, most: Int): List<String> = buildList {
+            var at = 0
+            while (at < text.length) {
+                var end = minOf(at + most, text.length)
+                if (end < text.length && text[end - 1].isHighSurrogate()) end--
+                add(text.substring(at, end))
+                at = end
+            }
+        }
+
+        private const val PIECE = 256 * 1024
 
         val isSupported get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

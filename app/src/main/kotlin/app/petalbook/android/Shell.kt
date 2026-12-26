@@ -46,9 +46,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var menu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
-    private val forgetting = Forgetting(::forget)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::signedOut, Ticker(root)::after)
+    private val forgetting = Forgetting(downloads::isThere, ::forget)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::cameByPage, forgetting::isThere, downloads::dropOthers, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -117,6 +117,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         choosing.clear()
         downloads.hearer = this
+        // Until this window has heard who is there.
+        downloads.hide()
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
@@ -332,6 +334,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         root.requestApplyInsets()
     }
 
+    /** Somebody has signed in by the page, so a sign-in that came back too late is nothing to them either. */
+    private fun cameByPage() {
+        message.hide()
+        forgetting.somebodyElse()
+    }
+
     private fun forget(what: OfPerson) = when (what) {
         OfPerson.OVER_PAGE -> gesture.resized()
         OfPerson.PICTURES -> pictures.drop()
@@ -340,7 +348,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             fieldWait.forget()
         }
         OfPerson.SHEET -> sheet?.close() ?: Unit
-        OfPerson.MESSAGE -> message.hide()
+        OfPerson.MESSAGE -> message.forget()
         OfPerson.DOWNLOADS -> {
             unsaid = null
             downloads.clear()

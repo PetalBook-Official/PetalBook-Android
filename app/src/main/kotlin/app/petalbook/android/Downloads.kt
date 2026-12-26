@@ -11,6 +11,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -27,8 +28,11 @@ class Downloads private constructor(private val context: Context) {
     private val jobs = mutableMapOf<Int, Job>()
     private var last = 0
 
-    var list = emptyList<Download>()
-        private set
+    private val owned = OwnedDownloads()
+    /** Of whomever. */
+    private var all by owned::all
+    /** Of the person who is there: nothing else is ever shown or spoken of. */
+    val list get() = owned.shown
 
     /** The window that hears of it. */
     var hearer: Any? = null
@@ -41,14 +45,14 @@ class Downloads private constructor(private val context: Context) {
 
     init {
         // A file is published before that is written down, so it may be there although the list says that it was still coming.
-        list = Json.list(kept.getString(LIST, null) ?: "[]").orEmpty().mapNotNull {
+        all = Json.list(kept.getString(LIST, null) ?: "[]").orEmpty().mapNotNull {
             @Suppress("UNCHECKED_CAST")
             val one = (it as? Map<String, Any?>)?.let(Download::of) ?: return@mapNotNull null
             if (one.state != Download.State.RUNNING) return@mapNotNull one
             val name = one.file?.let { file -> Saved.name(context.contentResolver, Uri.parse(file)) }
             if (name != null) one.copy(state = Download.State.DONE, name = name) else one.copy(state = Download.State.FAILED, why = Download.Why.STOPPED, file = null)
         }
-        last = list.maxOfOrNull { it.id } ?: 0
+        last = all.maxOfOrNull { it.id } ?: 0
         Saved.dropUnfinished(context.contentResolver, context.packageName)
         keep()
     }
@@ -123,7 +127,12 @@ class Downloads private constructor(private val context: Context) {
             connection.useCaches = false
             // Packed, nobody could say whether all of it came.
             connection.setRequestProperty("Accept-Encoding", "identity")
-            CookieManager.getInstance().getCookie(url)?.let { connection.setRequestProperty("Cookie", it) }
+            val cookies = CookieManager.getInstance().getCookie(url)
+            // It may have waited for others. After the cookies: who has them is said before they are there.
+            val may = FutureTask { owned.mayStart(job.id) }
+            main.post(may)
+            if (!may.get()) return fail(job, Download.Why.SIGNED_OUT)
+            cookies?.let { connection.setRequestProperty("Cookie", it) }
             val disposition = connection.getHeaderField("Content-Disposition")
             Answer.why(connection.responseCode, connection.contentType, disposition)?.let { return fail(job, it) }
             val size = connection.contentLengthLong
@@ -210,17 +219,17 @@ class Downloads private constructor(private val context: Context) {
 
     fun end(id: Int, isWhole: Boolean) {
         val job = ofPage(id)
-        val one = list.first { it.id == id }
+        val one = all.first { it.id == id }
         if (!isWhole || one.got != one.size) return fail(job, Download.Why.REFUSED)
         job.isGiven = true
         // The disk may be slow, and this is the main thread.
         finishing.execute { try { finish(job, one.got) } catch (e: IOException) { fail(job, why(e) ?: Download.Why.REFUSED) } }
     }
 
-    private fun ofPage(id: Int) = jobs[id]?.takeIf { !it.isGiven && list.any { one -> one.id == id && one.url == null } } ?: throw Refusal.denied()
+    private fun ofPage(id: Int) = jobs[id]?.takeIf { !it.isGiven && all.any { one -> one.id == id && one.url == null } } ?: throw Refusal.denied()
 
     /** The page is gone, and with it what it was still giving. */
-    fun pageGone() = list.filter { it.url == null }.forEach { one -> jobs[one.id]?.takeIf { !it.isGiven }?.let { fail(it, Download.Why.STOPPED) } }
+    fun pageGone() = all.filter { it.url == null }.forEach { one -> jobs[one.id]?.takeIf { !it.isGiven }?.let { fail(it, Download.Why.STOPPED) } }
 
     // ---- The list
 
@@ -232,46 +241,63 @@ class Downloads private constructor(private val context: Context) {
     fun again(id: Int) {
         val one = list.firstOrNull { it.id == id && it.state == Download.State.FAILED } ?: return
         val url = one.url ?: return
-        change(id) { it.copy(state = Download.State.RUNNING, why = null, got = 0, size = -1, isSeen = false) }
+        change(id) { it.copy(state = Download.State.RUNNING, why = null, got = 0, size = -1, isSeen = false, of = owned.who?.key, user = owned.who?.user) }
         start(id, url, one.name)
     }
 
     /** From the list alone: the file stays. */
-    fun forget(id: Int) = set(list.filter { it.id != id })
-    fun forgetEnded() = set(list.filter { it.state == Download.State.RUNNING })
+    fun forget(id: Int) = set(all.filter { it.id != id })
+    fun forgetEnded() = set(all.filter { it.state == Download.State.RUNNING || it !in list })
 
     /** The person has looked at the list. */
     fun seen() {
-        if (list.any { !it.isSeen && it.state != Download.State.RUNNING }) set(list.map { if (it.state == Download.State.RUNNING) it else it.copy(isSeen = true) })
+        if (list.any { !it.isSeen && it.state != Download.State.RUNNING }) set(all.map { if (it.state == Download.State.RUNNING || it !in list) it else it.copy(isSeen = true) })
     }
 
     /** The person has signed out. What is still coming goes, and so does the list; what they saved is theirs and stays. */
     fun clear() {
         jobs.values.forEach { it.stop() }
         jobs.clear()
-        list = emptyList()
+        all = emptyList()
+        keep(isSure = true)
+        changed()
+    }
+
+    /** Who is there now. What is of nobody or of somebody else is hidden, and goes on: they may be back. */
+    fun isThere(who: Who?, isHidden: Boolean) {
+        owned.isThere(who, isHidden)
+        keep()
+        changed()
+    }
+
+    /** Nothing is shown until the new window hears who is there. What waits or is saved meanwhile is still of whoever it was. */
+    fun hide() = isThere(owned.who, true)
+
+    /** It is somebody else for sure: what the ones before were still saving ends, and their list goes. */
+    fun dropOthers(now: Who) {
+        owned.dropOthers(now).forEach { jobs.remove(it.id)?.stop() }
         keep(isSure = true)
         changed()
     }
 
     private fun add(one: Download): Int {
-        val ended = list.filter { it.state != Download.State.RUNNING }.take(MOST - 1)
-        set(listOf(one) + list.filter { it.state == Download.State.RUNNING || it in ended })
-        begins(one)
+        val new = owned.add(one)
+        set(all)
+        if (new in list) begins(new)
         return one.id
     }
 
-    private fun change(id: Int, isWritten: Boolean = true, change: (Download) -> Download) = set(list.map { if (it.id == id) change(it) else it }, isWritten)
+    private fun change(id: Int, isWritten: Boolean = true, change: (Download) -> Download) = set(all.map { if (it.id == id) change(it) else it }, isWritten)
 
     private fun set(new: List<Download>, isWritten: Boolean = true) {
-        list = new
+        all = new
         if (isWritten) keep()
         changed()
     }
 
     @SuppressLint("ApplySharedPref", "UseKtx") // At a sign-out the app may be ended the next moment.
     private fun keep(isSure: Boolean = false) {
-        val edit = kept.edit().putString(LIST, Json.text(list.map(Download::toMap)))
+        val edit = kept.edit().putString(LIST, Json.text(all.map(Download::toMap)))
         if (isSure) edit.commit() else edit.apply()
     }
 
@@ -279,7 +305,6 @@ class Downloads private constructor(private val context: Context) {
 
     companion object {
         private const val LIST = "list"
-        private const val MOST = 50
         private const val AT_ONCE = 3
         /** As Core's docs/design/apps.md §9.6 has it: so long without a byte. */
         private const val PATIENCE = 30_000

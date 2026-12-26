@@ -19,14 +19,20 @@ class AppSignInTest {
     private val jar = FakeJar()
     private val made = FakeMade()
     private val told = mutableListOf<String>()
+    private val list = OwnedDownloads()
+    private val forgetting = Forgetting(list::isThere) {}
     private var app = start()
 
     /** Another start of the app: what is on the disk is all that is left. */
     private fun start() = AppSignIn(server, Account(server, vault) { now }, jar, made) { now }.also {
         it.hearer = object : AppSignIn.Hearer {
             override fun carries(carries: Boolean) { told += "carries $carries" }
+            override fun isThere(who: Who?) { forgetting.isThere(who) }
             override fun changed(user: String?) { told += "changed $user" }
-            override fun clears(whose: String, by: String) { told += "clears $whose" }
+            override fun clears(whose: String, by: Who) {
+                told += "clears $whose"
+                list.dropOthers(by)
+            }
             override fun replaced(old: String?, new: String) {}
         }
     }
@@ -621,6 +627,128 @@ class AppSignInTest {
         server.works()
         app.clearLeftover()
         assertEquals("u1", app.account.user)
+    }
+
+    private fun save(name: String) { list.add(Download(list.all.size + 1, name)) }
+    private val shown get() = list.shown.map { it.name }
+
+    /** The server ends the sign-in of whoever is there. */
+    private fun ends() {
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("device_signed_out") }
+        now += 3_600_000
+        assertEquals("ended", app.renew())
+        jar.session = null
+    }
+
+    @Test fun whatTheOneBeforeSavedIsHiddenWhereTheServerDoesNotSayWhoCame() {
+        signIn()
+        save("ann.txt")
+        ends()
+        assertEquals(emptyList<String>(), shown)
+        server.works("u2", "d2").off("/api/session").on("/api/session") { AppServer.Answer(503) }
+        signIn()
+        assertNull(app.account.user)
+        assertEquals(emptyList<String>(), shown)
+        save("bob.txt")
+        assertEquals(listOf("bob.txt"), shown)
+        assertEquals(2, list.all.size)
+        server.works("u2", "d2")
+        app.clearLeftover()
+        assertEquals(listOf("bob.txt"), list.all.map { it.name })
+        assertEquals(listOf("bob.txt"), shown)
+    }
+
+    @Test fun whoIsHeardOfOnAPageWithoutASignInKeepsWhatTheySaved() {
+        signIn()
+        save("ann.txt")
+        ends()
+        forgetting.isAt("/login")
+        server.works("u2", "d2").off("/api/session").on("/api/session") { AppServer.Answer(503) }
+        signIn()
+        forgetting.isAt("/s/default")
+        save("bob.txt")
+        // An invitation to somewhere else.
+        forgetting.isAt("/invite")
+        assertEquals(emptyList<String>(), shown)
+        server.works("u2", "d2")
+        app.clearLeftover()
+        assertEquals(listOf("bob.txt"), list.all.map { it.name })
+        forgetting.isAt("/s/default")
+        assertEquals(listOf("bob.txt"), shown)
+    }
+
+    @Test fun whatTheOneBeforeStillWaitedForIsNotAskedForWithTheNextSession() {
+        signIn()
+        save("ann.txt")
+        assertTrue(list.mayStart(1))
+        ends()
+        assertFalse(list.mayStart(1))
+        // It is said before the page has a session of theirs.
+        var atSession: String? = null
+        server.works("u2", "d2").off("/api/app/session").on("/api/app/session") { atSession = list.who?.key; AppServer.Answer(204, null, listOf(FakeServer.cookie("page-u2"))) }
+        signIn()
+        assertEquals("d2", atSession)
+        assertFalse(list.mayStart(1))
+    }
+
+    @Test fun whatTheOneBeforeStillWaitedForIsNotAskedForWithASignInThatIsNotFinished() {
+        signIn()
+        save("ann.txt")
+        val may = mutableListOf<Boolean>()
+        jar.sees = { may += list.mayStart(1) }
+        app.begin(false)
+        login()
+        assertEquals(listOf(false), may)
+    }
+
+    @Test fun aCredentialThatTheServerDoesNotKnowIsSaidToBeRefused() {
+        signIn()
+        save("ann.txt")
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.no(400, "invalid_grant") }
+        now += 3_600_000
+        assertEquals("ended", app.renew())
+        assertTrue(app.account.isSignedIn)
+        assertEquals(true, list.who?.isRefused)
+        forgetting.isAt("/login")
+        forgetting.isAt("/s/default")
+        assertEquals(emptyList<String>(), shown)
+        server.works()
+        signIn()
+        assertEquals(false, list.who?.isRefused)
+        assertEquals(listOf("ann.txt"), shown)
+    }
+
+    @Test fun theSamePersonFindsWhatTheySavedAgain() {
+        // As the same device it is known at once; as another one when the server says it.
+        for (device in listOf("d1", "d3")) {
+            server.works()
+            signIn()
+            save("$device.txt")
+            val before = shown
+            ends()
+            assertEquals(emptyList<String>(), shown)
+            server.works("u1", device).off("/api/session").on("/api/session") { AppServer.Answer(503) }
+            signIn()
+            assertEquals(if (device == "d1") before else emptyList(), shown)
+            server.works("u1", device)
+            app.clearLeftover()
+            assertEquals(before, shown)
+        }
+    }
+
+    @Test fun inASignInThatIsNotFinishedNobodyIsThere() {
+        signIn()
+        save("ann.txt")
+        app.begin(false)
+        login()
+        assertEquals(emptyList<String>(), shown)
+        app.leaveUnfinished { jar.session = null }!!()
+        assertEquals(listOf("ann.txt"), shown)
+        app.leave()
+        jar.session = null
+        app.tellWho()
+        assertEquals(Who.NOBODY, list.who?.key)
+        assertEquals(emptyList<String>(), shown)
     }
 
     @Test fun aSessionAndACredential() {

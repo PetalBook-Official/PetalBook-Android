@@ -14,6 +14,7 @@ Android 手机、平板和折叠屏上的 PetalBook。
 [PetalBook Core](https://github.com/PetalBook-Official/PetalBook-Core)，随 App 一起打包，只有数据来自服务器。
 
 - **原生**：窄窗口的底部栏、返回、窗口边缘、页面周围的深浅色，选择、保存和分享文件。以后还有：通行密钥、通知、快速记录。
+- **引擎**：Core 的引擎，以库的形式内置。它把选定的空间保留在设备上，没有网络时也能阅读。目前只在测试用的版本中。
 - **网页版**：其余全部。新功能只在网页版写一次，所有平台都能使用。
 
 设计见 Core 的
@@ -23,6 +24,7 @@ App 与网页内容之间的约定。写这个 App 之前的测量结果见
 
 - [`docs/shell.zh-CN.md`](docs/shell.zh-CN.md)：外壳的行为
 - [`docs/packaged-web.zh-CN.md`](docs/packaged-web.zh-CN.md)：包内的界面，以及哪些请求可以通过
+- [`docs/engine.zh-CN.md`](docs/engine.zh-CN.md)：引擎、它的构建方法，以及 App 围绕它所做的事
 - [`docs/test-build.zh-CN.md`](docs/test-build.zh-CN.md)：测试版的构建，以及 Google Play 需要什么
 - [`docs/checks.zh-CN.md`](docs/checks.zh-CN.md)：检查了什么、在什么设备上、怎样重做
 
@@ -32,10 +34,11 @@ Android 11 或更高版本，Android System WebView 140 或更高版本。WebVie
 
 ## 构建
 
-需要 JDK 21 和 Android SDK（平台 36）；构建界面还需要 git，以及 Core 所要求版本的 Go 和 Node.js。
+需要 JDK 21 和 Android SDK（平台 36）；构建界面还需要 git，以及 Core 所要求版本的 Go 和 Node.js；构建引擎还需要 `scripts/engine.sh` 中写明的 NDK。
 
 ```sh
 scripts/web.sh                 # 按 core.json 中的提交构建 Core 的界面
+scripts/engine.sh              # 按同一提交构建 Core 的引擎
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 

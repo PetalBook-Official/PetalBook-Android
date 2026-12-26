@@ -51,7 +51,8 @@ App 运行期间，窗口里始终是同一个网页视图。旋转、分屏、�
 
 | 已列出 | 在这里的作用 |
 |---|---|
-| `shell.info` | `{app, bridge, os, channel}` |
+| `shell.info` | `{app, bridge, os, channel}`，有引擎时还有 `engine` |
+| `copies.list`、`copies.set`，事件 `copies.changed`，仅在有引擎时 | [保留在设备上的空间](engine.zh-CN.md) |
 | `share.send` | [分享](#分享) |
 | `downloads.state`、`downloads.show`，事件 `downloads.changed` | [保存文件](#保存文件) |
 | `link.openExternal` | 用浏览器或邮件 App 打开 http、https 和 mailto，不能是 App 自己的地址 |
@@ -368,6 +369,7 @@ App 更新时已经这样登录的人，在服务器结束会话之前保持登�
 ### 退出登录
 
 页面先问完自己的问题，包括怎样处理未发送的文字；得到回答之前，什么都不清除，所以取消的人不会失去任何东西。然后页面调用 `account.signOut`。
+App 最先删除[保留在设备上的空间](engine.zh-CN.md#属于谁)；如果其中有内容会因此丢失，就拒绝退出。
 **不论有没有网络**，App 都立即退出登录：刷新令牌留在加密文件中，只用于撤销，服务器收到后就删除。App 会立即尝试，之后在每次启动和网络恢复时再试。如果登录还没有完成，只结束这次登录；
 之前已登录的人保持登录。恰好在登录完成的那一刻退出，也会结束这次登录。
 

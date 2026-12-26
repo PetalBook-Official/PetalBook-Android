@@ -18,6 +18,7 @@ the server.
 - **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page,
   choosing, saving and sharing files.
   Later: passkeys, notifications, quick capture.
+- **The engine:** Core's, as a library. It keeps chosen spaces on the device, to be read without a network. Only in the builds for testing so far.
 - **Web:** everything else. A new feature is written once, for the web, and every platform has it.
 
 The design is in Core's
@@ -27,6 +28,7 @@ contract between an app and the web content. What was measured before this app w
 
 - [`docs/shell.md`](docs/shell.md): how the shell behaves
 - [`docs/packaged-web.md`](docs/packaged-web.md): the interface in the package, and what the carrier lets through
+- [`docs/engine.md`](docs/engine.md): the engine, how it is built and what the app does around it
 - [`docs/test-build.md`](docs/test-build.md): the build for testers, and what Google Play needs for it
 - [`docs/checks.md`](docs/checks.md): what was checked, on what, and how to do it again
 
@@ -36,10 +38,11 @@ Android 11 or later, and Android System WebView 140 or later. With an older WebV
 
 ## Build
 
-JDK 21, the Android SDK (platform 36), and for the interface git, Go and Node.js in the versions Core asks for.
+JDK 21, the Android SDK (platform 36), for the interface git, Go and Node.js in the versions Core asks for, and for the engine the NDK that `scripts/engine.sh` names.
 
 ```sh
 scripts/web.sh                 # Core's interface, at the commit in core.json
+scripts/engine.sh              # Core's engine, at the same commit
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 

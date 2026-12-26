@@ -9,6 +9,7 @@ signed with the debug key of the computer, so that it can be installed by hand. 
 
 ```sh
 scripts/web.sh
+scripts/engine.sh
 PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleInternal   # to install by hand
 PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # the form Google Play takes
 ```

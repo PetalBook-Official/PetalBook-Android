@@ -20,6 +20,7 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -41,6 +42,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
+    private var menu: ChoiceMenu? = null
+    private val menuTurn = MenuTurn()
+    private val fieldWait = FieldWait()
     private val forgetting = Forgetting({ downloads.isThere(it) }, ::forget)
     private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, forgetting::isThere, downloads::dropOthers, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after)
@@ -177,6 +181,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close()
+        closeMenu()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
             downloads.begins = {}
@@ -203,6 +208,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.cameBack()
             return camera.shootLater()
         }
+        closeMenu()
+        fieldWait.forget()
         // It must not be lost when the system ends the app a moment later.
         signIn.keep()
         back.forget()
@@ -215,6 +222,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun makeRoom() = pictures.drop()
 
     private fun resized() {
+        closeMenu()
         gesture.resized()
         bottomBar.settle()
         pictures.drop()
@@ -263,6 +271,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         pictures.clear()
         choosing.pageGone()
         downloads.pageGone()
+        menuTurn.forget()
+        fieldWait.forget()
+        closeMenu()
         hides(false)
         backChanged()
     }
@@ -287,6 +298,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun forget(what: OfPerson) = when (what) {
         OfPerson.OVER_PAGE -> gesture.resized()
         OfPerson.PICTURES -> pictures.drop()
+        OfPerson.MENU -> {
+            closeMenu()
+            fieldWait.forget()
+        }
         OfPerson.SHEET -> sheet?.close() ?: Unit
         OfPerson.MESSAGE -> message.hide()
         OfPerson.DOWNLOADS -> {
@@ -363,6 +378,54 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun say(words: Int) = Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
 
+    // ---- The menu of an entry of the bar
+
+    /** Under a bar that is not there nothing can stand, and the page draws its own. */
+    private fun choose(call: Call.Choose): Any {
+        if (!isSeen || !menuTurn.isWanted(SystemClock.uptimeMillis())) return mapOf("id" to null)
+        val anchor = bottomBar.entry(call.entry)?.takeIf { bottomBar.isUp } ?: throw menuFailed()
+        closeMenu()
+        lateinit var new: ChoiceMenu
+        new = ChoiceMenu(activity, ground, anchor.contentDescription, call.choices, anchor, bottomBar, { choice ->
+            // The window goes first: the page may want the keyboard, which only the window in front gets.
+            menu = null
+            bottomBar.holds(null)
+            new.close()
+            // The page can enter a field only in a view that has the focus, which one that was never touched has not.
+            page.view?.requestFocus()
+            fieldWait.chosen(SystemClock.uptimeMillis())
+            menuTurn.ends(choice.id)
+        }) {
+            if (menu === new) {
+                menu = null
+                bottomBar.holds(null)
+                menuTurn.ends(null)
+            }
+        }
+        if (!new.show()) throw menuFailed()
+        menu = new
+        bottomBar.holds(call.entry)
+        val later = Bridge.Later()
+        menuTurn.begins { later.answer(mapOf("id" to it)) }
+        return later
+    }
+
+    private fun menuFailed() = Refusal.failed().also { menuTurn.failed() }
+
+    /** Only while the web view itself says that it is in a field: without one there is no keyboard. */
+    private fun showKeyboard() {
+        val view = page.view?.takeIf { isSeen } ?: return fieldWait.forget()
+        val isInField = view.hasWindowFocus() && view.isFocused && view.onCheckIsTextEditor()
+        when (fieldWait.step(SystemClock.uptimeMillis(), isTyping, isInField)) {
+            FieldWait.Step.END -> return
+            FieldWait.Step.ASK -> activity.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
+            FieldWait.Step.LOOK_AGAIN -> Unit
+        }
+        view.postDelayed(::showKeyboard, FieldWait.LOOKS)
+    }
+
+    private fun closeMenu() { menu?.close() }
+
     // ---- What the page asks for
 
     private fun answer(call: Call): Any? {
@@ -396,6 +459,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Body -> throw Refusal.denied()
             // For updates of the interface, which there are none of yet.
             Call.Ready -> {}
+            Call.FieldEntered -> if (fieldWait.entered(SystemClock.uptimeMillis())) showKeyboard()
             Call.StorageCleared -> {
                 signIn.cleared()
                 page.isCleared()
@@ -419,6 +483,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.Page -> {
                 barWish.isOn(call.page.key)
                 val isOther = pictures.page(call.page)
+                if (isOther) closeMenu()
                 camera.isElsewhere(isOther, slides = !gesture.isWaiting)
                 // Under a picture of ours no page slides.
                 if (isOther) step = call.slide?.takeIf { !stage.isBusy }?.let {
@@ -428,6 +493,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 }
                 hides(call.page.isPrivate)
             }
+            is Call.Choose -> return choose(call)
             is Call.BackDone -> gesture.answered(call.number, call.arrived)
             is Call.WentBack -> back.took(call.press)
             is Call.MissedBack -> {
@@ -439,6 +505,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 // A page with the bar and one without it keep another room free. For a dialog or the settings the page stays.
                 val withPage = bar.room != null && call.bar.room != null && bar.room != call.bar.room && step?.isOver(SystemClock.uptimeMillis()) == false
                 bar = call.bar
+                if (!bar.canCreate) closeMenu()
                 barWish.says(bar.visible)
                 if (bar.visible) barWasShown = true
                 bottomBar.set(bar)
@@ -451,6 +518,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     // ---- The edges and the bar
 
     private fun makeBar() = BottomBar(activity, entries) {
+        // The press was on its way as the menu came up. To the page it would close what the app still shows.
+        val asks = it.id == BottomBar.NEW
+        val wasOpen = menuTurn.isOpen
+        closeMenu()
+        if (wasOpen && asks) return@BottomBar
+        if (!menuTurn.presses(asks && bar.canCreate, SystemClock.uptimeMillis())) return@BottomBar
         gesture.pressed()
         bridge.send("nav.select", mapOf("id" to it.id))
     }
@@ -470,6 +543,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
         message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar) bottomBar.entriesHeight else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
+        if (!bottomBar.isUp) closeMenu()
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
     }
@@ -508,6 +582,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     // ---- Back
 
     private fun sendBack(began: Long?): Int {
+        fieldWait.forget()
         val press = back.press(System.currentTimeMillis())
         lastBack = press.number
         // A page that hangs must not hold the person.
@@ -535,6 +610,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gesture.down()
+                fieldWait.forget()
                 isTap = true
                 downAt = event.x to event.y
                 // What a press opens comes after it: this is the page as it is left.

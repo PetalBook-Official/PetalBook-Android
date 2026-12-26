@@ -33,6 +33,8 @@ class WebPage(
     private val replaced: (WebView) -> Unit,
     /** The page cannot be kept open. */
     private val failed: () -> Unit,
+    /** There is no page yet, as something has to be done before. */
+    private val waiting: (Boolean) -> Unit,
     /** The page wanted to sign in over another site. */
     private val unsupported: () -> Unit,
     private val choosing: Choosing,
@@ -55,14 +57,7 @@ class WebPage(
     private var waits = false
     private var asked: WebView? = null
     private var sweeper: WebView? = null
-    private val sweeping = Sweeping(::sweep, {
-        (view ?: make()).loadUrl(reopening.address)
-        // No text goes, so nothing of the page says that it has.
-        if (signIn.signingOut.takes == SigningOut.Takes.NOTHING) signIn.cleared()
-    }) {
-        close()
-        failed()
-    }
+    private val sweeping = Sweeping(::sweep, signIn.signingOut::swept)
 
     /** A page whose process ended while nobody saw it is opened when the app comes to the front, not before. */
     var isSeen = true
@@ -81,16 +76,17 @@ class WebPage(
         val state = state?.takeIf { it.getInt(COUNT, -1) == signIn.signingOut.count }
         (path?.let { origin.text + it } ?: state?.getString(ADDRESS))?.let(::visited)
         if (isLeaving) return clear()
-        val view = make()
-        if (state == null || path != null || view.restoreState(state) == null) view.loadUrl(reopening.address)
+        val opens = {
+            val view = make()
+            if (state == null || path != null || view.restoreState(state) == null) view.loadUrl(reopening.address)
+        }
+        // One that has cleared all, but perhaps not for good. Under a page that is there already somebody may be signing in.
+        if (!signIn.signingOut.isOpen || view != null) return opens()
+        signIn.goesOnSweeping { isNobody -> if (isNobody && signIn.signingOut.sweeps) sweepFirst(opens) else opens() }
     }
 
     /** The person tries again: the start page, as it may be the page before that cannot be kept open. */
-    fun openAgain() {
-        val address = reopening.retry()
-        // Not before what somebody has left who has signed out is gone.
-        if (isClearing) clear() else make().loadUrl(address)
-    }
+    fun openAgain() = make().loadUrl(reopening.retry())
 
     /** Somebody has signed out, and the page is still theirs. */
     val isClearing get() = signIn.signingOut.step == SigningOut.Step.CLEARING
@@ -103,8 +99,18 @@ class WebPage(
         signIn.end { isSignedIn ->
             if (activity.isDestroyed) return@end
             if (!isSignedIn && pathOf(reopening.address) != LOGIN) visited(origin.text + LOGIN)
+            if (isSignedIn) signIn.signingOut.isAnothers()
+            val opens = { (view ?: make()).loadUrl(reopening.address) }
             make().clearCache(true)
-            sweeping.begin(isSignedIn)
+            if (isSignedIn) opens() else sweepFirst(opens)
+        }
+    }
+
+    private fun sweepFirst(opens: () -> Unit) {
+        waiting(true)
+        sweeping.begin {
+            waiting(false)
+            opens()
         }
     }
 
@@ -113,12 +119,15 @@ class WebPage(
      * server has: so a page of our address does it, which is never shown and has nothing but `answers.js`.
      */
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature") // As for the page, and the bridge.
-    private fun sweep(said: (Boolean?) -> Unit) {
+    private fun sweep(said: (Boolean) -> Unit) {
         dropSweeper()
+        // Neither the interface nor the server has one there.
+        val address = "${origin.text}/device/answers"
+        val page = "<!doctype html><script>${bridge.script("answers.js")}</script>"
         val new = WebView(activity)
         sweeper = new
         var stop = {}
-        val done = { isGone: Boolean? ->
+        val done = { isGone: Boolean ->
             stop()
             // Not at once: the web view is in the middle of saying it.
             activity.mainExecutor.execute {
@@ -128,7 +137,7 @@ class WebPage(
                 }
             }
         }
-        stop = later(SWEPT) { done(null) }
+        stop = later(SWEPT) { done(false) }
         new.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -136,17 +145,20 @@ class WebPage(
             allowContentAccess = false
         }
         new.webViewClient = object : WebViewClient() {
-            // The web view asks for what it is given below, too. There is nothing else to load.
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                if (request.isForMainFrame) null else WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+            // Loaded from its address, and answered here: a page given as a text may not ask for its service workers. The network is asked for nothing.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                val isPage = request.isForMainFrame && request.url.toString() == address
+                return if (isPage) WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), page.byteInputStream())
+                else WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), "".byteInputStream())
+            }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                done(null)
+                done(false)
                 return true
             }
         }
         WebViewCompat.addWebMessageListener(new, "petalbookAnswers", setOf(origin.text)) { _, message, _, _, _ -> done(message.data == "gone") }
-        new.loadDataWithBaseURL(origin.text + "/", "<!doctype html><script>${bridge.script("answers.js")}</script>", "text/html", "utf-8", null)
+        new.loadUrl(address)
     }
 
     private fun dropSweeper() {
@@ -386,7 +398,7 @@ class WebPage(
         /** For the page to go to its sign-in after a sign-out. */
         const val PATIENCE = 3_000L
 
-        /** `answers.js` gives up after 5 s itself. */
-        const val SWEPT = 15_000L
+        /** `answers.js` gives up after 2 s itself. */
+        const val SWEPT = 3_000L
     }
 }

@@ -1,36 +1,28 @@
 package app.petalbook.android
 
 /**
- * At the end of a sign-out the server's answers that the interface keeps are taken away before a page of it is opened: whoever
- * comes next would be shown them without a network. [sweep] tries it, and says whether all is gone, or null where nothing could be
- * done at all. [opens] the page; [fails]: nothing is opened, and it is tried again when the person asks, or at the next start.
+ * At the end of a sign-out the server's answers that the interface keeps are taken away before a page of it is opened. [sweep] tries it
+ * once, within a time that somebody can wait, and says whether all is [gone]. The page opens in any case: `signout.js` has taken the
+ * word of who was signed in by then, without which the interface shows none of them. What is left is swept at the next start.
  */
-class Sweeping(private val sweep: (said: (isGone: Boolean?) -> Unit) -> Unit, private val opens: () -> Unit, private val fails: () -> Unit) {
+class Sweeping(private val sweep: (said: (isGone: Boolean) -> Unit) -> Unit, private val gone: () -> Unit) {
     private var turn = 0
     var isBusy = false
         private set
 
-    /** [isSignedIn]: somebody has signed in since, and what is kept is theirs. */
-    fun begin(isSignedIn: Boolean) {
+    fun begin(opens: () -> Unit) {
         drop()
-        if (isSignedIn) return opens()
         isBusy = true
-        attempt(turn, isLast = false)
-    }
-
-    private fun attempt(mine: Int, isLast: Boolean) {
-        var isSaid = false
+        val mine = turn
         sweep { isGone ->
-            if (isSaid || mine != turn) return@sweep
-            isSaid = true
-            if (isGone != true && !isLast) return@sweep attempt(mine, isLast = true)
+            if (mine != turn) return@sweep
             drop()
-            // Where something is left, the interface has at least no word of who was signed in, and shows none of it.
-            if (isGone == null) fails() else opens()
+            if (isGone) gone()
+            opens()
         }
     }
 
-    /** The window is closed. What an attempt still says is not heard. */
+    /** The window is closed. What is still said is not heard. */
     fun drop() {
         turn++
         isBusy = false

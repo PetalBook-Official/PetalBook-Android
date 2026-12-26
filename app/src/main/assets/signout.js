@@ -18,7 +18,10 @@
   const port = window.petalbookNative
   if (window !== window.top || !port) return
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
-  for (const key of keys) if (takes === 'ALL' || !isUnsent(key, localStorage.getItem(key))) localStorage.removeItem(key)
+  // Of what is kept with its texts only the word of who is signed in goes, which the page empties after a sign-out itself: without it
+  // none of the server's answers that it keeps is shown to whoever comes next.
+  if (takes === 'NOTHING') localStorage.removeItem('pb.signedIn')
+  else for (const key of keys) if (takes === 'ALL' || !isUnsent(key, localStorage.getItem(key))) localStorage.removeItem(key)
   // The page that is there goes on with what it has of its own.
   if (takes === 'IN_PLACE') return true
   sessionStorage.clear()

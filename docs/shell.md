@@ -451,7 +451,7 @@ Then `SigningOut` goes on in steps, each on the disk before the next begins. `AS
 |---|---|---|
 | `ASKED` | The page has asked the server. Ends when the cookie is gone or is that of another sign-in | Goes on |
 | `CLEARING` | The session has ended | Clears before anything is opened |
-| `WRITING` | All is cleared, but the web view writes that to the disk seconds later. Ends after 30 s | Clears the page's store once more |
+| `WRITING` | All is cleared, but the web view writes that to the disk seconds later. Ends after 30 s | Clears the page's store once more, unless somebody has signed in since and the text was kept |
 
 If the same cookie is still there after 20 s, or after a start, the answer was lost. Then the page asks the server (`GET /api/session`), again and
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
@@ -474,10 +474,13 @@ every five minutes. On a server without a sign-in for apps there is no device: t
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, its databases and caches with the server's last answers, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's `localStorage` before any script of the page runs.
 
-**The server's last answers** go before a page is opened, whatever is kept, and also at the next start where the app was ended before that (`Sweeping`): whoever opened the app next without a network would be shown them. Android clears the
-databases of an address only together with its `localStorage`, where the unsent text is. So a page of the app's own at the server's address does it, in a web view that is never shown: `answers.js` deletes all databases, caches and service workers there, and empties
-`pb.signedIn`, as the interface does after a sign-out, so that nothing kept is shown even where something could not be deleted. It is tried twice. Where not even the script could run, no page is opened: the app says that it could not be, and tries again when asked or at its next start.
-Where somebody has signed in since, nothing of this is done.
+**The server's last answers**, which the interface keeps in a database of its own, go before a page is opened, whatever else is kept, and at the next start where the app was ended before that (`Sweeping`): whoever opened the app next without a network would be shown them. Two things see to that:
+
+- `signout.js` takes `pb.signedIn`, the word of who is signed in, out of `localStorage` before any script of the page runs. Without it the interface shows none of what it keeps. A start in `WRITING` does it again, as the web view writes that to the disk only seconds later.
+- `answers.js` deletes all databases, caches and service workers of the address. Android clears these only together with `localStorage`, where the unsent text is. So a page does it that the app answers itself at `/device/answers`, in a web view that is never shown and never asks the network. (A page given to the web view as a text may not ask for its service workers.)
+  A service worker that answered for every address would be asked in the app's place, and this would fail; the interface has none.
+
+It is tried once, for 3 s at most. At a start the start's picture stands over it, later a mark that something is under way. Then the page opens in any case, also without a network. `sweeps` stays on the disk until `answers.js` has said that all is gone, and each start tries again. Once somebody has signed in, nothing of this is done any more: what is there is theirs.
 
 **Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's `localStorage` is left as it is until somebody else signs in, but for `pb.signedIn`; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
 goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes and drafts of templates stay, and the rest goes: the web shows them to their owner alone.

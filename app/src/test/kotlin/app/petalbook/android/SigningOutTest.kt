@@ -35,12 +35,12 @@ class SigningOutTest {
         assertTrue(SigningOut(disk).clearsPage)
         out.givesUp()
         assertEquals(State(count = 2 - 1), disk.state)
-        // Texts that stay: nothing of what is stored goes, also where the app was ended in between.
+        // Texts that stay: the page still loses the word of who was signed in, until that is on the disk.
         out.begins("a", SigningOut.Takes.NOTHING)
         SigningOut(disk).run {
-            assertFalse(clearsPage)
+            assertTrue(clearsPage)
             cleared()
-            assertFalse(clearsPage)
+            assertTrue(clearsPage)
             assertEquals(Step.WRITING, step)
         }
         out.written()
@@ -106,6 +106,50 @@ class SigningOutTest {
             assertTrue(clearsPage)
             assertEquals(SigningOut.Takes.ALL_BUT_TEXTS, takes)
         }
+    }
+
+    @Test fun whatThePageKeepsIsSweptUntilItIsGone() {
+        for (takes in SigningOut.Takes.entries) {
+            out.begins("a", takes)
+            assertTrue(out.sweeps)
+            out.cleared()
+            out.written()
+            // It could not be done, and the app is started anew, however late.
+            SigningOut(Disk(disk.state)).run {
+                assertTrue(sweeps)
+                assertTrue(isOpen)
+                swept()
+                assertFalse(sweeps)
+                assertFalse(isOpen)
+            }
+        }
+        // Also in a sign-out of the page's own.
+        out.swept()
+        out.asked("a", 0)
+        assertFalse(out.sweeps)
+        out.sees(null, 1)
+        assertTrue(out.sweeps)
+    }
+
+    @Test fun nothingIsSweptOnceSomebodyHasSignedInSince() {
+        out.begins("a", SigningOut.Takes.NOTHING)
+        out.cleared()
+        out.isFollowed()
+        assertFalse(out.sweeps)
+        assertFalse("what says who is signed in is theirs", out.clearsPage)
+        // They were there before anything was cleared.
+        out.begins("a", SigningOut.Takes.NOTHING)
+        out.isAnothers()
+        assertEquals(listOf(Step.NONE, false, false), listOf(out.step, out.sweeps, out.clearsPage))
+        out.begins("a", SigningOut.Takes.ALL_BUT_TEXTS)
+        out.isAnothers()
+        assertEquals("the page still takes away what the one before has stored", listOf(Step.CLEARING, false, true), listOf(out.step, out.sweeps, out.clearsPage))
+        // After the word was on the disk, too.
+        out.begins("a", SigningOut.Takes.ALL)
+        out.cleared()
+        out.written()
+        out.isFollowed()
+        assertFalse(out.isOpen)
     }
 
     @Test fun aSessionTheAppRenewedIsNobodyElses() {

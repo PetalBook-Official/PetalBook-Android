@@ -22,6 +22,11 @@ class Origin(val text: String) {
     /** Another port of our host, or it without encryption. A cookie knows no port: ours would be sent there. */
     fun isBeside(url: String): Boolean = parts(url).let { it != null && it.host == own.host && it != own }
 
+    /** Whether a request that says these comes from a page of ours, as far as it says where it is from. */
+    fun isOwn(headers: Map<String, String>) = headers.none { (name, value) ->
+        name.equals("Origin", ignoreCase = true) && value != text || name.equals("Referer", ignoreCase = true) && place(value) != Place.INSIDE
+    }
+
     /** [url] of ours, written anew under our address so that it cannot lead elsewhere, and without its fragment. Null: it is not ours. */
     fun own(url: String): String? {
         if (place(url) != Place.INSIDE) return null

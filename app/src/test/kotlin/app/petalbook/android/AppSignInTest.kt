@@ -838,4 +838,57 @@ class AppSignInTest {
         all += app.back(asked, "code") { false }
         for (word in listOf("pbs_", "pbr_", "access-", "page-", "signin-", asked.request.verifier)) assertFalse(word, word in all.toString() + told)
     }
+
+    // ---- For the engine
+
+    private fun said(token: Engine.Token) = when (token) { is Engine.Token.Is -> token.token; is Engine.Token.Ended -> "ended ${token.end.reason}"; Engine.Token.None -> "none" }
+
+    @Test fun theEngineGetsATokenOfItsPersonAlone() {
+        signIn()
+        val first = said(app.token("u1", null))
+        assertTrue(first, first.startsWith("access-"))
+        assertEquals(first, said(app.token("u1", null)))
+        assertFalse(first == said(app.token("u1", first)))
+        assertEquals("none", said(app.token("u2", null)))
+        app.leave()
+        assertEquals("none", said(app.token("u1", null)))
+    }
+
+    @Test fun onlyWhatTheServerSaysIsAnEndForTheEngine() {
+        signIn()
+        val who = mutableListOf<Who?>()
+        app.follower = { who += it }
+        now += 3_600_000
+        server.off("/oauth/token").on("/oauth/token") { throw IOException("no network") }
+        assertEquals("none", said(app.token("u1", null)))
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("expired") }
+        assertEquals("ended expired", said(app.token("u1", null)))
+        assertEquals(Who.NOBODY, who.last()?.key)
+        // Also after the next start, and without asking again.
+        val asked = server.to("/oauth/token").size
+        app = start()
+        assertEquals("ended expired", said(app.token("u1", null)))
+        assertEquals(asked, server.to("/oauth/token").size)
+    }
+
+    @Test fun aTokenThatTheServerDoesNotKnowSaysNothingOfTheCopies() {
+        signIn()
+        now += 3_600_000
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused(null) }
+        assertEquals("none", said(app.token("u1", null)))
+    }
+
+    @Test fun whoIsThereIsSaidWithoutAWindowToo() {
+        val who = mutableListOf<Who?>()
+        app.hearer = null
+        app.follower = { who += it }
+        signIn()
+        assertTrue(null in who)
+        assertEquals("u1", who.last()?.user)
+        app.leave()
+        // As the window does it.
+        jar.session = null
+        app.tellWho()
+        assertEquals(Who.NOBODY, who.last()?.key)
+    }
 }

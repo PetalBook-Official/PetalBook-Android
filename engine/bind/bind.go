@@ -15,8 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"sync"
-	"time"
+	"os"
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/phone"
@@ -57,6 +56,7 @@ type options struct {
 	Engine  string `json:"engine"`  // Core's commit
 	Bridge  int    `json:"bridge"`
 	Metered bool   `json:"metered"`
+	Temp    string `json:"temp"` // a folder of the app's: Go takes one that no app may write to
 }
 
 // fault is an error as the app gets it: a word, and never what Core says, which
@@ -103,17 +103,16 @@ func word(err error) string {
 }
 
 // Engine is an account that is open.
-type Engine struct {
-	e   *phone.Engine
-	mu  sync.Mutex // the last word of the app on the pause counts
-	out bool       // paused
-}
+type Engine struct{ e *phone.Engine }
 
 // Open opens the account, or makes it. It asks no server. Spaces can only be read
 // (phone.Options.Writes is off).
 func Open(with string, app App) (*Engine, error) {
 	var o options
 	if err := json.Unmarshal([]byte(with), &o); err != nil {
+		return nil, fault("failed")
+	}
+	if err := os.Setenv("TMPDIR", o.Temp); err != nil {
 		return nil, fault("failed")
 	}
 	log := slog.New(logger{app: app})
@@ -124,7 +123,7 @@ func Open(with string, app App) (*Engine, error) {
 		log.Error("the engine does not open", "error", err)
 		return nil, faultOf(err)
 	}
-	return &Engine{e: e}, nil
+	return &Engine{e}, nil
 }
 
 type host struct{ app App }
@@ -228,42 +227,11 @@ func (e *Engine) NetworkBack()    { e.e.Event(phone.NetworkBack) }
 func (e *Engine) SignedInAgain()  { e.e.Event(phone.SignedInAgain) }
 
 // InFront ends a pause, and the server is asked.
-func (e *Engine) InFront() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.out = false
-	e.e.Event(phone.InFront)
-}
+func (e *Engine) InFront() { e.e.Event(phone.InFront) }
 
-// InBackground pauses the engine at once. It does not wait for the step that is
-// being written.
-func (e *Engine) InBackground() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.out = true
-	e.e.Event(phone.InBackground)
-}
-
-// Quiet waits at most so long until all is written after InBackground, and says
-// whether it is. It pauses no engine that goes on.
-func (e *Engine) Quiet(milliseconds int64) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(milliseconds)*time.Millisecond)
-	defer cancel()
-	e.mu.Lock()
-	out := e.out
-	e.mu.Unlock()
-	if !out {
-		return false
-	}
-	err := e.e.Pause(ctx)
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if !e.out {
-		e.e.Resume() // that Pause may have come after the InFront
-		return false
-	}
-	return err == nil
-}
+// InBackground pauses the engine. It does not wait for the step that is being
+// written: that has the time until Android stops the app, and goes on after it.
+func (e *Engine) InBackground() { e.e.Event(phone.InBackground) }
 
 // Answer is the engine's answer to a request of the page. The app closes it.
 type Answer struct {

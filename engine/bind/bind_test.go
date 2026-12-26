@@ -142,7 +142,7 @@ func is(t *testing.T, err error, word string) {
 }
 
 func with(dir, origin, person string) string {
-	return encode(options{Dir: dir, Origin: origin, Person: person, Device: "phone", Version: "0.1.0", Engine: "abc123", Bridge: 1})
+	return encode(options{Dir: dir, Origin: origin, Person: person, Device: "phone", Version: "0.1.0", Engine: "abc123", Bridge: 1, Temp: os.TempDir()})
 }
 
 func opened(t *testing.T, a *app, dir, origin, person string) *Engine {
@@ -315,33 +315,18 @@ func TestPausedAndResumed(t *testing.T) {
 	a := newApp(t)
 	a.says(`{"token":"` + tok + `"}`)
 	e := opened(t, a, t.TempDir(), srv.URL, "bo")
-	if e.Quiet(1000) {
-		t.Error("an engine that goes on is quiet")
-	}
 	e.InBackground()
 	if !paused(state(t, e)) {
 		t.Fatal("not paused at once")
 	}
-	if !e.Quiet(10000) {
-		t.Error("not quiet")
-	}
 	is(t, e.Keep(sp.ID), "paused")
-	// Whatever the threads do, the last word counts.
-	for i := range 300 {
-		e.InBackground()
-		done := make(chan struct{})
-		go func() { e.Quiet(10000); close(done) }()
-		if i%2 == 0 {
-			e.InFront()
-		}
-		<-done
-		if paused(state(t, e)) != (i%2 == 1) {
-			t.Fatalf("round %d: %+v", i, state(t, e))
-		}
-	}
 	e.InFront()
 	is(t, e.Keep(sp.ID), "")
 	until(t, e, "kept", kept)
+	e.InBackground()
+	if status, _ := get(t, e, page); status != 200 {
+		t.Errorf("%d: what is here is read in a pause too", status)
+	}
 }
 
 func TestCutShort(t *testing.T) {

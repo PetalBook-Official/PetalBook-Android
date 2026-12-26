@@ -59,6 +59,13 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         fun replaced(old: String?, new: String)
     }
     @Volatile var hearer: Hearer? = null
+    /** Hears what [Hearer.isThere] does, also while there is no window. It must not wait for anything: it is called under the account's lock. */
+    @Volatile var follower: ((Who?) -> Unit)? = null
+
+    private fun tell(who: Who?) {
+        hearer?.isThere(who)
+        follower?.invoke(who)
+    }
 
     @Volatile var attempt: Attempt? = null
         private set(value) {
@@ -102,7 +109,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     }
 
     /** Says who is there. Not on the main thread: it reads the credential. */
-    fun tellWho() = synchronized(account.lock) { hearer?.isThere(who()) }
+    fun tellWho() = synchronized(account.lock) { tell(who()) }
 
     /** Says it before anything that follows from [work] is heard of. */
     private fun <T> telling(work: () -> T): T = try { work() } finally { tellWho() }
@@ -195,7 +202,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             val session = Cookie.session(answer.cookies)
             if (session != null) {
                 // Before it is there: nothing of the one before may be asked for with it.
-                hearer?.isThere(null)
+                tell(null)
                 former = former ?: ownSession()
                 attempt.session = session.value
                 entered = session.value
@@ -405,6 +412,24 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         }
     }
 
+    /** For the engine of [person]. [refused]: one that the server did not take. */
+    fun token(person: String, refused: String?): Engine.Token {
+        // While the end of a sign-in is open the credential may be of no use, and its refusal would look like the end.
+        if (!settled()) return Engine.Token.None
+        val turn = account.turn
+        val held = try { account.held() } catch (_: IOException) { return Engine.Token.None }
+        if (held.user != person) return Engine.Token.None
+        if (held.refresh == null) return held.ended?.let { Engine.Token.Ended(it) } ?: Engine.Token.None
+        val answer = try { Engine.Token.Is(account.token(refused)) } catch (e: Account.Trouble) {
+            if (e is Account.Trouble.Ended) {
+                if (account.turn == turn) refusedIn = turn
+                tellWho()
+            }
+            (e as? Account.Trouble.Ended)?.end?.let { Engine.Token.Ended(it) } ?: Engine.Token.None
+        }
+        return if (account.turn == turn) answer else Engine.Token.None
+    }
+
     // ---- Signing out
 
     /** `account.signOut`: from any thread. [keep]: texts stay, and with them all that is stored. Throws where the person could still be signed in after it. What the page has is the caller's to clear. */
@@ -503,7 +528,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (way.isAgain) return proved(asked, cookie)
         account.during(asked.turn) {
             if (attempt !== asked.attempt) return@during null
-            hearer?.isThere(null)
+            tell(null)
             former = former ?: ownSession()
             asked.attempt.session = cookie.value
             entered = cookie.value

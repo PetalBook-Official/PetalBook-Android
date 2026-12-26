@@ -45,12 +45,14 @@ class Vault(private val file: Sealed) {
         val revoke: List<String> = emptyList(),
         /** There is something, and it cannot be read. That may pass, so it is not the same as nothing. */
         val isLost: Boolean = false,
+        /** How the server ended the sign-in that was here last. */
+        val ended: Engine.End? = null,
     ) {
-        fun with(device: String? = this.device, user: String? = this.user, refresh: String? = this.refresh, leftover: String? = this.leftover, revoke: List<String> = this.revoke) =
-            Held(device, user, refresh, leftover, revoke.distinct())
+        fun with(device: String? = this.device, user: String? = this.user, refresh: String? = this.refresh, leftover: String? = this.leftover, revoke: List<String> = this.revoke, ended: Engine.End? = this.ended) =
+            Held(device, user, refresh, leftover, revoke.distinct(), ended = ended)
 
         /** Nobody is signed in any more. [keep]: what the person has stored stays until somebody else signs in. */
-        fun left(keep: Boolean) = with(user = null, refresh = null, revoke = revoke + listOfNotNull(refresh?.let { TOKEN + it }),
+        fun left(keep: Boolean) = with(user = null, refresh = null, ended = null, revoke = revoke + listOfNotNull(refresh?.let { TOKEN + it }),
             // Of one who left before, that is as it was.
             leftover = if (refresh == null && user == null) leftover else if (keep) both(leftover, user ?: UNKNOWN) else null)
     }
@@ -70,8 +72,9 @@ class Vault(private val file: Sealed) {
     private fun parsed(bytes: ByteArray): Held? {
         val all = Properties()
         try { all.load(ByteArrayInputStream(bytes)) } catch (_: IllegalArgumentException) { return null }
-        val count = all.getProperty("revoke")?.toIntOrNull() ?: 0
-        return Held(all.getProperty("device"), all.getProperty("user"), all.getProperty("refresh"), all.getProperty("leftover"), (0 until count).mapNotNull { all.getProperty("revoke.$it") })
+        fun list(name: String) = (0 until (all.getProperty(name)?.toIntOrNull() ?: 0)).mapNotNull { all.getProperty("$name.$it") }
+        val ended = all.getProperty("ended")?.let { Engine.End(it, all.getProperty("copies"), list("remove")) }
+        return Held(all.getProperty("device"), all.getProperty("user"), all.getProperty("refresh"), all.getProperty("leftover"), list("revoke"), ended = ended)
     }
 
     @Synchronized fun change(change: (Held) -> Held) {
@@ -86,9 +89,11 @@ class Vault(private val file: Sealed) {
 
     private fun store(new: Held) {
         val all = Properties()
-        for ((name, value) in listOf("device" to new.device, "user" to new.user, "refresh" to new.refresh, "leftover" to new.leftover)) value?.let { all.setProperty(name, it) }
-        all.setProperty("revoke", new.revoke.size.toString())
-        new.revoke.forEachIndexed { at, one -> all.setProperty("revoke.$at", one) }
+        for ((name, value) in listOf("device" to new.device, "user" to new.user, "refresh" to new.refresh, "leftover" to new.leftover, "ended" to new.ended?.reason, "copies" to new.ended?.copies)) value?.let { all.setProperty(name, it) }
+        for ((name, list) in listOf("revoke" to new.revoke, "remove" to new.ended?.remove.orEmpty())) {
+            all.setProperty(name, list.size.toString())
+            list.forEachIndexed { at, one -> all.setProperty("$name.$at", one) }
+        }
         file.write(ByteArrayOutputStream().also { all.store(it, null) }.toByteArray())
     }
 

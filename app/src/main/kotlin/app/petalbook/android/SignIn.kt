@@ -6,11 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.webkit.CookieManager
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -47,6 +49,8 @@ class SignIn(
     private val browser = Browser(activity)
     private val kept = activity.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
     private val app = shared(activity, origin)
+    /** The spaces that are kept on this device. Null: this build keeps none. */
+    val keeper get() = engines
     private val outside = trips ?: Outside(app, { working.execute(it) }, { Handler(Looper.getMainLooper()).post(it) }, SystemClock::elapsedRealtime).also { trips = it }
     private val cookies = CookieManager.getInstance()
     private var watchedUntil = 0L
@@ -106,6 +110,7 @@ class SignIn(
                 // By itself, on a server without a sign-in for apps: a device that was signed in before is the last person's.
                 work {
                     if (app.account.isSignedIn) app.account.signOut(null)
+                    app.tellWho()
                     app.noteOwn()
                 }
                 came()
@@ -220,6 +225,14 @@ class SignIn(
     /** On the thread that asks the server. What cannot be done now is done another time. */
     private fun work(work: () -> Unit) = working.execute { try { work() } catch (_: IOException) {} }
 
+    /** `copies.list` and `copies.set`. */
+    fun <T> ofCopies(ask: EngineKeeper.(done: (Result<T>) -> Unit) -> Unit, said: (T) -> Any?): Bridge.Later {
+        val keeper = keeper ?: throw Refusal.unsupported()
+        val later = Bridge.Later()
+        keeper.ask { result -> main { result.fold({ later.answer(said(it)) }, { later.refuse(it as? Refusal ?: Refusal.failed()) }) } }
+        return later
+    }
+
     private fun later(work: () -> Any?): Bridge.Later {
         val later = Bridge.Later()
         working.execute {
@@ -236,10 +249,13 @@ class SignIn(
     /** Before the first page: who left something here, and what the server was not told yet. */
     fun starts() {
         app.hearer = hearer
+        keeper?.hearer = copies
         outside.window = window
         activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         seen()
     }
+
+    private val copies = { space: String, state: String -> main { bridge().send("copies.changed", mapOf("space" to space, "state" to state)) } }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -274,6 +290,10 @@ class SignIn(
 
     fun close() {
         left()
+        keeper?.run {
+            seen(this@SignIn, false)
+            if (hearer === copies) hearer = null
+        }
         // Else Android has taken the window away, and there will be another one.
         if (activity.isFinishing) outside.cancel()
         if (outside.window === window) outside.window = null
@@ -287,9 +307,10 @@ class SignIn(
 
     /**
      * `account.signOut`, with a network or without. [done]: nobody is signed in any more; the page goes to its sign-in by itself, and
-     * [page] then takes away what is left. In a sign-in that is not finished it ends that alone.
+     * [page] then takes away what is left. In a sign-in that is not finished it ends that alone. [changes]: what becomes of those that
+     * only this device has; it is refused where there are any that the person has not given up.
      */
-    fun signOut(keep: Boolean?, page: () -> Unit): Bridge.Later {
+    fun signOut(keep: Boolean?, changes: Engine.Changes?, page: () -> Unit): Bridge.Later {
         leaving?.let { return it }
         val later = Bridge.Later()
         leaving = later
@@ -297,14 +318,17 @@ class SignIn(
         app.leaves(true)
         // Not after what waits for the server: that may take a while.
         leaver.execute {
-            val isDone = try {
+            var why: Refusal? = null
+            try {
                 val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
                 if (tell != null) {
                     telling.execute(tell)
                     work { app.settle() }
                 } else {
+                    // Before all else, as it may be refused.
+                    keeper?.leave(changes)
                     val session = session()
-                    // First what makes it final: from here on a start of the app goes on with it.
+                    // Then what makes it final: from here on a start of the app goes on with it.
                     signingOut.begins(session, when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS })
                     try { app.leave(keep == true) } catch (e: IOException) {
                         signingOut.givesUp()
@@ -314,12 +338,12 @@ class SignIn(
                     cookies.flush()
                     main { page() }
                 }
-                true
-            } catch (_: IOException) { false }
+            } catch (_: IOException) { why = Refusal.failed() } catch (e: Refusal) { why = e }
+            keeper?.left()
             app.leaves(false)
             main {
                 leaving = null
-                if (isDone) later.answer(null) else later.refuse(Refusal.failed())
+                why?.let(later::refuse) ?: later.answer(null)
                 tellServer()
             }
         }
@@ -399,6 +423,7 @@ class SignIn(
         // One for the whole app, not for each window: two would renew the same credential beside each other.
         private var one: AppSignIn? = null
         private var trips: Outside? = null
+        private var engines: EngineKeeper? = null
         private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
         /** Whether the app is to come to the front for this address: an open sign-in has asked for it and goes on with it, or none is open. */
         fun comes(address: String) = trips?.takes(address) == true || late.comes(address, trips, one)
@@ -435,7 +460,41 @@ class SignIn(
             AppSignIn(server, account, jar, made, SystemClock::elapsedRealtime).also {
                 it.name = (Settings.Global.getString(context.contentResolver, "device_name") ?: Build.MODEL ?: "Android").take(80)
                 one = it
+                if (GoEngine.isHere) engines = engines(context, origin, it)
             }
+        }
+
+        private fun engines(context: Context, origin: Origin, app: AppSignIn): EngineKeeper {
+            val kept = object : EngineKeeper.Kept {
+                private val file = context.getSharedPreferences("engine", Context.MODE_PRIVATE)
+                override var persons: Set<String>
+                    get() = file.getStringSet("persons", null).orEmpty().toSet()
+                    @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended the next moment.
+                    set(value) { file.edit().putStringSet("persons", value).commit() }
+            }
+            val people = object : EngineKeeper.People {
+                override fun held() = app.account.held()
+                override val turn get() = app.account.turn
+                override fun token(person: String, refused: String?) = app.token(person, refused)
+            }
+            val clock = Handler(Looper.getMainLooper())
+            val keeper = EngineKeeper(
+                GoEngine.Maker(context, origin.text, app.name) { Dev.connect(context, it) }, people, kept,
+                steps = Executors.newSingleThreadExecutor(), calls = Executors.newCachedThreadPool(), asks = working,
+                after = { milliseconds, work -> clock.postDelayed(work, milliseconds) }, report = { what, word -> Log.w(GoEngine.TAG, "$what: $word") },
+            )
+            app.follower = keeper::isThere
+            val watch = NetworkWatch(keeper::metered, keeper::networkBack)
+            context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = watch.available(network)
+                override fun onCapabilitiesChanged(network: Network, now: NetworkCapabilities) = watch.says(
+                    network,
+                    isMetered = !now.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) && !now.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED),
+                    isGood = now.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                )
+                override fun onLost(network: Network) = watch.lost(network)
+            })
+            return keeper
         }
 
         fun namesIn(cookies: String?) = cookies.orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }

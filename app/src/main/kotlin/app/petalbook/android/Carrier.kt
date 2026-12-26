@@ -7,7 +7,9 @@ import java.io.IOException
 import java.io.InputStream
 
 /** Answers for the server's address with the interface in the package. Called on threads of the web view. */
-class Carrier(private val origin: Origin, private val assets: AssetManager, private val signs: (method: String, path: String, query: String?, headers: Map<String, String>) -> AppServer.Answer?, private val sends: (method: String, path: String) -> Unit) {
+class Carrier(private val origin: Origin, private val assets: AssetManager, private val signs: (method: String, path: String, query: String?, headers: Map<String, String>) -> AppServer.Answer?, private val sends: (method: String, path: String) -> Unit,
+    /** Null: no engine is there for the page. */
+    private val engine: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?) {
     /** Null: the web view asks the network itself. */
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -27,8 +29,24 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
                 WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", mapOf(FAILED to "1", "Cache-Control" to "no-store"), "".byteInputStream())
             }
         }
+        if (Route.of(path) == Route.Device) return device(request)
         if (request.method != "GET" && request.method != "HEAD") return refusal(405, "Method Not Allowed")
         return file(path)
+    }
+
+    /** From the spaces on this device. The engine refuses whatever would write: the app is not told what such a request carries. */
+    private fun device(request: WebResourceRequest): WebResourceResponse {
+        // Data, never a page or a frame, and for this page alone.
+        if (Route.isShown(request.isForMainFrame, request.requestHeaders) || !origin.isOwn(request.requestHeaders)) return refusal(403, "Forbidden")
+        val url = request.url
+        val answer = engine(request.method, url.encodedPath.orEmpty() + url.encodedQuery?.let { "?$it" }.orEmpty(), request.requestHeaders) ?: return refusal(404, "Not Found")
+        // Android ends the app over an answer that leads elsewhere. The engine gives none for an address as the interface writes it.
+        if (answer.status !in 200..299 && answer.status !in 400..599) {
+            answer.body.close()
+            return refusal(502, "Bad Gateway")
+        }
+        val type = answer.headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value.orEmpty()
+        return WebResourceResponse(type.substringBefore(';').trim().ifEmpty { "application/octet-stream" }, "utf-8", answer.status, "Answer", answer.headers, answer.body)
     }
 
     /** An answer that the app itself has fetched. Its cookies are not in it. */

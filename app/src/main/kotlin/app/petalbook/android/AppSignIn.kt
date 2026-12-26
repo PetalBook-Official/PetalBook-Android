@@ -108,6 +108,9 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         return Who(held.device ?: return null, held.user, held.user != null && (held.leftover == null || held.leftover == held.user), account.turn, refusedIn == account.turn)
     }
 
+    /** Not on the main thread: it reads the credential. */
+    fun whoIsThere() = synchronized(account.lock) { who() }
+
     /** Says who is there. Not on the main thread: it reads the credential. */
     fun tellWho() = synchronized(account.lock) { tell(who()) }
 

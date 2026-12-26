@@ -66,7 +66,7 @@ class CallTest {
     }
 
     @Test fun whatIsNotMadeIsUnsupported() {
-        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "page.print")) assertEquals("unsupported", refused(name))
+        for (name in listOf("", "share.receive", "statusbar.share", "nav.changed", "app.show", "page.print")) assertEquals("unsupported", refused(name))
         // Everything the page is told of is known here.
         // But the word that the sign-out takes `keep`, which is no call.
         for (name in Call.names - "account.signOut.keep") assertTrue(name, refused(name) != "unsupported")
@@ -107,6 +107,9 @@ class CallTest {
         assertEquals("denied", refused("nav.page", "key" to "", "scroll" to 0, "scope" to "s"))
         assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s".repeat(201)))
         assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s", "private" to "yes"))
+        assertEquals(Call.Page(PageEntry("k", 0, "s", index = 2, isRoot = true)), read("nav.page", "key" to "k", "index" to 2, "scroll" to 0, "scope" to "s", "first" to true))
+        assertEquals(Call.Page(PageEntry("k", 0, "s", index = 2)), read("nav.page", "key" to "k", "index" to 2, "scroll" to 0, "scope" to "s", "first" to false))
+        assertEquals("denied", refused("nav.page", "key" to "k", "scroll" to 0, "scope" to "s", "first" to 1))
     }
 
     @Test fun whatBecameOfBack() {

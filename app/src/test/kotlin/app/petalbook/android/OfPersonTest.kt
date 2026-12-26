@@ -65,6 +65,41 @@ class OfPersonTest {
         assertEquals(emptyList<OfPerson>(), gone)
     }
 
+    /** Back from the sign-in leads to the page before, which has nobody to show it to. */
+    @Test fun whereTheServerRefusedTheOneBeforeNoPageBringsThemBack() {
+        val refused = ann.copy(isRefused = true)
+        forgetting.isAt("/s/default")
+        forgetting.isThere(refused)
+        // As long as the page still works for them they lose nothing.
+        assertEquals(refused, shown.last())
+        forgetting.isAt("/login")
+        forgetting.isAt("/s/default")
+        assertNull(shown.last())
+        // Asked once more, the server takes it.
+        forgetting.isThere(ann)
+        assertEquals(ann, shown.last())
+    }
+
+    @Test fun aSignInThatIsGivenUpOnAnotherPageBringsNobodyBack() {
+        forgetting.isAt("/s/default")
+        forgetting.isThere(ann)
+        forgetting.isAt("/login")
+        // Half signed in, somebody reads the rules, and leaves it at that.
+        forgetting.isThere(null)
+        forgetting.isAt("/rules")
+        forgetting.isThere(ann)
+        assertNull(shown.last())
+    }
+
+    @Test fun whoIsHeardOfOnlyAtTheSignInIsNotShownOnAnOpenPage() {
+        forgetting.isAt("/login")
+        forgetting.isThere(ann)
+        forgetting.isAt("/rules")
+        assertNull(shown.last())
+        forgetting.isAt("/s/default")
+        assertEquals(ann, shown.last())
+    }
+
     @Test fun aGuestSeesTheirsOnAnOpenPage() {
         forgetting.isThere(Who(Who.NOBODY))
         forgetting.isAt("/login")

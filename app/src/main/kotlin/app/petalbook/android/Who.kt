@@ -3,9 +3,10 @@ package app.petalbook.android
 /**
  * Who is in the window, as far as the app can say. [key]: the device that the server knows the sign-in by, which it gives to one
  * person only; it is there with the sign-in itself, without asking anybody. Or [OWN], or [NOBODY]. [user]: who that is, once the
- * server has said it. [isAlone]: and nobody else can have left anything here. [turn]: another one with each sign-in and sign-out.
+ * server has said it. [isAlone]: and nobody else can have left anything here. [turn]: another one with each sign-in and sign-out. [isRefused]: the
+ * server did not take their credential when it was asked last; it is kept, and may be good again.
  */
-data class Who(val key: String, val user: String? = null, val isAlone: Boolean = false, val turn: Int = 0) {
+data class Who(val key: String, val user: String? = null, val isAlone: Boolean = false, val turn: Int = 0, val isRefused: Boolean = false) {
     fun has(one: Download) = one.of == key || one.user != null && one.user == user || key == OWN && one.of == null
 
     companion object {

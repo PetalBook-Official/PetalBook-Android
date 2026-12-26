@@ -691,6 +691,33 @@ class AppSignInTest {
         assertFalse(list.mayStart(1))
     }
 
+    @Test fun whatTheOneBeforeStillWaitedForIsNotAskedForWithASignInThatIsNotFinished() {
+        signIn()
+        save("ann.txt")
+        val may = mutableListOf<Boolean>()
+        jar.sees = { may += list.mayStart(1) }
+        app.begin(false)
+        login()
+        assertEquals(listOf(false), may)
+    }
+
+    @Test fun aCredentialThatTheServerDoesNotKnowIsSaidToBeRefused() {
+        signIn()
+        save("ann.txt")
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.no(400, "invalid_grant") }
+        now += 3_600_000
+        assertEquals("ended", app.renew())
+        assertTrue(app.account.isSignedIn)
+        assertEquals(true, list.who?.isRefused)
+        forgetting.isAt("/login")
+        forgetting.isAt("/s/default")
+        assertEquals(emptyList<String>(), shown)
+        server.works()
+        signIn()
+        assertEquals(false, list.who?.isRefused)
+        assertEquals(listOf("ann.txt"), shown)
+    }
+
     @Test fun theSamePersonFindsWhatTheySavedAgain() {
         // As the same device it is known at once; as another one when the server says it.
         for (device in listOf("d1", "d3")) {

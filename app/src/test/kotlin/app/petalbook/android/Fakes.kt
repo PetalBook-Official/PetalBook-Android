@@ -86,7 +86,9 @@ class FakeServer : AppServer {
 class FakeJar : Jar {
     override var session: String? = null
     val sets = mutableListOf<String>()
+    var sees: () -> Unit = {}
     override fun set(cookie: String) {
+        sees()
         sets += cookie
         session = cookie.substringAfter('=').substringBefore(';').ifEmpty { null }
     }

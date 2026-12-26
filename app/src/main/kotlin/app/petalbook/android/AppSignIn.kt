@@ -89,13 +89,16 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** The page's session, where it is neither the app's nor of a sign-in: one from before the app had its own. */
     fun ownSession() = jar.session?.takeIf { session -> SigningOut.markOf(session).let { it != entered && it != made.mark } }
 
+    /** The [Account.turn] whose credential the server did not take when it was asked last. */
+    @Volatile private var refusedIn: Int? = null
+
     /** Without asking the server. Null: a sign-in is not finished, or the keystore does not answer. */
     private fun who(): Who? {
         if (isBetween) return null
         if (ownSession() != null) return Who(Who.OWN)
         val held = try { account.held() } catch (_: IOException) { return null }
         if (held.refresh == null) return if (held.isLost) null else Who(Who.NOBODY)
-        return Who(held.device ?: return null, held.user, held.user != null && (held.leftover == null || held.leftover == held.user), account.turn)
+        return Who(held.device ?: return null, held.user, held.user != null && (held.leftover == null || held.leftover == held.user), account.turn, refusedIn == account.turn)
     }
 
     /** Says who is there. Not on the main thread: it reads the credential. */
@@ -191,6 +194,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             if (account.turn != turn || this.attempt !== attempt && answer.cookies.isNotEmpty()) throw IOException("too late")
             val session = Cookie.session(answer.cookies)
             if (session != null) {
+                // Before it is there: nothing of the one before may be asked for with it.
+                hearer?.isThere(null)
                 former = former ?: ownSession()
                 attempt.session = session.value
                 entered = session.value
@@ -246,6 +251,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             made.at = System.currentTimeMillis()
             plan(session.seconds)
         } ?: return false
+        refusedIn = null
         jar.keep()
         clearLeftover()
         return account.turn == turn
@@ -370,6 +376,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (isEntering || isLeaving) return "ended"
         val turn = account.turn
         val session = try { account.session() } catch (e: Account.Trouble) {
+            if (e is Account.Trouble.Ended) refusedIn = turn
             return if (e is Account.Trouble.Ended && account.turn == turn) "ended" else if (account.turn != turn) "ended" else "offline"
         }
         return if (show(session, turn) { !isEntering }) "ok" else "ended"
@@ -496,6 +503,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (way.isAgain) return proved(asked, cookie)
         account.during(asked.turn) {
             if (attempt !== asked.attempt) return@during null
+            hearer?.isThere(null)
             former = former ?: ownSession()
             asked.attempt.session = cookie.value
             entered = cookie.value

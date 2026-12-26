@@ -47,10 +47,10 @@ class WebPage(
     private val pictured: () -> Unit,
 ) {
     private val elsewhere = Elsewhere()
-    private val carrier = Carrier(origin, activity.assets, signIn::answer) { method, path ->
+    private val carrier = Carrier(origin, activity.assets, signIn::answer, { method, path ->
         elsewhere.sends(method, path, SystemClock.elapsedRealtime())
         signIn.sends(method, path)
-    }
+    }) { method, path, headers -> signIn.keeper?.answer(method, path, headers) }
     private val reopening = Reopening(origin.text)
     private var waits = false
     private var asked: WebView? = null

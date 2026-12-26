@@ -51,7 +51,7 @@ class RouteTest {
     }
 
     @Test fun nothingLeavesTheFolder() {
-        for (path in listOf("/../bridge.js", "/assets/../../bridge.js", "/s/..", "/./x.js", "/a\\..\\b.js", "/a\u0000.js", "/device/api/spaces")) assertEquals(Route.Nothing, Route.of(path))
+        for (path in listOf("/../bridge.js", "/assets/../../bridge.js", "/s/..", "/./x.js", "/a\\..\\b.js", "/a\u0000.js", "/device", "/device/api", "/device/api/", "/device/x", "//device/api/spaces", "/device/api/../x")) assertEquals(Route.Nothing, Route.of(path))
     }
 
     @Test fun whatWouldBeShownIsKnown() {
@@ -66,5 +66,13 @@ class RouteTest {
     @Test fun aFileOfASpace() {
         for (file in listOf("/api/spaces/s/files/assets/a/x.pdf", "/api/shared/s/p/files/x.png")) assertTrue(file, Route.isFile(file))
         for (other in listOf("/api/spaces/s/files", "/api/spaces/s/pages/files/x", "/api/auth/oidc/files/start", "/api/shared/s/files/x", "/s/s/files/x", "/api/spaces/s/files/../x", "/api")) assertFalse(other, Route.isFile(other))
+    }
+
+    @Test fun theEnginesIsNeitherAFileNorTheServers() {
+        for (path in listOf("/device/api/spaces", "/device/api/spaces/s1/files/a.png", "/device/api/session")) {
+            assertEquals(Route.Device, Route.of(path))
+            assertFalse(Route.isInterface(path))
+            assertFalse(Route.isFile(path))
+        }
     }
 }

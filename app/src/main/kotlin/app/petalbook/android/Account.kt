@@ -11,8 +11,10 @@ class Account(private val server: AppServer, private val vault: Vault, private v
     sealed class Trouble : Exception() {
         /** No answer of the server's, or none that says anything of the sign-in. Nobody is signed out for it. */
         class Offline : Trouble()
-        /** Sign in again. [reason]: null where the server does not know the token, or nobody is signed in. */
-        class Ended(val reason: String?) : Trouble()
+        /** Sign in again. [end]: null where the server does not know the token, or nobody is signed in. */
+        class Ended(val end: Engine.End?) : Trouble() {
+            val reason get() = end?.reason
+        }
     }
 
     class Tokens(val access: String, val refresh: String, val seconds: Long) {
@@ -75,9 +77,11 @@ class Account(private val server: AppServer, private val vault: Vault, private v
             if (answer.status != 400 || answer.error != "invalid_grant") throw Trouble.Offline()
             val reason = answer.text("petalbook_reason")
             access = null
-            if (reason in final) try { vault.change { it.with(refresh = null, leftover = if (it.user == null) Vault.UNKNOWN else it.leftover) } } catch (_: IOException) {}
+            val end = reason?.let { Engine.End(it, answer.text("copies"), (answer.json?.get("remove") as? List<*>).orEmpty().filterIsInstance<String>()) }
+            // What was said of the copies is kept with it: the engine may hear of it only after the next start.
+            if (reason in final) try { vault.change { it.with(refresh = null, ended = end, leftover = if (it.user == null) Vault.UNKNOWN else it.leftover) } } catch (_: IOException) {}
             if (reason == null) unknown = old
-            throw Trouble.Ended(reason)
+            throw Trouble.Ended(end)
         }
     }
 
@@ -96,7 +100,7 @@ class Account(private val server: AppServer, private val vault: Vault, private v
             val token = token(refused)
             val answer = try { server.json("/api/app/session", headers = bearer(token)) } catch (_: IOException) { throw Trouble.Offline() }
             if (answer.status == 204) Cookie.session(answer.cookies)?.let { return it }
-            if (answer.status == 403 && answer.error == "app_refused") throw Trouble.Ended("app_refused")
+            if (answer.status == 403 && answer.error == "app_refused") throw Trouble.Ended(Engine.End("app_refused"))
             // Whether the sign-in is over is the refresh's to say.
             if (answer.status != 401 || answer.error?.startsWith("token_") != true) throw Trouble.Offline()
             refused = token

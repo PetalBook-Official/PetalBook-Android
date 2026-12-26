@@ -36,7 +36,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     } catch (_: IOException) {
         emptyList()
     }
-    private val bridge = Bridge(activity, origin, entries, { signIn.carries }, ::answer)
+    private val bridge = Bridge(activity, origin, entries, GoEngine.isHere, { signIn.carries }, ::answer)
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
@@ -234,6 +234,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         isSeen = seen
         page.isSeen = seen
         bridge.send("app.state", mapOf("active" to seen))
+        signIn.keeper?.seen(signIn, seen)
         if (seen) signIn.seen() else signIn.left()
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
@@ -506,7 +507,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun answer(call: Call): Any? {
         when (call) {
-            Call.Info -> return mapOf("app" to BuildConfig.VERSION_NAME, "bridge" to 1, "os" to "android", "channel" to Origin.channel(BuildConfig.DEBUG, BuildConfig.OFFICIAL))
+            Call.Info -> return listOfNotNull(
+                "app" to BuildConfig.VERSION_NAME, "bridge" to GoEngine.BRIDGE, "os" to "android", "channel" to Origin.channel(BuildConfig.DEBUG, BuildConfig.OFFICIAL),
+                if (GoEngine.isHere) "engine" to BuildConfig.ENGINE else null,
+            ).toMap()
             Call.Starts -> {
                 documentStarts()
                 signIn.documentStarts()
@@ -528,7 +532,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             Call.Renew -> return signIn.renew()
             Call.Finish -> return signIn.finish()
             is Call.GoOutside -> return if (isSeen) signIn.goOutside(call.way) else throw Refusal.denied()
-            is Call.SignOut -> return signIn.signOut(call.keep, page::clearSoon)
+            is Call.SignOut -> return signIn.signOut(call.keep, call.changes, page::clearSoon)
+            Call.ListCopies -> return signIn.ofCopies(EngineKeeper::list) { all -> all.map { mapOf("space" to it.space, "state" to it.state, "unsent" to it.unsent) } }
+            is Call.SetCopy -> return signIn.ofCopies<Unit>({ set(call.space, call.keep, call.sure, it) }) { null }
             // Nothing is taken away unasked: the page says with the sign-out what is to become of them.
             is Call.Unsent -> {}
             // The bridge keeps it itself.

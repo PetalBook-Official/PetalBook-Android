@@ -33,11 +33,19 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "ORIGIN", "\"$origin\"")
         buildConfigField("boolean", "OFFICIAL", "${origin == official}")
+        // Core's engine, by its commit, and whether this build keeps spaces on the device with it: no release does yet.
+        buildConfigField("String", "ENGINE", "\"${setting("core.json", "commit").take(12)}\"")
+        buildConfigField("boolean", "KEEPS_SPACES", "false")
         // Of the address that a provider's sign-in comes back to.
         manifestPlaceholders["host"] = origin.removePrefix("https://").substringBefore(':')
     }
 
     buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "KEEPS_SPACES", "true")
+            // An emulator on a PC is x86_64.
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
         // For testers (docs/test-build.md): a release in everything but the server, which has to be given, and its looks.
         create("internal") {
             initWith(getByName("release"))
@@ -45,6 +53,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             versionNameSuffix = "-test"
             buildConfigField("boolean", "OFFICIAL", "false")
+            buildConfigField("boolean", "KEEPS_SPACES", "true")
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
@@ -58,6 +68,12 @@ android {
     sourceSets {
         // Core's interface, made by scripts/web.sh.
         getByName("main").assets.directories.add("../vendor/assets")
+        // Core's engine, made by scripts/engine.sh. The library itself is only where it is used.
+        getByName("main").java.directories.add("../vendor/engine/java")
+        for (type in listOf("debug", "internal")) {
+            getByName(type).jniLibs.directories.add("../vendor/engine/jni")
+            getByName(type).assets.directories.add("../vendor/engine/assets")
+        }
         // The test server of this machine, where scripts/dev-server.sh named one. Never in a release.
         getByName("debug").res.directories.add("../dev/res")
         getByName("internal").kotlin.directories.add("src/release/kotlin")
@@ -74,6 +90,8 @@ android {
         lintConfig = file("lint.xml")
         // That something newer exists is not this build's question.
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "OldTargetApi")
+        // Testers have phones. What a release is made for is decided when one has the engine.
+        disable += "ChromeOsAbiSupport"
     }
 }
 
@@ -84,17 +102,21 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-// The interface in the package is the one that core.json names, or there is no package.
-val checkInterface = tasks.register("checkInterface") {
+// The interface and the engine in the package are the ones that core.json names, or there is no package.
+fun checkMade(name: String, what: String, folder: String, script: String) = tasks.register(name) {
     val wanted = setting("core.json", "commit")
-    val stamp = rootProject.layout.projectDirectory.file("vendor/assets/web/commit.txt").asFile
+    val stamp = rootProject.layout.projectDirectory.file("$folder/commit.txt").asFile
     doLast {
         val found = if (stamp.isFile) stamp.readText().trim() else "none"
-        if (found != wanted) throw GradleException("The interface in vendor/assets/web is of Core $found, core.json names $wanted: run scripts/web.sh")
+        if (found != wanted) throw GradleException("The $what in $folder is of Core $found, core.json names $wanted: run $script")
     }
 }
+val checkInterface = checkMade("checkInterface", "interface", "vendor/assets/web", "scripts/web.sh")
+val checkEngine = checkMade("checkEngine", "engine", "vendor/engine", "scripts/engine.sh")
 tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(checkInterface)
+    // Before anything is compiled with it.
+    if (name.startsWith("pre") && name.endsWith("Build") && name != "preBuild") dependsOn(checkEngine)
 }
 
 // Testers get a build for the server that was meant, or none: never one that goes to the built-in address unnoticed.

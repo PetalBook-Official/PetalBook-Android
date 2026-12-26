@@ -6,6 +6,8 @@ sealed interface Route {
     data object Server : Route
     /** A file of the interface. */
     data class File(val name: String) : Route
+    /** The engine's, of the spaces that are kept on this device: Core's docs/api.md, "Kept spaces on a phone". */
+    data object Device : Route
     data object Nothing : Route
 
     companion object {
@@ -18,7 +20,7 @@ sealed interface Route {
                 // server may not mind the case.
                 parts.firstOrNull().equals("oauth", ignoreCase = true) || parts.size > 1 && parts[0].equals("api", ignoreCase = true) && parts[1].equals("app", ignoreCase = true) -> Nothing
                 parts.firstOrNull() == "api" -> Server
-                // The engine's, which a phone does not have.
+                path.startsWith("/device/api/") && parts.size > 2 -> Device
                 parts.firstOrNull() == "device" -> Nothing
                 isPage(parts) -> File("index.html")
                 else -> File(parts.joinToString("/"))

@@ -13,10 +13,11 @@
 
 | 内容 | 结果 |
 |---|---|
-| 单元测试 | 486 个，全部通过；另有页面脚本的 19 个（`node --test tools/unit/*.test.mjs`） |
+| 单元测试 | 528 个，全部通过；另有页面脚本的 19 个（`node --test tools/unit/*.test.mjs`） |
 | lint，调试版、发布版和测试版 | 没有发现问题。有几处在原位注明理由后略过：从不由布局文件创建的视图、事先已确认功能可用的调用、按名称读取的资源、网页视图中的脚本、Android 13 之前的返回、名称图形的长路径。另有三项只提示“有更新的版本”的检查是关闭的 |
-| 调试版安装包 | 10.5 MB（10,498,293 字节），用 Gradle 为本机生成的调试密钥签名 |
-| 发布版 AAB | 5.9 MB（5,882,546 字节），未签名；里面没有测试服务器的任何内容 |
+| 调试版安装包 | 59.9 MB（59,887,998 字节），其中 50 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
+| 发布版 AAB | 5.9 MB（5,911,298 字节），未签名；里面没有引擎，也没有测试服务器的任何内容 |
+| 测试版 | 手动安装的 32.4 MB，bundle 为 15.3 MB，含 arm64 的引擎 |
 | wrapper | 它和 Gradle 的 SHA-256 都与 gradle.org 公布的一致 |
 | 清单里 `webkit-1.18.0.aar` 的校验和改错；清单里缺少 `junit`；Gradle 的校验和改错 | 每次构建都停止，并指出是哪个文件 |
 
@@ -487,9 +488,37 @@ Android 17，WebView 149，触摸由脚本发出。
 | 提示、列表或菜单还在时退出登录 | 只有单元测试（`OfPersonTest`、`MotionUseTest`）；在设备上**未测试** |
 | 真实手机 | **未测试** |
 
+## 引擎
+
+使用 Core `66072cdc`、Gradle 构建的调试版，以及带虚构数据的 PetalBook 服务器：60 个页面，其中一个在引擎的回答中为 560 KB，另有一个 700,000 字节的附件。
+Android 17（API 37.2），WebView 149；标有 * 的各行也在 Android 11、WebView 147 上试过。脚本是 `tools/checks/engine.mjs`。引擎还不能写入时，Core 的界面不显示任何相关内容，所以在页面中直接按名称调用。
+
+| 内容 | 结果 |
+|---|---|
+| 保留一个空间 * | 0.3 至 0.5 秒后完成；`copies.list` 为 `ok`，`copies.changed` 收到两次 |
+| 页面向 `/device/api` 的请求 * | 大页面完整，启动后为 26 至 53 毫秒，第一次最长 240 毫秒；同时 30 个请求，全部完整 |
+| 附件，全部与部分 * | 字节正确。**网页视图会自己跳到所要部分的开头**，即使回答里只有这一部分：没有 `Engine.Part` 时，得到的是空内容或错误 |
+| 被拒绝的 * | 写入 403；框架中不显示内容；`/device` 下的其他地址 404；`changes: 'export'` 为 `denied`；`copies.export` 和 `engine.request` 为 `unsupported` |
+| 断网，结束 App 后重新启动 * | 首页和之前打开过的页面都在，页面注明是此设备上某时的版本：来自界面自己的存储。引擎能回答该空间的每个页面，状态为 `offline`。网络恢复后继续 |
+| 同上，但距离上一次退出登录不到 30 秒 | 引擎能回答；界面显示无法连接 PetalBook，因为这时每次启动仍会清除它的存储（见[退出登录](shell.zh-CN.md#退出登录)） |
+| 离开 App 12 秒后返回 * | 期间没有询问服务器，`copies.set` 被拒绝；返回时询问一次 |
+| 用移动数据代替 Wi-Fi，然后保留空间 * | 一直是 `making`，Wi-Fi 恢复 5 秒后完成 |
+| 退出登录 * | `no_backup/engine` 中没有文件，不再记得任何人，网页视图的文件夹以外找不到页面文字；`/device/api` 为 404 |
+| 没有网络时退出；服务器不回答副本的请求时退出 | 相同。后者用时 0.1 秒 |
+| 请求退出后 0、40、150、400 毫秒结束 App | 下次启动后相同 |
+| 请求退出 1.2 秒后结束 App，期间服务器不回答引擎 | 相同，只在 Android 17 上试过。在先把请求写入磁盘之前，App 打开后仍是登录状态，副本已经没有 |
+| 保留的空间在服务器上被删除，然后以 `changes: 'send'` 退出，有网络和没有网络各一次 | 两次都是 `unsent`，一切保持原样：副本仍可阅读，`copies.list` 为 `readonly`，未发送为 0。用 `discard` 时什么都不留下。只在 Android 17 上试过 |
+| 退出后换人登录 | 没有空间，前一个人的页面为 404，也没有她的文字 |
+| 服务器结束她的登录 | 副本留在磁盘上，但不提供给页面。另一个人登录后，副本消失 |
+| 登录、复制、暂停之后的全部日志，以及 App 自己的文件 | 没有出现经过的任何令牌、会话或验证码。没有检查网页视图的文件夹 |
+| [Go 的内存设置](#go-的内存设置)，有和没有各一次，在 180 个 560 KB 的回答之后 | 只做了标记的内存（`LazyFree`）：有设置时 0 MB，没有时最多 12 MB；整个 App 的 `RssAnon` 为 141 和 147 MB |
+
+**没有试过**：真实手机、在 arm64 上运行、16 KB 内存页、需要登录的网络、代理、复制过程中切换网络、在 App 中保留大的空间，以及 Android 冻结 App（模拟器上没有看到）。
+工作流中构建引擎的步骤还没有运行过。
+
 ## 引擎：装进 App 之前的检查
 
-App 里还没有引擎。这里是把 Core 的 Go 引擎（带 SQLite）用 gomobile 做成库，放进一个单独的测试 App 里试的结果：
+这是把 Core 的 Go 引擎（带 SQLite）用 gomobile 做成库，放进一个单独的测试 App 里试的结果：
 Android 14（API 34，x86_64）模拟器，2 核、3 GB 内存，页面都是编造的；电脑同时还有别的工作，所以时间只能看个大概。未另外注明的，都是 Core `a95d5fda`，
 用 Go 1.27.5 构建。索引使用 Core 为手机设的上限（`filestore.PhoneIndex`），页面每批 40 个文件。
 内存指进程占用的、不属于文件的部分（`RssAnon` 加上换出的部分）比测量开始时多出多少，目标是 60 MB。保存的等待时间应少于 1 秒。
@@ -564,7 +593,7 @@ gomobile bind -ldflags="-s -w -X runtime.godebugDefault=madvdontneed=1" …
 ### 没有验证的
 
 没有在真实手机、arm64 和 f2fs 上试过，这些数字也只来自 Android 14。没有试过：Android 会不会因为只做了标记的内存而更早结束 App；加上这个设置之后再强行结束或断网；
-App 怎样再次向服务器请求——Core 还没有这部分代码，测试 App 用的是自己的。
+App 怎样再次向服务器请求（测试 App 用的是自己的方式）。
 
 ## 重做检查
 
@@ -578,7 +607,7 @@ OUT=<仓库以外的文件夹> node tools/checks/first.mjs phone
 ```
 
 检查登录时，使用 PetalBook 自己的服务器：accounts 模式，`--public-url` 是 `server.json` 中的地址；`REAL=1 node tools/dev-server/server.mjs …`，然后运行
-`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
+`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
 
 `first.mjs` 会登录，其余的接着它做：`changes.mjs`、`plugged.mjs`、`back.mjs`、`finger.mjs`、`held.mjs`、`starts.mjs`、`lost.mjs`、`slow.mjs`、`start.mjs`、`refused.mjs`、`safe.mjs`、`windows.mjs`、
 `split.sh`、`sizes.mjs <检查>…`，以及录制视频的 `palette.mjs`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。

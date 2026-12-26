@@ -32,6 +32,12 @@ jobs:
           go-version: '1.27'
           cache: false
       - run: scripts/web.sh
+      # The engine, with the NDK that the script names, and its tests.
+      - run: |
+          ndk=$(sed -nE 's/^go=.* ndk=([0-9.]+) .*/\1/p' scripts/engine.sh)
+          [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+          env -u ANDROID_NDK_HOME scripts/engine.sh
+      - run: cd engine && GOWORK=off go test -race ./bind
       # The wrapper is a program in the repository: it has to be the one gradle.org publishes for the version it fetches.
       - run: |
           version=$(sed -nE 's|^distributionUrl=https\\://services\.gradle\.org/distributions/gradle-([0-9.]+)-bin\.zip$|\1|p' gradle/wrapper/gradle-wrapper.properties)

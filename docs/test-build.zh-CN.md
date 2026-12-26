@@ -8,6 +8,7 @@
 
 ```sh
 scripts/web.sh
+scripts/engine.sh
 PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleInternal   # 手动安装用
 PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Google Play 接受的格式
 ```

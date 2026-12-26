@@ -32,9 +32,13 @@ class SigningOut(private val kept: Kept) {
 
     /**
      * [of]: which session, without being one. [deletes]: by deleting the account. [count]: of the sign-outs so far, to know
-     * what was saved before one.
+     * what was saved before one. [wanted]: one that was asked for and not begun, and what it takes. [discards]: the person has given up
+     * what of the spaces on this device is on no server.
      */
-    data class State(val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0, val takes: Takes = Takes.ALL_BUT_TEXTS)
+    data class State(
+        val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0, val takes: Takes = Takes.ALL_BUT_TEXTS,
+        val wanted: Takes? = null, val discards: Boolean = false,
+    )
 
     /** What is set is on the disk when the setter returns. */
     interface Kept { var state: State }
@@ -52,6 +56,19 @@ class SigningOut(private val kept: Kept) {
         asksAt = now + if (deletes) LONGEST_DELETION else LONGEST
         hasAsked = false
     }
+
+    /** The app itself is to sign out, once the spaces on this device are gone. That may take seconds, and may be [isRefused]. */
+    @Synchronized fun wants(takes: Takes, discards: Boolean) { kept.state = kept.state.copy(wanted = takes, discards = discards) }
+
+    /** All is as it was. */
+    @Synchronized fun isRefused() { kept.state = kept.state.copy(wanted = null, discards = false) }
+
+    /** The app was ended before it knew. The person wanted to leave, so they do; what is on no server stays, unseen, unless they gave it up. */
+    @Synchronized fun goesOn(session: String?) {
+        kept.state = kept.state.run { State(Step.CLEARING, markOf(session), count = count + 1, takes = wanted ?: return, discards = discards) }
+    }
+
+    val discards get() = kept.state.discards
 
     /** The app itself signs out, now. [session]: what the web view holds. */
     @Synchronized fun begins(session: String?, takes: Takes) {
@@ -104,7 +121,7 @@ class SigningOut(private val kept: Kept) {
 
     /** The page has cleared its store. */
     @Synchronized fun cleared() {
-        if (step == Step.CLEARING) kept.state = kept.state.copy(step = Step.WRITING, of = null)
+        if (step == Step.CLEARING) kept.state = kept.state.copy(step = Step.WRITING, of = null, discards = false)
     }
 
     /** That is on the disk by now. */

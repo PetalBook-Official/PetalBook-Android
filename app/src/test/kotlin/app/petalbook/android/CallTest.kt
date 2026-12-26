@@ -141,4 +141,22 @@ class CallTest {
         assertEquals(Call.SessionSaid(isOver = true, why = false), read("session.said", "over" to true, "why" to false))
         for (wrong in listOf(null, "true", 1)) assertEquals("denied", refused("session.said", "over" to wrong, "why" to false))
     }
+
+    @Test fun whatIsKeptOnTheDevice() {
+        assertEquals(Call.ListCopies, Call.read("copies.list", emptyMap(), emptySet()))
+        assertEquals(Call.SetCopy("s1", keep = true, sure = false), Call.read("copies.set", mapOf("space" to "s1", "keep" to true), emptySet()))
+        assertEquals(Call.SetCopy("s1", keep = false, sure = true), Call.read("copies.set", mapOf("space" to "s1", "keep" to false, "sure" to true), emptySet()))
+        for (wrong in listOf(mapOf("space" to "s1"), mapOf("keep" to true), mapOf("space" to "", "keep" to true), mapOf("space" to "s1", "keep" to 1), mapOf("space" to "s1", "keep" to true, "sure" to "yes")))
+            assertEquals("$wrong", "denied", (runCatching { Call.read("copies.set", wrong, emptySet()) }.exceptionOrNull() as? Refusal)?.code)
+        // Only where there is an engine, so not among those of every build.
+        for (name in Call.ofEngine + Call.eventsOfEngine) assertTrue(name !in Call.names && name !in Call.events)
+    }
+
+    @Test fun whatASignOutDoesWithChanges() {
+        assertEquals(Call.SignOut(null), Call.read("account.signOut", emptyMap(), emptySet()))
+        assertEquals(Call.SignOut(false, Engine.Changes.SEND), Call.read("account.signOut", mapOf("keep" to false, "changes" to "send"), emptySet()))
+        assertEquals(Call.SignOut(false, Engine.Changes.DISCARD), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard"), emptySet()))
+        // Not listed, and never taken for one that may lose them.
+        for (wrong in listOf("export", "", 1)) assertEquals("denied", (runCatching { Call.read("account.signOut", mapOf("changes" to wrong), emptySet()) }.exceptionOrNull() as? Refusal)?.code)
+    }
 }

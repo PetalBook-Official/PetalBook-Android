@@ -13,10 +13,11 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 486, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 528, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 10.5 MB (10,498,293 bytes), signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.9 MB (5,882,546 bytes), unsigned; nothing of the test server is in it |
+| Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
+| The testers' build | 32.4 MB to install by hand, 15.3 MB as a bundle, with the engine for arm64 |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -508,9 +509,37 @@ software, so a motion has between 3 and 25 pictures and the times are rough. Tha
 | A sign-out while the message, the list or the menu is open | In unit tests only (`OfPersonTest`, `MotionUseTest`); **not tested** on a device |
 | A real phone | **Not tested** |
 
-## The engine, before it is in the app
+## The engine
 
-The app has no engine yet. Core's Go engine with SQLite was tried as a library, bound with gomobile, in a test app of its own:
+With Core `66072cdc`, a debug package made with Gradle, and PetalBook's own server with made-up data: 60 pages, one of them 560 KB in the engine's answer, and an attachment of 700,000 bytes.
+Android 17 (API 37.2), WebView 149; the rows marked with * also on Android 11, WebView 147. `tools/checks/engine.mjs`. Core's interface shows nothing of an engine that does not write, so the calls were made in the page by their names.
+
+| What | Result |
+|---|---|
+| A space kept * | There after 0.3 to 0.5 s; `copies.list` says `ok`, and `copies.changed` came twice |
+| The page's requests to `/device/api` * | The large page whole, in 26 to 53 ms at the start and up to 240 ms for the first; 30 at once, all whole |
+| An attachment, whole and in part * | The right bytes. **The web view skips to the beginning of a part by itself,** also in an answer that is only the part: without `Engine.Part` nothing or an error came |
+| Refused * | A write 403; a frame shows nothing; other addresses below `/device` 404; `changes: 'export'` `denied`; `copies.export` and `engine.request` `unsupported` |
+| The network cut, the app ended and started * | Home and a page that was open before are there, the page as "the version from … on this device": from the interface's own store. The engine answers for every page of the space, and says `offline`. With the network back it goes on |
+| The same within 30 s of a sign-out before | The engine answers; the interface says that PetalBook cannot be reached, as each start still clears its store then ([signing out](shell.md#signing-out)) |
+| The app left for 12 s, and back * | Nothing asked of the server meanwhile, `copies.set` refused; asked once on the return |
+| Mobile data instead of Wi-Fi, then a space kept * | It stays `making`, and is there 5 s after Wi-Fi is back |
+| Signed out * | No file in `no_backup/engine`, nobody remembered, none of the pages' text in the app's files outside the web view's folder; `/device/api` 404 |
+| Signed out without a network; and while the server does not answer the copy's request | The same. The second took 0.1 s |
+| Ended 0, 40, 150 and 400 ms after a sign-out was asked for | The same after the next start |
+| Ended 1.2 s after it, while the server did not answer the engine | The same, on Android 17 alone. Before the request was on the disk first, the app opened signed in, without the copies |
+| A kept space deleted on the server, then a sign-out with `changes: 'send'`, with a network and without | `unsent` both times, and all is as it was: the copy is read, `copies.list` says `readonly` with 0 unsent. With `discard` nothing is left. Android 17 alone |
+| Another person after a sign-out | No space, 404 for hers, no text of hers |
+| The server ends her sign-in | The copy stays on the disk and is not given to the page. Another person signs in: it is gone |
+| The log, all of it, and the app's own files after a sign-in, a copy and a pause | None of the tokens, sessions and codes that had passed. The web view's folder was not looked at |
+| [Go's memory setting](#gos-memory-setting), once with and once without, after 180 answers of 560 KB | Marked memory (`LazyFree`) 0 MB with it, up to 12 MB without; `RssAnon` 141 and 147 MB for the whole app |
+
+**Not tested:** a real phone, arm64 at run time, pages of 16 KB, a network that asks for a sign-in, a proxy, a change between two networks while a copy is made, a large space in the app, and Android's freezing of the app, of which the emulator showed nothing.
+The step in the workflow that builds the engine has not run yet.
+
+## The engine, before it was in the app
+
+Core's Go engine with SQLite was tried as a library, bound with gomobile, in a test app of its own:
 Android 14 (API 34, x86_64) on an emulator with 2 cores and 3 GB, made-up pages, on a computer with other work, so that times are rough. Core `a95d5fda`, built with
 Go 1.27.5, unless another commit is named. The index had Core's limit for phones (`filestore.PhoneIndex`), and pages came in batches of 40 files.
 Memory is what the process holds beyond files (`RssAnon` and swap), above the start of the measurement; the target is 60 MB. A save is to wait less than 1 s.
@@ -586,7 +615,7 @@ Tried in the test app's process, 3 times for each way, 0.2 to 0.7 s each:
 ### Not verified
 
 No phone, no arm64, no f2fs, and for these numbers only Android 14. Whether Android ends an app sooner for memory that is only marked. The setting
-together with kills or a lost network. How the app asks the server again: Core has no code for that yet, the test app had its own.
+together with kills or a lost network. How the app asks the server again: the test app had its own way.
 
 ## Again
 
@@ -600,7 +629,7 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. For files `tools/files-app/build.sh` makes the app that gives them, and
+`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…` is for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,

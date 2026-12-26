@@ -49,6 +49,39 @@ class SigningOutTest {
         assertEquals(SigningOut.Takes.ALL_BUT_TEXTS, out.takes)
     }
 
+    /** Before the spaces on the device are gone, which may take seconds, and may be refused. */
+    @Test fun aSignOutThatWasOnlyAskedForGoesOnAtTheNextStart() {
+        out.wants(SigningOut.Takes.ALL, discards = true)
+        // Nothing of it yet for the page that is open.
+        assertEquals(listOf(Step.NONE, 0, false), listOf(out.step, out.count, out.clearsPage))
+        assertEquals(Todo.NOTHING, out.sees(null, 100_000))
+        SigningOut(Disk(disk.state)).run {
+            goesOn("a")
+            assertEquals(listOf(Step.CLEARING, 1, SigningOut.Takes.ALL, true), listOf(step, count, takes, discards))
+            assertFalse("its session is the one that ends", isAnother("a"))
+            cleared()
+            assertFalse(discards)
+        }
+        // It went on, and there is nothing more to do for the engine.
+        out.begins("a", SigningOut.Takes.ALL)
+        assertFalse(out.discards)
+        out.givesUp()
+        out.goesOn("a")
+        assertEquals(Step.NONE, out.step)
+    }
+
+    @Test fun aSignOutThatWasRefusedLeavesAllAsItWas() {
+        out.begins("a", SigningOut.Takes.ALL)
+        out.cleared()
+        val before = disk.state
+        out.wants(SigningOut.Takes.NOTHING, discards = false)
+        assertTrue("the one before is not written yet", out.clearsPage)
+        out.isRefused()
+        assertEquals(before, disk.state)
+        out.goesOn("b")
+        assertEquals(before, disk.state)
+    }
+
     @Test fun whatIsTypedAfterwardsWasNotGivenUp() {
         out.begins("a", SigningOut.Takes.ALL)
         out.isFollowed()

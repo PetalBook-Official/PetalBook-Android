@@ -398,7 +398,7 @@ class AccountTest {
     @Test fun noTokenIsInATextOfTheApps() {
         signedIn("pbr_secret")
         val all = listOf(vault.read(), Account.Tokens("access-secret", "pbr_secret", 1), account, FakeServer.tokens(1), Cookie("v-secret", "s", null), AppSignIn.Attempt("pbs_secret", "a", 0),
-            Account.Trouble.Ended("expired"), Account.Trouble.Offline())
+            Account.Trouble.Ended(Engine.End("expired")), Account.Trouble.Offline())
         for (one in all) assertFalse(one.toString(), "secret" in one.toString() || "pbr_" in one.toString() || "access-" in one.toString())
     }
 
@@ -406,5 +406,27 @@ class AccountTest {
         assertEquals("v=", Cookie.session(listOf("a=b", "${Cookie.SESSION}=v=; Path=/; max-age=60"))?.value)
         assertEquals(60L, Cookie.session(listOf("${Cookie.SESSION}=v; Max-Age=60"))?.seconds)
         for (none in listOf("a=b", "${Cookie.SESSION}=; Max-Age=0", "${Cookie.SESSION}=v; Max-Age=0", "petalbook_session=v", "x${Cookie.SESSION}=v")) assertNull(none, Cookie.session(listOf(none)))
+    }
+
+    @Test fun whatTheServerSaysOfTheCopiesIsKeptWithTheEndOfTheSignIn() {
+        signedIn()
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.no(400, "invalid_grant", "petalbook_reason" to "device_signed_out", "copies" to "release", "remove" to listOf("s1", "s2")) }
+        val end = Engine.End("device_signed_out", "release", listOf("s1", "s2"))
+        assertEquals(end, assertThrows(Account.Trouble.Ended::class.java) { account.token() }.end)
+        assertEquals(end, Vault(file).read().ended)
+        // The next sign-in, and a sign-out, begin without it.
+        assertTrue(account.adopt(account.turn, "d1", Account.Tokens("a", "r", 600)))
+        assertNull(vault.read().ended)
+        vault.change { it.with(refresh = null, ended = end) }
+        account.signOut(null)
+        assertNull(vault.read().ended)
+    }
+
+    @Test fun anEndThatMayPassIsNotKept() {
+        signedIn()
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.no(400, "invalid_grant", "petalbook_reason" to "account_disabled", "copies" to "keep") }
+        assertEquals("keep", assertThrows(Account.Trouble.Ended::class.java) { account.token() }.end?.copies)
+        assertNull(vault.read().ended)
+        assertEquals("old", vault.read().refresh)
     }
 }

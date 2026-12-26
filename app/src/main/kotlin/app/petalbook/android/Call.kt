@@ -16,6 +16,8 @@ class Refusal(val code: String) : Exception(code) {
         fun unsupported() = Refusal("unsupported")
         fun denied() = Refusal("denied")
         fun failed() = Refusal("failed")
+        /** Something is only on this device. */
+        fun unsent() = Refusal("unsent")
     }
 }
 
@@ -75,8 +77,10 @@ sealed interface Call {
     /** `signin.external` and `account.reauthenticate`. */
     data class GoOutside(val way: AppSignIn.Way) : Call
     data object Finish : Call
-    /** [keep]: whether what the page has stored stays. Null: a page that does not say it. */
-    data class SignOut(val keep: Boolean?) : Call
+    /** [keep]: whether what the page has stored stays. Null: a page that does not say it. [changes]: what of the kept spaces was not sent. */
+    data class SignOut(val keep: Boolean?, val changes: Engine.Changes? = null) : Call
+    data object ListCopies : Call
+    data class SetCopy(val space: String, val keep: Boolean, val sure: Boolean) : Call
     data class Unsent(val count: Int) : Call
 
     /** Of the app's own script: what a request of a sign-in carries, which a web view does not tell the app. */
@@ -87,6 +91,9 @@ sealed interface Call {
         val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
             "shell.info", "link.openExternal", "theme.set", "theme.colors", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.send", "menu.choose")
+        /** Only where there is an engine. */
+        val ofEngine = listOf("copies.list", "copies.set")
+        val eventsOfEngine = listOf("copies.changed")
         val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
 
         /** [entries]: the ids of the bar's entries. */
@@ -122,7 +129,19 @@ sealed interface Call {
             "account.signIn" -> SignsIn(flag(payload, "again") == true)
             "account.renew" -> Renew
             "account.reauthenticate" -> GoOutside(AppSignIn.Way(word(payload, "provider") ?: throw Refusal.denied(), tenant = word(payload, "tenant"), isAgain = true))
-            "account.signOut" -> SignOut(flag(payload, "keep"))
+            "account.signOut" -> SignOut(flag(payload, "keep"), when (payload["changes"]) {
+                null -> null
+                "send" -> Engine.Changes.SEND
+                "discard" -> Engine.Changes.DISCARD
+                // Files are saved only by an app that says so (`account.signOut.export`).
+                else -> throw Refusal.denied()
+            })
+            "copies.list" -> ListCopies
+            "copies.set" -> SetCopy(
+                space = (payload["space"] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied(),
+                keep = payload["keep"] as? Boolean ?: throw Refusal.denied(),
+                sure = flag(payload, "sure") == true,
+            )
             "signin.external" -> GoOutside(AppSignIn.Way(word(payload, "provider") ?: throw Refusal.denied(), word(payload, "address"), word(payload, "invite"), word(payload, "link")))
             "signin.finish" -> Finish
             "unsent.changed" -> Unsent((payload["count"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied())

@@ -13,3 +13,5 @@ vendor/
 # The test server of one machine, made by scripts/dev-server.sh.
 dev/
 tools/dev-server/certs/
+# Between Java and Go, made by scripts/engine.sh.
+engine/gobind/

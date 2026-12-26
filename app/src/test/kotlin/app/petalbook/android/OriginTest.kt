@@ -63,4 +63,11 @@ class OriginTest {
             assertEquals("$own/", origin.own("$own\\@evil.test/"))
         }
     }
+
+    @Test fun whereARequestComesFrom() {
+        val own = Origin("https://app.petalbook.test")
+        assertTrue(own.isOwn(emptyMap()))
+        assertTrue(own.isOwn(mapOf("Origin" to "https://app.petalbook.test", "referer" to "https://app.petalbook.test/s/x")))
+        for ((name, value) in listOf("Origin" to "null", "origin" to "https://app.petalbook.test:444", "Referer" to "https://else.test/", "Referer" to "http://app.petalbook.test/")) assertFalse(own.isOwn(mapOf(name to value)))
+    }
 }

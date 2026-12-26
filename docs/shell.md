@@ -38,6 +38,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
+| `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
 | event `keyboard` | [The keyboard](#the-keyboard) |
 | `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing`, `nav.back.gone` | [Back](#back) |
@@ -48,7 +49,7 @@ bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the k
 The app's own script uses the same channel for a few things that are not in the contract: `document.starts`, so that a new
 document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`
 or `back.missed`, whether the page got the event `nav.back` in time; `file.fetch`, `file.begin`, `file.part` and `file.end`,
-and the event `file.wanted`, for [files to be saved](#saving-files); `request.body` and the event `carries`, for [the requests of a sign-in](#what-the-page-asks-the-server-meanwhile). Where the web does not say `index` in `nav.page`, the place of the entry
+and the event `file.wanted`, for [files to be saved](#saving-files); `request.body` and the event `carries`, for [the requests of a sign-in](#what-the-page-asks-the-server-meanwhile); `field.entered`, for [the keyboard after a choice](#the-keyboard-after-a-choice). Where the web does not say `index` in `nav.page`, the place of the entry
 in the history, the script adds it from `history.state.idx`. Without it the app could not tell a step on from a step back, or
 know which picture is the one before.
 
@@ -95,6 +96,44 @@ stands still: that moves over it and off it (`BarMove`). The page takes the bar 
 only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
 back as the keyboard begins to go, if the page wanted it before and has not opened another page or a dialog since. If the
 page has not asked for it 2 seconds after the keyboard has gone, the bar goes again (`BarWish`). The names have at least 4.5:1 against the ground and the icons 3:1; `BottomBarTest` counts it.
+
+## The menu of an entry
+
+A press on New is sent as `nav.select`, like every other. The page then asks with `menu.choose` for the menu, and hears what was
+chosen, or `{id: null}`. What is in it, its order and its words come from the page; the app knows none of it. The menu stands over
+the entry it was asked for, which looks pressed for as long. There is one only where there is a bar: without it (from 768 dp on, or with
+a keyboard) the call fails, and the page draws its own. The app has no bar at a side.
+
+It is drawn by the app (`ChoiceMenu`), with plain views in a `PopupWindow`. The system's `PopupMenu` was not taken: it has no second
+line for what a choice does, and its ground, corners and place are the device's, beside a bar that is ours.
+
+| Part | Measure |
+|---|---|
+| Menu | 200 to 320 dp wide, wider with large text, corners of 16 dp, in the bar's ground, 8 dp over the bar, 12 dp from the sides and clear of the camera. What does not fit scrolls |
+| A choice | 56 dp high at least; label 16 sp, detail 13 sp, each on two lines at most |
+| Icon | 24 dp, with large text as much larger as the label, 1.5 times at most. Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
+| Disabled | 38 % of the color, and cannot be pressed or reached by the keys |
+| Opens, closes | Grows out of the entry in 200 ms, fades in 100 ms; at once with the system's animations off |
+
+- **One answer to each call** (`MenuTurn`). `null` where it closes without a choice: a press beside it or on the entry, back, Escape, the app
+  left, the window turned or of another size, another theme, another page, a dialog that hides the bar, New no longer allowed (`canCreate`), a new document, a page that asks again.
+- While it is open its window has the focus: back and the finger's gesture close the menu alone, and a press beside it does nothing else.
+- A second press on New before the page has asked is not sent, for 1.5 seconds at most. The page would take it for the wish to
+  close, and the menu would come up with nobody waiting for it. If another entry is pressed in that time, the page has gone on, and what
+  it had asked for is answered with `null` and not shown.
+- Refused (`denied`): no choice, more than 20, two with the same `id`, a missing `id` or `label`, another type than agreed (an icon of another type is only left out), an entry that the bar has not.
+  An `id` has 200 characters at most. Label and detail are cut after 200 characters.
+
+### The keyboard after a choice
+
+The press was the app's and not the page's, and the web view brings up no keyboard for a page that was not touched. It does put
+the cursor into the field. So the app brings the keyboard up itself (`FieldWait`), and only then:
+
+1. A choice was made. The app gives the web view the focus, and its script waits for the first field the page enters, for 5 seconds at most.
+2. The app asks for the keyboard as soon as the web view says that it is in a field. One request is not enough: the web view may take
+   the keyboard away again within 0.1 seconds. The app looks every 0.1 seconds, and stops when the keyboard was up twice in a row, or after 1.5 seconds.
+
+A touch, back, another document or leaving the app ends it. Without a field, and after a menu closed without a choice, no keyboard comes.
 
 ## The edges of the window
 
@@ -318,7 +357,7 @@ If the same cookie is still there after 20 s, or after a start, the answer was l
 again until it hears something: a person who signed out is cleared away, and one who is still signed in stays. Time alone decides nothing. The session of a deleted account counts as signed out of. Somebody
 who has signed in meanwhile stays signed in, and what the one before left is cleared, but for the passes of links to single pages. What Android saved of the window before a sign-out is not opened after it.
 
-What the window itself keeps of a person goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, the list of downloads if it is open, and the message about a file. `OfPerson` names all that `Shell` itself holds, and a test asks about each new field of it.
+What the window itself keeps of a person goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), the list of downloads if it is open, and the message about a file. `OfPerson` names all that `Shell` itself holds, and a test asks about each new field of it.
 
 Cleared in both cases is also the list of [downloads](#saving-files) with what is still coming. The copies of [chosen files](#choosing-files) go with the page. **Files that were saved stay** in the
 phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.

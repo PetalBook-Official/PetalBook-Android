@@ -13,11 +13,11 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 486, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 528, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
-| Debug package | 59.9 MB (59,854,179 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.9 MB (5,897,321 bytes), unsigned; neither the engine nor anything of the test server is in it |
-| The testers' build | 32.3 MB to install by hand, 15.3 MB as a bundle, with the engine for arm64 |
+| Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
+| The testers' build | 32.4 MB to install by hand, 15.3 MB as a bundle, with the engine for arm64 |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 

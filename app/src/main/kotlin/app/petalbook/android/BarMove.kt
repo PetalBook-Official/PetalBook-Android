@@ -14,6 +14,9 @@ enum class BarMove {
     UNDER_KEYBOARD;
 
     companion object {
+        /** Of [SLIDES]. Null: it is there, or gone, at once. */
+        fun timing(shows: Boolean, animates: Boolean) = (if (shows) Moving.BAR_COMES else Moving.BAR_GOES).takes(animates)
+
         /** For new insets of the window. [moves]: the system moves the keyboard now, and does not just say where it is. */
         fun of(wasTyping: Boolean, isTyping: Boolean, moves: Boolean) = when {
             wasTyping == isTyping -> SLIDES

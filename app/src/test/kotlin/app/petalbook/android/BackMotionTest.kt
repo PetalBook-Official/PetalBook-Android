@@ -1,6 +1,7 @@
 package app.petalbook.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BackMotionTest {
@@ -25,6 +26,27 @@ class BackMotionTest {
 
     @Test fun thePageBeforeEndsInItsPlace() {
         for (motion in BackMotion.entries) assertEquals(0f to 0f, motion.gone.run { before to shade })
+    }
+
+    @Test fun thePageBeforeStandsAsUnderAPageThatSlides() {
+        val below = BackMotion.SLIDE.held(0f, 0.04f)
+        assertEquals(-1f / 3, below.before)
+        assertEquals(0.1f, below.shade)
+    }
+
+    @Test fun letGoItIsAsInTheWeb() {
+        val enter = Curve(0.22, 1.0, 0.36, 1.0)
+        for (motion in listOf(BackMotion.SLIDE, BackMotion.NUDGE, BackMotion.FADE)) assertEquals(Timing(200, enter), motion.lets.takes(true))
+        // What would ask first is back before the question.
+        assertEquals(Timing(150, enter), BackMotion.LITTLE.lets.takes(true))
+        // The picture that fades off the page that has arrived.
+        assertEquals(Timing(150, Curve(0.0, 0.0, 0.58, 1.0)), Moving.LIFT.takes(true))
+    }
+
+    @Test fun withoutAnimationsNothingMovesOrTakesTime() {
+        assertEquals(BackMotion.STILL, of(animates = false))
+        for (motion in BackMotion.entries) assertNull(motion.lets.takes(false))
+        assertNull(Moving.LIFT.takes(false))
     }
 
     @Test fun nothingBlankSlidesOut() {

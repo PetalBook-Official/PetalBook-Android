@@ -15,9 +15,15 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="App" parent="App.Base" />
-    <!-- The menu grows out of its entry by itself, and fades as it goes. -->
-    <style name="Menu">
-        <item name="android:windowExitAnimation">@anim/menu_goes</item>
+    <!-- A sheet comes up from under the window's lower edge, and goes back there. -->
+    <style name="Sheet">
+        <item name="android:windowEnterAnimation">@anim/sheet_comes</item>
+        <item name="android:windowExitAnimation">@anim/sheet_goes</item>
+    </style>
+    <!-- A window that is there and gone at once. -->
+    <style name="Still">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@null</item>
     </style>
     <!-- Of a window that only passes something on. -->
     <style name="Return" parent="android:Theme.NoDisplay" />

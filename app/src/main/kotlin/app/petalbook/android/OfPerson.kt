@@ -11,7 +11,7 @@ enum class OfPerson(vararg val fields: String, val isOfPage: Boolean = false, va
     OVER_PAGE("stage", "gesture"),
     PICTURES("pictures", "camera"),
     /** The menu of an entry, what the page still waits for of it, and the field that is to follow. */
-    MENU("menu", "menuTurn", "fieldWait"),
+    MENU("menu", "lastMenu", "menuTurn", "fieldWait"),
     SHEET("sheet"),
     MESSAGE("message"),
     DOWNLOADS("downloads", "saidDownloads", "unsaid", waits = true),

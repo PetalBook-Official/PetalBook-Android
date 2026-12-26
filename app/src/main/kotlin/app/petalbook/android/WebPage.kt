@@ -2,6 +2,7 @@ package app.petalbook.android
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
@@ -42,6 +43,8 @@ class WebPage(
     /** The person has signed out: what the app itself has of them goes. */
     private val signedOut: () -> Unit,
     private val later: (Long, () -> Unit) -> (() -> Unit),
+    /** A page has its first picture. */
+    private val pictured: () -> Unit,
 ) {
     private val elsewhere = Elsewhere()
     private val carrier = Carrier(origin, activity.assets, signIn::answer) { method, path ->
@@ -215,6 +218,17 @@ class WebPage(
     }
 
     private inner class Client : WebViewClient() {
+        /** What is loading now was refused or failed: a picture of it is none of the page. */
+        private var isLost = false
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            isLost = false
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            if (view === this@WebPage.view && !isLost) pictured()
+        }
+
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = carrier.answer(request)
 
         // Not asked for a form that is posted, nor for what the page's script does with its history: the carrier is.
@@ -236,6 +250,7 @@ class WebPage(
 
         private fun lost(view: WebView, request: WebResourceRequest) {
             if (!request.isForMainFrame) return
+            isLost = true
             view.post {
                 if (view !== this@WebPage.view) return@post
                 // What was refused is not the page itself, and says nothing about whether that can be kept open.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Those of Motion.kt that an animation of a window needs. MotionTest holds the two together. -->
+    <integer name="motion_rise">320</integer>
+    <integer name="motion_sink">250</integer>
+</resources>

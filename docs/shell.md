@@ -18,7 +18,9 @@ The page is opened again only when its process has ended, at the same address; i
 to the front. Lost twice within ten seconds or three times within ten minutes, it is not opened again by itself: the app
 says so, and "Try again" opens the start page, as it may be that one page that cannot be kept open. The address that is
 kept is always one that the interface draws, never a file or an answer of the server. A page that was refused, as after a
-form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. When Android ends the app in the background, the history of the page comes
+form posted to the server, gives way to the page before; four times within ten seconds, and the app says so too. What says so fades in, in 150 ms. "Try again" takes no second
+press, shows after 300 ms that it is under way, and the notice stays until the page has a picture, or another one takes its
+place. When Android ends the app in the background, the history of the page comes
 back with it.
 
 ## The start
@@ -119,7 +121,7 @@ The screen's round corners come from the system (`RoundedCorner`, from Android 1
 capsule or come nearer to it than 8 dp, the capsule stands further in on that side. No device and no measure of one is in the code: `BarPlace`
 works all of this out, and its test has made-up windows and corners.
 
-The ground of the chosen entry fades in and the one before fades out, in 500 ms with Material's emphasized easing. With the system's animations
+The ground of the chosen entry fades in and the one before fades out, in 200 ms by the web's curve for what moves (`cubic-bezier(0.32, 0.72, 0, 1)`), as the page fades. With the system's animations
 off it is there at once.
 
 Where the web slides one page over another, and one of the two has no bar, the bar goes with the page it belongs to, as Core's
@@ -133,7 +135,7 @@ slow: the bar starts with the web view's first new picture after it, and moves o
 [picture](#back) and follows it.
 
 Where the web does not slide (after typing, for a dialog, where a page takes another's place in the history), the bar goes in or
-out over the window's lower edge. With the system's animations off it is there or gone at once. Under the keyboard it
+out over the window's lower edge, as a sheet: up in 320 ms and down in 250 (`cubic-bezier(0.32, 0.72, 0, 1)`). On its way out it takes no finger and a screen reader does not find it. With the system's animations off it is there or gone at once. Under the keyboard it
 stands still: that moves over it and off it (`BarMove`). In the search the page leaves the bar there, with 搜索 marked. On other
 pages it takes the bar away while one types, and asks for it again only once it has heard that the keyboard goes; the app does not wait for that, or the place would lie open. It puts the bar
 back as the keyboard begins to go, if the page wanted it before and has not opened another page or a dialog since. If the
@@ -155,7 +157,7 @@ line for what a choice does, and its ground, corners and place are the device's,
 | A choice | 56 dp high at least; label 16 sp, detail 13 sp, each on two lines at most |
 | Icon | 24 dp, with large text as much larger as the label, 1.5 times at most. Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
 | Disabled | 38 % of the color, and cannot be pressed or reached by the keys |
-| Opens, closes | Grows out of the entry in 200 ms, fades in 100 ms; at once with the system's animations off |
+| Opens, closes | As the web's menus on a phone. It grows out of the entry from 60 % in 320 ms (`cubic-bezier(0.32, 0.72, 0, 1)`) and fades in; it draws back to 85 % and fades out in 200 ms (`ease-out`). On its way out it takes no press or key and a screen reader does not find it. With the system's animations off, and where the window is turned or the app left, it is there or gone at once |
 
 - **One answer to each call** (`MenuTurn`). `null` where it closes without a choice: a press beside it or on the entry, back, Escape, the app
   left, the window turned or of another size, another theme, another page, a dialog that hides the bar, New no longer allowed (`canCreate`), a new document, a page that asks again.
@@ -245,7 +247,7 @@ every value `#` and six digits of sixteen in small letters, as the contract writ
 from one to the other without the page. `theme.set` is kept, and from Android 12 on the system is told as well.
 
 **A change** goes over in 200 ms with `ease-out`, each color straight to its next, as the page's own does: there a picture of the old
-colors fades out over the new ones (`Fade`, from Core's `web/src/motion.css`). The app begins as the call arrives; the contract accepts a picture or two beside the page. That holds for another palette, another theme and the system's
+colors fades out over the new ones (`Fade`, with the time and curve of `Moving.THEME`). The app begins as the call arrives; the contract accepts a picture or two beside the page. That holds for another palette, another theme and the system's
 change of light and dark alike. With the system's animations off, or while the app is not in front, the new colors are there at
 once. The icons of the status bar, and the strength of the capsule's shadow, are the new form's from the first moment. What stands goes over: the ground, the bar, the app's own
 page and a message. A menu, the list of downloads and a card are windows of their own, over a page that nobody can press meanwhile: where the web says other colors under one, it keeps
@@ -305,6 +307,10 @@ What counts is what the page had said when the finger came down: a touch can clo
 | `shell`, no picture of the page before | The page, a small part of the way, over a plain ground |
 | `shell`, no picture of the page itself | Nothing: it would be blank once the finger lets go. So it is while a page may still slide in (twice its `ms`: 0.8 s with 400), and for one that shows a secret; and for a finger that comes down within 1 s of a tap, as that may have opened a page that has not said so yet. `nav.back` goes without `began`, and the page draws its own way back. Until that is done nothing else goes with a finger: twice the `ms` of the page after `arrived`, 4 s at the most |
 | `shell`, `asks` | The page, 16 dp at most, and back to its place |
+
+The page before stands as it does under a page that slides: a third of the width aside and 10 % darker. Once the finger
+lets go, the page goes on or comes back in 200 ms (`cubic-bezier(0.22, 1, 0.36, 1)`), in 150 where it only gave way as it
+would ask first, and the picture over the page that has arrived fades in 150.
 
 From 768 dp on nothing goes sideways: the page fades. With the system's animations off nothing is drawn at all, and
 `nav.back` goes without `began`.
@@ -507,8 +513,12 @@ A message over the page says that a download begins, is done or has failed, and 
 (`DownloadsSheet`): cancel, try again, open, share, clear. `downloads.show` opens it, and closes it where it is open. It holds the last 50, without what is
 in the files. Another app gets the right to read a file only as the person opens or shares it.
 
+The message rises into its place in 200 ms (`cubic-bezier(0.22, 1, 0.36, 1)`) and goes in 150; the next takes its place at once. The list comes up
+in 320 ms and goes down in 250 (`cubic-bezier(0.32, 0.72, 0, 1)`), and a row that comes or is gone opens or closes its room in 200 (before Android 14 the system also moves the list's window to its new place, which an app cannot switch off there). With the system's
+animations off, and at a sign-out, they are there or gone at once.
+
 Message, list and the word that a file is being read (`Card`) take their look from Core: the grounds of what floats and of a sheet, corners of 20 and 14 dp, no
-lines. What can be pressed is 48 dp high, 16 dp from the sides and at least 12 dp from the next. A name that is too long is cut in its middle, so that its
+lines. The system's buttons stand on the list's own ground; before Android 15, in the light form, on black, as Android 11 keeps them white there. What can be pressed is 48 dp high, 16 dp from the sides and at least 12 dp from the next. A name that is too long is cut in its middle, so that its
 ending stays. With large text the button of the message stands under the words.
 
 **Known in Core:** in a narrow window the icon in the top bar does not appear with the first download, only after the page is loaded anew. The message is

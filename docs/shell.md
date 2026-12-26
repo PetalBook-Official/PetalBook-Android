@@ -205,13 +205,13 @@ The grounds of a sheet, of what floats, of a quiet button, and a hair line are n
 `ground` and `text`, in Core's measures, so they go with the palette too.
 
 **The message is taken whole or not at all** (`Palette.read`): exactly `light` and `dark`, in each exactly the ten names,
-every value `#` and six digits of sixteen in small letters; large ones are refused. Anything else is answered `denied`, and the colors stay as they are.
+every value `#` and six digits of sixteen in small letters, as the contract writes them; large ones are refused. Anything else is answered `denied`, and the colors stay as they are.
 
 **Which form** is drawn is what `theme.set` says, and with `system` what the system has (`Look.of`). The app has both, so it goes
 from one to the other without the page. `theme.set` is kept, and from Android 12 on the system is told as well.
 
 **A change** goes over in 200 ms with `ease-out`, each color straight to its next, as the page's own does: there a picture of the old
-colors fades out over the new ones (`Fade`, from Core's `web/src/motion.css`). That holds for another palette, another theme and the system's
+colors fades out over the new ones (`Fade`, from Core's `web/src/motion.css`). The app begins as the call arrives; the contract accepts a picture or two beside the page. That holds for another palette, another theme and the system's
 change of light and dark alike. With the system's animations off, or while the app is not in front, the new colors are there at
 once. The icons of the status bar, and the strength of the capsule's shadow, are the new form's from the first moment. What stands goes over: the ground, the bar, the app's own
 page and a message. A menu, the list of downloads and a card are windows of their own, over a page that nobody can press meanwhile: where the web says other colors under one, it keeps
@@ -223,7 +223,7 @@ page says its colors anew at every load. After a sign-out that keeps nothing the
 the app goes over to it; one that keeps what is on the device keeps the palette in the page, and so here. The one color of the ground that an earlier build kept is not read: the first start after it has the default palette until the page speaks. Before the page has ever said any, the app has Core's default palette, which is what it had written in it
 before; `PaletteTest` holds that, and names the four places that differ by a little.
 
-**The system's start screen cannot follow the palette.** Android draws it before any code of the app runs, from the theme in the package
+**The system's start screen cannot follow the palette, and by the contract it is not to:** it has the brand's color in every palette (Core's `docs/design/apps.md` §7.10), which comes here with the app's start animation. Until then it is as follows. Android draws it before any code of the app runs, from the theme in the package
 (`windowBackground`, and from Android 12 `windowSplashScreenBackground`): colors that were fixed when the app was built. So it has
 the default palette's ground, `#ffffff` or `#0a0a0a`, and with another palette the ground changes once, as the app's first frame takes its place.
 Light and dark it does follow: from Android 12 by what the app told the system, on Android 11 by the system's own setting alone. From Android 12

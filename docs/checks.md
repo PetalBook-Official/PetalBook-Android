@@ -353,7 +353,7 @@ being repaired there.
 
 ### The colors of the palette
 
-With Core `5d5af82f`, which is the commit in `core.json` here. **Nothing of it was tried on an emulator or a phone yet**: what is below is
+With Core `9bae1fe5`, which is the commit in `core.json` here. **Nothing of it was tried on an emulator or a phone yet**: what is below is
 what the unit tests hold, and what `tools/checks/palette.mjs` is to film on Android 17 and Android 11.
 
 | What | Result |

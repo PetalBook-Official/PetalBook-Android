@@ -3,14 +3,14 @@
 [简体中文](engine.zh-CN.md)
 
 Core's engine for a phone (`client/phone`) keeps chosen spaces on the device and brings them in step with the server, so that they can be
-read without a network. The app has it as a library, opens it for whoever is signed in, and answers the page's `/device/api/…` from it. What
+read and written without a network. The app has it as a library, opens it for whoever is signed in, and answers the page's `/device/api/…` from it. What
 is said between the page and the app is Core's contract
 ([`apps.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/apps.md) §7,
 [`server-spaces-offline.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/milestones/server-spaces-offline.md) §7, and
 [`api.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/api.md), "Kept spaces on a phone").
 
-**State: reading only, and only in debug builds and the build for testers** (`KEEPS_SPACES` in `app/build.gradle.kts`). A release has neither the
-library nor the calls. As nothing can be written, Core's interface takes the engine for none and shows no switch for keeping a space; the checks call it by its name.
+**State: reading and writing, only in debug builds and the build for testers** (`KEEPS_SPACES` in `app/build.gradle.kts`, the one constant for all of it). A release has neither the
+library nor the calls, and Core's interface shows nothing of kept spaces there.
 
 | Where | What |
 |---|---|
@@ -19,6 +19,7 @@ library nor the calls. As nothing can be written, Core's interface takes the eng
 | `scripts/engine.sh` | Builds it all into `vendor/engine`, which git ignores |
 | `Engine`, `GoEngine` | What the app asks of an engine, and that by the library |
 | `EngineKeeper` | Whose engine is open, and what the page gets of it |
+| `Exports`, `SystemSaver` | What is unsent as files, and the system's window that saves them |
 | `EngineRequest`, `NetworkWatch` | The engine's requests to the server, and what the network is |
 
 ## Building it
@@ -32,10 +33,10 @@ stops if what is there is of another one. After a change of `core.json`, `go mod
 
 The same sources give the same bytes, in whatever folder they are built: Go, the NDK and gomobile's binding are pinned, paths and build ids are left out. The script prints size and SHA-256.
 
-| Core `66072cdc`, Go 1.27.5, NDK r28c | In the package | Compressed, about what a download grows by |
+| Core `71c8d8c6`, Go 1.27.5, NDK r28c | In the package | Compressed, about what a download grows by |
 |---|---|---|
-| `arm64-v8a` | 24.0 MB (24,005,024 bytes) | 9.3 MB |
-| `x86_64`, for emulators, only in a debug build | 26.0 MB (26,034,080 bytes) | 10.1 MB |
+| `arm64-v8a` | 24.0 MB (24,007,712 bytes) | 9.3 MB |
+| `x86_64`, for emulators, only in a debug build | 26.0 MB (26,036,992 bytes) | 10.1 MB |
 
 - **Pages of 16 KB**, which newer devices have: the script looks at the libraries, and stops if they are not made for them.
 - **`madvdontneed=1`** is built in. Without it Go on Android only marks memory that it does not need any more, and the system goes on counting it as the app's.
@@ -48,11 +49,10 @@ The same sources give the same bytes, in whatever folder they are built: Go, the
 One engine is open at a time, that of whoever is signed in to the app; its data are in `noBackupFilesDir/engine`, in a folder for each person. They are in no backup and go to no other device.
 
 - **The page gets answers only from the engine of the person whose page it is.** While a sign-in is not finished, while it cannot be said who is there, during a sign-out, and with a session of the page's own, there is none: 404.
-- **Another person signs in:** the copies of the one before are deleted, before the new engine opens. What of them is on no server stays, unseen, until its owner is back. There is such a thing while nothing can be written too: a copy whose space the server does not have any more, which Core holds for 30 days, and files kept beside a copy.
-- **Signing out** deletes the copies first, before the sign-in itself ends, with a network or without. If something would be lost it is refused with `unsent`, and all is as it was, unless the page has said `changes: 'discard'`. Where nothing can be sent now, the engine says only that (`offline`, `paused`), so the app asks it again without sending, and refuses for what is held too. An engine that is broken in any other way holds
-  nobody: the sign-out goes on, and what is left is deleted later.
+- **Another person signs in:** the copies of the one before are deleted, before the new engine opens. What of them is on no server stays, unseen, until its owner is back. That is what was not sent, a copy whose space the server does not have any more, which Core holds for 30 days, and files kept beside a copy.
+- **Signing out** deletes the copies first, before the sign-in itself ends, with a network or without. What becomes of what is not sent is [below](#signing-out-with-something-unsent).
 - **The app remembers who has a folder** until all of it is deleted, also where a file could not be deleted at the sign-out: each start, and each change of who is there, tries again.
-- **Ended in the middle of a sign-out,** the app goes on with it at the next start, from the moment in which it was asked for: the engine may wait some seconds for a server that does not answer. A refusal takes that back. If the app was ended before the engine could refuse, the person is signed out, and what is on no server stays, unseen, unless they had given it up.
+- **Ended in the middle of a sign-out,** the app takes it up again at the next start. If the person had given up what is unsent, it goes on at once. If not, the engine is asked once more, without sending: it goes on where nothing is unsent, and is dropped where something is, so the person is still signed in and all is there.
 - **Nothing is concluded from not knowing:** a keystore that does not answer, a damaged file, or a person whom the server has not named yet deletes nothing.
 - **The server ends a sign-in:** what it says of the copies (`copies`, `remove`) is kept with the end and passed on to the engine, which alone acts on it. A token that the server does not know says nothing, and nothing is deleted for it.
 
@@ -69,12 +69,35 @@ One engine is open at a time, that of whoever is signed in to the app; its data 
 |---|---|
 | `copies.list` | `[{space, state, unsent}]` |
 | `copies.set` `{space, keep, sure?}` | Answers when it is noted, not when the copy is there. `unsent` where a copy may be the last of a change, and `sure` was not said |
+| `copies.export` `{space}` | What of a space is unsent, saved as files. Nothing is deleted. `canceled` where the person closes the window |
+| `engine.request` `{method, path, headers, body}` | A write below `/device/api/`, answered with `{status, headers, body}` as the engine gave them |
+| `account.signOut.export` | Listed only: `account.signOut` takes `changes: 'export'` |
 | event `copies.changed` `{space, state}` | One for each space of which anything changed; `removed` for one that is gone |
 | `shell.info`, `engine` | The commit of Core that the engine is of |
 
-Not listed yet: `engine.request`, for writing, and the exports.
+`GET /device/api/…` is answered by `Carrier` as a stream. Never as a page or in a frame, and not where the request says that it comes from another site. Anything but `GET` and `HEAD` is refused there, 405: a write comes over the bridge. The web view skips to the beginning of a `Range` by itself, so `Engine.Part` says that this is done and gives the engine's part as it is. **Android ends an app that hands its web view an answer of 300 to 399**, so such a one becomes 502.
 
-`GET /device/api/…` is answered by `Carrier` as a stream. Never as a page or in a frame, and not where the request says that it comes from another site. A write is refused by the engine itself, 403. The web view skips to the beginning of a `Range` by itself, so `Engine.Part` says that this is done and gives the engine's part as it is. **Android ends an app that hands its web view an answer of 300 to 399**, so such a one becomes 502.
+## Writing
+
+- **Only the main frame of the app's own address** has the bridge's call, and only paths below `/device/api/` are taken, with a method that writes.
+- **In pieces.** `bridge.js` makes bytes of the body and sends the call, and then the bytes in messages of 45,000. The app puts one body together at a time; the page sends the next one's pieces after it, without waiting for the answer. A long answer goes back in parts too.
+- **Bounds:** 16 MiB for one body, 32 MiB for all that is on its way, 32 requests at once; beyond them `denied` or `failed`. Core's own limit for a page is lower, and its answer (413) comes through.
+- **An answer means that it is on the disk.** If the app is ended before, the page has no answer, and the page of the space is the old one or the new one, whole.
+- **The day** in a new page's name and in its `created` is the device's: the page sends how far it is from UTC (`tz`), and the engine counts with that. Go's own local time, which is UTC on Android, is used for none of it. The names of saved files are made in Kotlin, with the device's zone.
+
+## Signing out with something unsent
+
+| `changes` | What happens |
+|---|---|
+| none, or `send` | The engine sends what it can. If something is left, `unsent`, and all is as it was. Where nothing can be sent now, the engine says only that (`offline`, `paused`), so the app asks it again without sending |
+| `export` | The files are saved first, then the copies are deleted. Closed without saving: `canceled`, and all is as it was. Nothing is written meanwhile |
+| `discard` | It is given up. This works with an engine that does not open too; what cannot be deleted now is deleted at a later start |
+
+An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then.
+
+- **One archive,** `<space> <day> <time>.zip`, in the system's own window for saving (`ACTION_CREATE_DOCUMENT`), with a folder for each space. Not a folder of the person's choice: Android lets nobody choose Downloads itself for that, and many cloud services do not offer it.
+- **Looked at before anything is deleted:** the app reads the archive back and compares it with what it wrote. If that fails, the document is deleted and the sign-out refused.
+- **What the engine writes while it deletes,** because it came after the archive, stays in `noBackupFilesDir/engine-files/left`. The app offers it in a message, each time it comes to the front, until it is saved. Whoever uses the app then sees that message.
 
 ## The log
 
@@ -86,4 +109,4 @@ Not listed yet: `engine.request`, for writing, and the exports.
 cd engine && GOWORK=off go test -race ./bind     # after scripts/engine.sh, which fetches Core
 ```
 
-The app's side is in `EngineKeeperTest` and `EngineRequestTest`, and what was tried on an emulator in [`checks.md`](checks.md#the-engine).
+The app's side is in `EngineKeeperTest`, `CallTest`, `SigningOutTest` and `EngineRequestTest`, the page's in `tools/unit/writes.test.mjs`, and what was tried on an emulator in [`checks.md`](checks.md#the-engine).

@@ -2,12 +2,12 @@
 
 [English](engine.md)
 
-Core 的手机引擎（`client/phone`）把选定的空间保留在设备上，并与服务器保持同步，没有网络时也能阅读。App 以库的形式内置它，为已登录的人打开，并用它回答页面的 `/device/api/…`。页面与 App 之间说什么，由 Core 的约定决定（
+Core 的手机引擎（`client/phone`）把选定的空间保留在设备上，并与服务器保持同步，没有网络时也能阅读和写入。App 以库的形式内置它，为已登录的人打开，并用它回答页面的 `/device/api/…`。页面与 App 之间说什么，由 Core 的约定决定（
 [`apps.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/apps.md) §7、
 [`server-spaces-offline.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/milestones/server-spaces-offline.md) §7，以及
 [`api.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/api.md) 的“Kept spaces on a phone”）。
 
-**现状：只能阅读，而且只在调试版和测试版中**（`app/build.gradle.kts` 里的 `KEEPS_SPACES`）。正式版里既没有这个库，也不列出这些调用。因为还不能写入，Core 的界面把这个引擎当作没有，也不显示保留空间的开关；检查时直接按名称调用。
+**现状：可以阅读和写入，只在调试版和测试版中**（`app/build.gradle.kts` 里的 `KEEPS_SPACES`，全部由这一个常量决定）。正式版里既没有这个库，也不列出这些调用，Core 的界面在那里不显示任何与保留空间有关的内容。
 
 | 位置 | 内容 |
 |---|---|
@@ -16,6 +16,7 @@ Core 的手机引擎（`client/phone`）把选定的空间保留在设备上，�
 | `scripts/engine.sh` | 全部构建到 `vendor/engine`，git 忽略该文件夹 |
 | `Engine`、`GoEngine` | App 对引擎的要求，以及用这个库实现的版本 |
 | `EngineKeeper` | 打开的是谁的引擎，页面能从中得到什么 |
+| `Exports`、`SystemSaver` | 把未发送的内容做成文件，以及保存文件的系统窗口 |
 | `EngineRequest`、`NetworkWatch` | 引擎发给服务器的请求，以及当前网络的情况 |
 
 ## 构建
@@ -28,10 +29,10 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 
 相同的源码得到相同的字节，与在哪个文件夹构建无关：Go、NDK 和 gomobile 的绑定都固定了版本，路径和构建标识不写入。脚本会输出大小和 SHA-256。
 
-| Core `66072cdc`，Go 1.27.5，NDK r28c | 在安装包中 | 压缩后，约等于下载增加的大小 |
+| Core `71c8d8c6`，Go 1.27.5，NDK r28c | 在安装包中 | 压缩后，约等于下载增加的大小 |
 |---|---|---|
-| `arm64-v8a` | 24.0 MB（24,005,024 字节） | 9.3 MB |
-| `x86_64`，用于模拟器，只在调试版中 | 26.0 MB（26,034,080 字节） | 10.1 MB |
+| `arm64-v8a` | 24.0 MB（24,007,712 字节） | 9.3 MB |
+| `x86_64`，用于模拟器，只在调试版中 | 26.0 MB（26,036,992 字节） | 10.1 MB |
 
 - **16 KB 的内存页**：较新的设备使用。脚本会检查库，不符合时停止。
 - **`madvdontneed=1`** 已编入。没有它时，Android 上的 Go 只把不再需要的内存做个标记，系统仍算作 App 占用。
@@ -44,10 +45,10 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 同一时间只打开一个引擎，属于已登录 App 的人；数据在 `noBackupFilesDir/engine` 中，每人一个文件夹，不进入备份，也不会转移到其他设备。
 
 - **页面只能从它所属的人的引擎得到回答。** 登录未完成、无法确定是谁、正在退出登录，或页面使用自己的会话时，都没有引擎：404。
-- **换人登录**：先删除前一个人的副本，再打开新的引擎。其中哪个服务器上都没有的内容会留下，别人看不到，直到本人回来。还不能写入时也有这种内容：服务器上已经没有的空间的副本（Core 保留 30 天），以及放在副本旁边的文件。
-- **退出登录**时先删除副本，然后才结束登录，有没有网络都一样。如果会丢失内容，就以 `unsent` 拒绝，一切保持原样，除非页面说明 `changes: 'discard'`。现在无法发送时，引擎只说明这一点（`offline`、`paused`），所以 App 会不带发送再问一次，有需要保留的副本时同样拒绝。引擎的其他故障不会阻止退出：退出继续进行，剩下的以后删除。
+- **换人登录**：先删除前一个人的副本，再打开新的引擎。其中哪个服务器上都没有的内容会留下，别人看不到，直到本人回来。这包括没有发送的内容、服务器上已经没有的空间的副本（Core 保留 30 天），以及放在副本旁边的文件。
+- **退出登录**时先删除副本，然后才结束登录，有没有网络都一样。未发送的内容如何处理，见[下文](#有未发送内容时退出登录)。
 - **App 记着谁有文件夹**，直到全部删除为止；退出时有文件无法删除也一样：每次启动，以及每次换人时，都会再试。
-- **退出中途被结束时**，App 在下次启动时继续，从提出退出的那一刻算起：服务器不回答时，引擎可能要等几秒。如果被拒绝，就收回这个记录。如果 App 在引擎拒绝之前就被结束，这个人会退出登录，哪个服务器上都没有的内容留下，别人看不到，除非本人已经放弃。
+- **退出中途被结束时**，App 在下次启动时继续处理。如果本人已经放弃未发送的内容，就直接完成。否则不带发送再问一次引擎：没有未发送的内容就完成退出；有，就取消这次退出，这个人仍是登录状态，内容都在。
 - **不知道时不下结论**：密钥库没有回应、文件损坏，或服务器还没有说明是谁时，什么都不删除。
 - **服务器结束登录**：它对副本的说明（`copies`、`remove`）与这次结束一起保存，并交给引擎，只由引擎处理。服务器不认识的令牌不说明任何事，也不因此删除内容。
 
@@ -64,12 +65,35 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 |---|---|
 | `copies.list` | `[{space, state, unsent}]` |
 | `copies.set` `{space, keep, sure?}` | 记录之后就回答，不等副本完成。副本可能是某处更改的最后一份、又没有说明 `sure` 时为 `unsent` |
+| `copies.export` `{space}` | 把一个空间中未发送的内容保存为文件，不删除任何内容。关闭窗口时为 `canceled` |
+| `engine.request` `{method, path, headers, body}` | `/device/api/` 下的写入，按引擎给出的原样回答 `{status, headers, body}` |
+| `account.signOut.export` | 只是列出：`account.signOut` 接受 `changes: 'export'` |
 | 事件 `copies.changed` `{space, state}` | 每个有变化的空间一条；已不存在的为 `removed` |
 | `shell.info` 的 `engine` | 引擎所属的 Core 提交 |
 
-尚未列出：用于写入的 `engine.request`，以及各种导出。
+`GET /device/api/…` 由 `Carrier` 以流的形式回答。不作为页面或在框架中给出，请求表明来自其他网站时也不回答。`GET` 和 `HEAD` 以外的方法在这里被拒绝，405：写入要经过桥接。网页视图会自己跳到 `Range` 的开头，所以 `Engine.Part` 表示已经跳过，并原样给出引擎的那一部分。**把 300 到 399 的回答交给网页视图会使 Android 结束 App**，所以这类回答改为 502。
 
-`GET /device/api/…` 由 `Carrier` 以流的形式回答。不作为页面或在框架中给出，请求表明来自其他网站时也不回答。写入由引擎自己拒绝，403。网页视图会自己跳到 `Range` 的开头，所以 `Engine.Part` 表示已经跳过，并原样给出引擎的那一部分。**把 300 到 399 的回答交给网页视图会使 Android 结束 App**，所以这类回答改为 502。
+## 写入
+
+- **只有 App 自己地址的主框架**能使用桥接的这个调用，而且只接受 `/device/api/` 下的路径和用于写入的方法。
+- **分块传送。** `bridge.js` 把正文变成字节，先发出调用，再以每条 45,000 字节的消息发送。App 一次只拼接一个正文；页面在它之后发送下一个的各块，不等回答。很长的回答也分段返回。
+- **上限：** 一个正文 16 MiB，传送中的全部内容 32 MiB，同时 32 个请求；超过时为 `denied` 或 `failed`。Core 自己对页面的限制更低，它的回答（413）会原样返回。
+- **有了回答，就表示已写入磁盘。** 如果 App 在此之前被结束，网页得不到回答，空间中的页面是完整的旧内容或完整的新内容。
+- **日期**：新页面名称和 `created` 中的日期是设备的日期。页面会发送与 UTC 的时差（`tz`），引擎据此计算。Go 自己的本地时间在 Android 上是 UTC，这些地方都不使用它。保存的文件的名称在 Kotlin 中按设备时区生成。
+
+## 有未发送内容时退出登录
+
+| `changes` | 结果 |
+|---|---|
+| 没有，或 `send` | 引擎发送能发送的内容。仍有剩余时为 `unsent`，一切保持原样。现在无法发送时，引擎只说明这一点（`offline`、`paused`），所以 App 会不带发送再问一次 |
+| `export` | 先保存文件，再删除副本。没有保存就关闭窗口：`canceled`，一切保持原样。期间不能写入 |
+| `discard` | 放弃这些内容。引擎打不开时也有效；现在无法删除的，以后启动时删除 |
+
+引擎出错（`failed`、`disk_full`）时，以 `failed` 拒绝退出；已知有未发送的内容，或无法得知有没有时，以 `unsent` 拒绝。这时只有 `discard` 能继续。
+
+- **一个压缩包**，`<空间> <日期> <时间>.zip`，通过系统自己的保存窗口（`ACTION_CREATE_DOCUMENT`）保存，每个空间一个文件夹。没有采用让人选择文件夹的方式：Android 不允许选择“下载”文件夹本身，许多云服务也不提供。
+- **删除之前先检查：** App 读回压缩包，与写入的内容比较。不一致时删除该文件，并拒绝退出。
+- **引擎在删除时写出的内容**（在压缩包之后才出现的）留在 `noBackupFilesDir/engine-files/left`。App 每次回到前台都会显示消息，提供保存，直到保存为止。当时使用 App 的人都会看到这条消息。
 
 ## 日志
 
@@ -81,4 +105,4 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 cd engine && GOWORK=off go test -race ./bind     # 先运行 scripts/engine.sh，由它取得 Core
 ```
 
-App 一侧的测试在 `EngineKeeperTest` 和 `EngineRequestTest` 中；在模拟器上试过的内容见 [`checks.zh-CN.md`](checks.zh-CN.md#引擎)。
+App 一侧的测试在 `EngineKeeperTest`、`CallTest`、`SigningOutTest` 和 `EngineRequestTest` 中，页面一侧的在 `tools/unit/writes.test.mjs` 中；在模拟器上试过的内容见 [`checks.zh-CN.md`](checks.zh-CN.md#引擎)。

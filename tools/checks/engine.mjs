@@ -1,7 +1,7 @@
 // The spaces that are kept on this device, against PetalBook's own server on this computer (docs/checks.md): engine.mjs <check>…, with
 // what signin.mjs is given; CHECK_PORT, the third of tools/dev-server/server.mjs; and PLACES, a JSON file {name: {space, page, second, file}}: for each
-// account a space that is theirs alone, a page of more than 500 KB in it, another one, and the path of an attachment of 700,000 bytes. The page has no switch for a kept
-// space in this build: what it would ask is asked in its name. DELETE_SPACE, for `held`: a command that deletes the space it is given there, with Ann's password on its input.
+// account a space that is theirs alone, a page of more than 500 KB in it, another one, and the path of an attachment of 700,000 bytes. What the page's interface
+// would ask is asked in its name; writing is in writes.mjs. DELETE_SPACE, for `held`: a command that deletes the space it is given there, with Ann's password on its input.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { APP } from './lib.mjs'
@@ -62,7 +62,7 @@ const checks = {
     note('written', await ask(pageOf('ann'), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' }))
     note('elsewhere', { device: await ask('/device'), other: await ask('/device/x'), up: await ask('/device/api/%2e%2e/x'), twice: await ask('/device/api//spaces'), of: await ask(`/device/api/spaces/${places.bob.space}`) })
     note('a frame', { shown: await run(async (path) => { const f = document.createElement('iframe'); f.src = path; document.body.append(f); await new Promise((r) => { f.onload = r; setTimeout(r, 3000) }); let text = null; try { text = f.contentDocument?.body?.innerText.slice(0, 60) } catch {} f.remove(); return text }, pageOf('ann')) })
-    note('calls', { no: await call('copies.set', { space: 5 }), export: await call('copies.export', { space: places.ann.space }), request: await call('engine.request', {}), signOut: await call('account.signOut', { changes: 'export' }) })
+    note('calls', { no: await call('copies.set', { space: 5 }), export: await call('copies.export', { space: 5 }), request: await call('engine.request', {}), signOut: await call('account.signOut', { changes: 'all' }) })
   },
   /** No network: a new start, and the pages are there. */
   async offline() {
@@ -113,7 +113,8 @@ const checks = {
   },
   /** Somebody else on the same device: after a sign-out, and in the place of one whose sign-in the server has ended. */
   async other() {
-    as('ann'); await signIn(); await keep('ann'); await before.out(); as('bob'); await signIn(); await open()
+    // By the call: on a first start the interface has a sheet of its own over the button.
+    as('ann'); await signIn(); await keep('ann'); await leave(); await sleep(4000); as('bob'); await signIn(); await open()
     note('bob after ann', { list: await list(), hers: await get(pageOf('ann')), files: files(), persons: persons(), word: finds('heliotrope of ann') }); await keep('bob')
     note('his own', { status: (await get(pageOf('bob'))).status }); await before.out()
   },

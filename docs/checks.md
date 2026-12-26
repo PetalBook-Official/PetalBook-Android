@@ -2,8 +2,8 @@
 
 [简体中文](checks.zh-CN.md)
 
-On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. Tried with the Core commit in `core.json`
-(`14e8bf2a`) and packages made with Gradle: the windows of all sizes, the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
+On emulators with software drawing, with Core's sample data. Nothing was tried on a real phone. The bar as it is now, a capsule, was looked at with Core `66072cdc`, the commit in `core.json`:
+[The capsule](#the-capsule). What is said of the bar everywhere else was seen before it had that shape. Tried with Core `14e8bf2a` and packages made with Gradle: the windows of all sizes, the bar with its page, back, once and twice at once, a tap while a page slides in, and the icon of the
 downloads. With `8b79bdf2`: three backs at once, a page that is busy, back right after a page was opened, and the lists with the keyboard. The answers that are late, missing or `stayed` were tried with `845ceeb3`, which is the same in
 both; the measures under [With the finger](#with-the-finger) and the rest with the commits before it.
 
@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 375, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 406, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -24,6 +24,25 @@ Packages made with Gradle were looked at again on Android 17 (WebView 149) and A
 a document, both light and dark, and the keyboard; on Android 17 also the icon, turned, unfolded, a low window, density,
 text size and language, and later back, with the finger and without. The rest below was seen before that, with the code compiled without Gradle and without the small
 changes lint asked for.
+
+## The capsule
+
+With Core `66072cdc` and a debug package made with Gradle, on one emulator: Android 17 (API 37.2), WebView 149, 1080 px wide at 420 dpi, on a busy computer.
+`tools/checks/capsule.mjs` for the second and third row, presses and pictures for the rest.
+
+| What | Result |
+|---|---|
+| Home, light and dark, with gestures | The chosen entry begins 53 px from the left edge and the last ends 53 px from the right one. `insets.bottom` is 104: the system's 24 and 80 for the bar. The page does not move sideways |
+| A language written from the right, also turned with the three buttons at 320 dp | The same place, with the entries the other way round |
+| A press beside the capsule, three places | The page's |
+| With the three-button bar | The capsule stands above the buttons, `insets.bottom` is 128 |
+| Windows of 320 and 701 dp | At 320 dp all five names fit; at 701 dp the capsule is 480 dp wide and in the middle. `insets.bottom` is 104 and 112 |
+| A window of 841 dp, a document | No bar; `insets.bottom` is the system's alone |
+| Back from Notifications and from Me, by the key and by the finger | Home, with the app in front and Home chosen |
+| Back at Home, by the key and by the finger | The app goes to the background, and is at Home when it is opened again |
+| Back from the settings and from a note, by the finger | The page before |
+| Android 11, WebView 140 to 148, a real phone, a screen with round corners | **Not tested** with the capsule; the place at round corners is held by `BarPlaceTest` alone |
+| Films of the capsule: with its page, in the search, with the keyboard, the chosen entry as it changes | **Not tested** |
 
 ## On emulators
 

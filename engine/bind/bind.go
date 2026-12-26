@@ -56,7 +56,8 @@ type options struct {
 	Engine  string `json:"engine"`  // Core's commit
 	Bridge  int    `json:"bridge"`
 	Metered bool   `json:"metered"`
-	Temp    string `json:"temp"` // a folder of the app's: Go takes one that no app may write to
+	Writes  bool   `json:"writes"` // phone.Options.Writes
+	Temp    string `json:"temp"`   // a folder of the app's: Go takes one that no app may write to
 }
 
 // fault is an error as the app gets it: a word, and never what Core says, which
@@ -105,8 +106,7 @@ func word(err error) string {
 // Engine is an account that is open.
 type Engine struct{ e *phone.Engine }
 
-// Open opens the account, or makes it. It asks no server. Spaces can only be read
-// (phone.Options.Writes is off).
+// Open opens the account, or makes it. It asks no server.
 func Open(with string, app App) (*Engine, error) {
 	var o options
 	if err := json.Unmarshal([]byte(with), &o); err != nil {
@@ -116,7 +116,7 @@ func Open(with string, app App) (*Engine, error) {
 		return nil, fault("failed")
 	}
 	log := slog.New(logger{app: app})
-	e, err := phone.Open(context.Background(), phone.Options{Dir: o.Dir, Origin: o.Origin, Person: o.Person, Device: o.Device, Metered: o.Metered,
+	e, err := phone.Open(context.Background(), phone.Options{Dir: o.Dir, Origin: o.Origin, Person: o.Person, Device: o.Device, Metered: o.Metered, Writes: o.Writes,
 		Host: host{app}, Transport: transport{app}, Changed: app.Changed, Logger: log,
 		Client: copies.Client{Platform: "android", Version: o.Version, OS: "android", Bridge: o.Bridge, Engine: o.Engine}})
 	if err != nil {
@@ -163,17 +163,17 @@ func (e *Engine) Close() error { return faultOf(e.e.Close(context.Background()))
 // Open of any account, or with Forget.
 var errLeft = errors.New("not all files of the account are deleted yet")
 
-var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "discard": copies.DiscardThem}
+var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "export": copies.ExportFirst, "discard": copies.DiscardThem}
 
 // SignOut deletes what is kept of the account (phone.SignOut), and closes the
-// engine. how is one of ways. After "left" the account is gone too; after any
+// engine. how is one of ways, and exportTo a new folder for "export". After "left" the account is gone too; after any
 // other error nothing was deleted, and the engine goes on.
-func (e *Engine) SignOut(how string) error {
+func (e *Engine) SignOut(how, exportTo string) error {
 	way, ok := ways[how]
 	if !ok {
 		return fault("failed")
 	}
-	err := e.e.SignOut(context.Background(), way, "")
+	err := e.e.SignOut(context.Background(), way, exportTo)
 	if err != nil && !errors.Is(err, phone.ErrClosed) && e.isOver() {
 		err = errors.Join(errLeft, err)
 	}
@@ -190,12 +190,12 @@ func (e *Engine) isOver() bool {
 }
 
 // Forget is SignOut for an account that is not open.
-func Forget(dir, origin, person, how string) error {
+func Forget(dir, origin, person, how, exportTo string) error {
 	way, ok := ways[how]
 	if !ok {
 		return fault("failed")
 	}
-	return faultOf(phone.Forget(context.Background(), dir, origin, person, way, ""))
+	return faultOf(phone.Forget(context.Background(), dir, origin, person, way, exportTo))
 }
 
 // Keep keeps a space of the server on the device from now on.
@@ -212,20 +212,28 @@ func (e *Engine) Drop(space string, sure bool) error {
 	return nil
 }
 
+// Export writes what of a copy is only on this device to a new folder, and deletes
+// nothing (phone.Export).
+func (e *Engine) Export(id, dir string) error {
+	return faultOf(e.e.Export(context.Background(), id, dir))
+}
+
 // State is what there is to say of the copies, as JSON: {"spaces": [{"id",
-// "space", "state", "unsent", "all"}]}. All is the rest of it, to see whether
+// "space", "name", "state", "unsent", "aside", "all"}]}. All is the rest of it, to see whether
 // anything changed.
 func (e *Engine) State() string {
 	type space struct {
 		ID     string           `json:"id"`
 		Space  string           `json:"space"`
+		Name   string           `json:"name"`
 		State  string           `json:"state"`
 		Unsent int              `json:"unsent"`
+		Aside  int              `json:"aside"`
 		All    phone.SpaceState `json:"all"`
 	}
 	spaces := []space{}
 	for _, s := range e.e.State().Spaces {
-		spaces = append(spaces, space{s.ID, s.Space, s.State, s.Unsent, s})
+		spaces = append(spaces, space{s.ID, s.Space, s.Name, s.State, s.Unsent, s.Aside, s})
 	}
 	return encode(map[string]any{"spaces": spaces})
 }
@@ -249,9 +257,10 @@ type Answer struct {
 	body   io.ReadCloser
 }
 
-// Handle answers a request of the page that has no body. header is JSON.
-func (e *Engine) Handle(method, path, header string) (*Answer, error) {
-	r := phone.Request{Method: method, Path: path}
+// Handle answers a request of the page. header is JSON, body all of it. After an
+// error a write may have been made or not.
+func (e *Engine) Handle(method, path, header string, body []byte) (*Answer, error) {
+	r := phone.Request{Method: method, Path: path, Body: body}
 	if err := json.Unmarshal([]byte(header), &r.Header); err != nil {
 		return nil, fault("failed")
 	}

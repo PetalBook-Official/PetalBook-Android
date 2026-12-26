@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 406, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 424, all passed; and 19 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 9.3 MB (9,255,579 bytes), signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.7 MB (5,693,509 bytes), unsigned; nothing of the test server is in it |
@@ -463,8 +463,8 @@ being repaired there.
 
 ### The colors of the palette
 
-With Core `9bae1fe5`, which is the commit in `core.json` here. **Nothing of it was tried on an emulator or a phone yet**: what is below is
-what the unit tests hold, and what `tools/checks/palette.mjs` is to film on Android 17 and Android 11.
+With Core `66072cdc`. The first rows are what the unit tests hold; the later ones were seen on one emulator, Android 17 (API 37.2) with WebView 149, on a busy
+computer, by `tools/checks/palette.mjs` and in single pictures. "Two others" are the first two palettes the settings offered beside the default.
 
 | What | Result |
 |---|---|
@@ -474,10 +474,14 @@ what the unit tests hold, and what `tools/checks/palette.mjs` is to film on Andr
 | Light or dark by `theme.set` and the system (`LookTest`) | The form that was chosen; with `system` the system's |
 | A change: its time, the way of each color, from light to dark, turned round halfway, the system's animations off (`LookTest`) | 200 ms, `ease-out`, every color between the two from the first picture to the last; from where it is; at once |
 | Names, icons and the count on the bar in the default palette (`BottomBarTest`) | At least 4.5:1, and 3:1 for the count's ground. Other palettes are Core's to hold (`appColors.test.ts`), by pairs of its own |
-| Unit tests in all | 383, all passed. What is kept is written and read by Android (`KeptLook`), which no unit test reaches |
-| On a device: a palette pressed in the settings, the bar and the page together, a start after the app was stopped, light and dark, default, Nord and Gruvbox, animations off, a wrong message | **Not tested** |
-| Whether the app's change begins in the same picture as the page's | **Not tested** |
-| The start screen with another palette than the default | **Not tested.** It cannot follow ([shell.md](shell.md#light-and-dark-and-the-palette)): one change of the ground is expected where the app's first frame takes its place |
+| Unit tests in all | 424, all passed. What is kept is written and read by Android (`KeptLook`), which no unit test reaches |
+| The default palette and two others, light and dark, pressed in the settings | The twenty colors that the page says are kept, and the page and the edges have them |
+| Home with each of them, light and dark | Capsule, chosen entry, count and the ground behind have the palette's colors, the icons of the status bar can be read |
+| The app stopped and started again with another palette than the default | The start is magenta as ever; then the page and the bar are in the palette, without a choice being made again |
+| The system from light to dark and back, and the system's animations off | The right form each time; with the animations off the page and the app take the new colors |
+| Seven wrong messages, light and dark | `denied` each time, and what is kept is the same as before |
+| Whether the app's change begins in the same picture as the page's, and whether anything flashes at the end of the start | **Not tested:** the films were made and not looked through |
+| Android 11, WebView 140 to 148, a real phone | **Not tested** |
 | After a sign-out, and with somebody else signed in | **Not tested** |
 
 ## The engine, before it is in the app

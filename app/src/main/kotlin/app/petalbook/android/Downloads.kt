@@ -27,8 +27,11 @@ class Downloads private constructor(private val context: Context) {
     private val jobs = mutableMapOf<Int, Job>()
     private var last = 0
 
-    var list = emptyList<Download>()
-        private set
+    private val owned = OwnedDownloads()
+    /** Of whomever. */
+    private var all by owned::all
+    /** Of the person who is there: nothing else is ever shown or spoken of. */
+    val list get() = owned.shown
 
     /** The window that hears of it. */
     var hearer: Any? = null
@@ -41,14 +44,14 @@ class Downloads private constructor(private val context: Context) {
 
     init {
         // A file is published before that is written down, so it may be there although the list says that it was still coming.
-        list = Json.list(kept.getString(LIST, null) ?: "[]").orEmpty().mapNotNull {
+        all = Json.list(kept.getString(LIST, null) ?: "[]").orEmpty().mapNotNull {
             @Suppress("UNCHECKED_CAST")
             val one = (it as? Map<String, Any?>)?.let(Download::of) ?: return@mapNotNull null
             if (one.state != Download.State.RUNNING) return@mapNotNull one
             val name = one.file?.let { file -> Saved.name(context.contentResolver, Uri.parse(file)) }
             if (name != null) one.copy(state = Download.State.DONE, name = name) else one.copy(state = Download.State.FAILED, why = Download.Why.STOPPED, file = null)
         }
-        last = list.maxOfOrNull { it.id } ?: 0
+        last = all.maxOfOrNull { it.id } ?: 0
         Saved.dropUnfinished(context.contentResolver, context.packageName)
         keep()
     }
@@ -100,7 +103,7 @@ class Downloads private constructor(private val context: Context) {
         val own = origin.own(url) ?: throw Refusal.denied()
         val path = Uri.parse(own).path ?: "/"
         if (Route.of(path) != Route.Server || Elsewhere.isWay(path)) throw Refusal.denied()
-        val id = add(Download(++last, FileName.of(null, wished, path), own))
+        val id = add(Download(++last, FileName.of(null, wished, path), own, of = owned.who?.key, user = owned.who?.user))
         start(id, own, wished)
     }
 
@@ -186,7 +189,7 @@ class Downloads private constructor(private val context: Context) {
     fun begin(name: String, type: String, size: Long): Int {
         val clean = FileName.of(null, name, null)
         val known = Answer.type(clean, type, ::typeOf)
-        val id = add(Download(++last, clean, type = known, size = size))
+        val id = add(Download(++last, clean, type = known, size = size, of = owned.who?.key, user = owned.who?.user))
         val job = Job(id).also { jobs[id] = it }
         try {
             val file = Saved.make(context.contentResolver, clean, known)
@@ -210,17 +213,17 @@ class Downloads private constructor(private val context: Context) {
 
     fun end(id: Int, isWhole: Boolean) {
         val job = ofPage(id)
-        val one = list.first { it.id == id }
+        val one = all.first { it.id == id }
         if (!isWhole || one.got != one.size) return fail(job, Download.Why.REFUSED)
         job.isGiven = true
         // The disk may be slow, and this is the main thread.
         finishing.execute { try { finish(job, one.got) } catch (e: IOException) { fail(job, why(e) ?: Download.Why.REFUSED) } }
     }
 
-    private fun ofPage(id: Int) = jobs[id]?.takeIf { !it.isGiven && list.any { one -> one.id == id && one.url == null } } ?: throw Refusal.denied()
+    private fun ofPage(id: Int) = jobs[id]?.takeIf { !it.isGiven && all.any { one -> one.id == id && one.url == null } } ?: throw Refusal.denied()
 
     /** The page is gone, and with it what it was still giving. */
-    fun pageGone() = list.filter { it.url == null }.forEach { one -> jobs[one.id]?.takeIf { !it.isGiven }?.let { fail(it, Download.Why.STOPPED) } }
+    fun pageGone() = all.filter { it.url == null }.forEach { one -> jobs[one.id]?.takeIf { !it.isGiven }?.let { fail(it, Download.Why.STOPPED) } }
 
     // ---- The list
 
@@ -237,41 +240,56 @@ class Downloads private constructor(private val context: Context) {
     }
 
     /** From the list alone: the file stays. */
-    fun forget(id: Int) = set(list.filter { it.id != id })
-    fun forgetEnded() = set(list.filter { it.state == Download.State.RUNNING })
+    fun forget(id: Int) = set(all.filter { it.id != id })
+    fun forgetEnded() = set(all.filter { it.state == Download.State.RUNNING || it !in list })
 
     /** The person has looked at the list. */
     fun seen() {
-        if (list.any { !it.isSeen && it.state != Download.State.RUNNING }) set(list.map { if (it.state == Download.State.RUNNING) it else it.copy(isSeen = true) })
+        if (list.any { !it.isSeen && it.state != Download.State.RUNNING }) set(all.map { if (it.state == Download.State.RUNNING || it !in list) it else it.copy(isSeen = true) })
     }
 
     /** The person has signed out. What is still coming goes, and so does the list; what they saved is theirs and stays. */
     fun clear() {
         jobs.values.forEach { it.stop() }
         jobs.clear()
-        list = emptyList()
+        all = emptyList()
+        keep(isSure = true)
+        changed()
+    }
+
+    /** Who is there now. What is of nobody or of somebody else is hidden, and goes on: they may be back. */
+    fun isThere(who: Who?) {
+        if (who == owned.who) return
+        owned.isThere(who)
+        keep()
+        changed()
+    }
+
+    /** It is somebody else for sure: what the ones before were still saving ends, and their list goes. */
+    fun dropOthers() {
+        owned.dropOthers().forEach { jobs.remove(it.id)?.stop() }
         keep(isSure = true)
         changed()
     }
 
     private fun add(one: Download): Int {
         val ended = list.filter { it.state != Download.State.RUNNING }.take(MOST - 1)
-        set(listOf(one) + list.filter { it.state == Download.State.RUNNING || it in ended })
-        begins(one)
+        set(listOf(one) + all.filter { it.state == Download.State.RUNNING || it in ended || it !in list })
+        if (one in list) begins(one)
         return one.id
     }
 
-    private fun change(id: Int, isWritten: Boolean = true, change: (Download) -> Download) = set(list.map { if (it.id == id) change(it) else it }, isWritten)
+    private fun change(id: Int, isWritten: Boolean = true, change: (Download) -> Download) = set(all.map { if (it.id == id) change(it) else it }, isWritten)
 
     private fun set(new: List<Download>, isWritten: Boolean = true) {
-        list = new
+        all = new
         if (isWritten) keep()
         changed()
     }
 
     @SuppressLint("ApplySharedPref", "UseKtx") // At a sign-out the app may be ended the next moment.
     private fun keep(isSure: Boolean = false) {
-        val edit = kept.edit().putString(LIST, Json.text(list.map(Download::toMap)))
+        val edit = kept.edit().putString(LIST, Json.text(all.map(Download::toMap)))
         if (isSure) edit.commit() else edit.apply()
     }
 

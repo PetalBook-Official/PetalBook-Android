@@ -49,6 +49,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         /** Whether small writes of a sign-in are the app's to send. */
         fun carries(carries: Boolean)
         fun changed(user: String?)
+        /** Who is there now, perhaps the same as before. Null: it cannot be said. Called in order. */
+        fun isThere(who: Who?)
         /** What somebody else has stored in the page goes, but for text that no server has. [by]: the device it is now. Said again until [Account.cleared]. */
         fun clears(whose: String, by: String)
         /** The page's session is another one of the same person's. Called at once, on whatever thread it is. */
@@ -84,6 +86,21 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
 
     /** The page's session, where it is neither the app's nor of a sign-in: one from before the app had its own. */
     fun ownSession() = jar.session?.takeIf { session -> SigningOut.markOf(session).let { it != entered && it != made.mark } }
+
+    /** Without asking the server. Null: a sign-in is not finished, or the keystore does not answer. */
+    private fun who(): Who? {
+        if (isBetween) return null
+        if (ownSession() != null) return Who(Who.OWN)
+        val held = try { account.held() } catch (_: IOException) { return null }
+        if (held.refresh == null) return if (held.isLost) null else Who(Who.NOBODY)
+        return Who(held.device ?: return null, held.user, held.user != null && (held.leftover == null || held.leftover == held.user), account.turn)
+    }
+
+    /** Says who is there. Not on the main thread: it reads the credential. */
+    fun tellWho() = synchronized(account.lock) { hearer?.isThere(who()) }
+
+    /** Says it before anything that follows from [work] is heard of. */
+    private fun <T> telling(work: () -> T): T = try { work() } finally { tellWho() }
 
     // ---- Beginning
 
@@ -161,7 +178,10 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             }
             answer.cookies.forEach(jar::set)
         }
-        if (answer.cookies.isNotEmpty()) jar.keep()
+        if (answer.cookies.isNotEmpty()) {
+            jar.keep()
+            tellWho()
+        }
         return answer
     }
 
@@ -175,7 +195,9 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     // ---- The end of it
 
     /** `signin.finish`. */
-    fun finish(): Map<String, Any?> {
+    fun finish(): Map<String, Any?> = telling { ends() }
+
+    private fun ends(): Map<String, Any?> {
         if (!settled()) return failed(null)
         val now = attempt
         if (now == null || !now.isAdopted && (now.session == null || now.session != jar.session)) {
@@ -233,6 +255,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         if (isBetween || ownSession() != null) return
         // While the end of a sign-in is open, the credential must not be used.
         if (lost == null && account.isSignedIn && account.user == null) account.identify()
+        tellWho()
         val held = try { account.held() } catch (_: IOException) { return }
         if (held.refresh != null && held.device != null && held.user != null && held.leftover != null && held.leftover != held.user) hearer?.clears(held.leftover, held.device)
     }
@@ -319,7 +342,9 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     // ---- Renewing
 
     /** `account.renew`: `ok`, `ended` or `offline`. */
-    fun renew(): String {
+    fun renew(): String = telling { renews() }
+
+    private fun renews(): String {
         if (!settled()) return "offline"
         if (isEntering || isLeaving) return "ended"
         val turn = account.turn
@@ -366,6 +391,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             made.mark = null
             renewAt = null
         }
+        tellWho()
     }
 
     /** Holds back what would put a session into the page while it is being left. */
@@ -387,6 +413,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
             left to session
         }
         jar.keep()
+        tellWho()
         return {
             if (session != null) try {
                 server.json("/api/logout", headers = mapOf("Cookie" to "${Cookie.SESSION}=$session", "Origin" to server.origin) + left?.let { mapOf(SECRET to it.secret) }.orEmpty())
@@ -395,7 +422,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     }
 
     /** Ends what the server could not be told of. */
-    fun settle() { settled() }
+    fun settle() = telling { settled(); Unit }
 
     // ---- A provider, in the system's browser
 

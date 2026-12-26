@@ -2,6 +2,7 @@ package app.petalbook.android
 
 import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OfPersonTest {
@@ -15,7 +16,9 @@ class OfPersonTest {
     private val ofPerson = OfPerson.entries.flatMap { it.fields.toList() }
 
     private val gone = mutableListOf<OfPerson>()
-    private val forgetting = Forgetting { gone += it }
+    private val shown = mutableListOf<Who?>()
+    private val forgetting = Forgetting({ shown += it }) { gone += it }
+    private val ann = Who("d1", "u1", isAlone = true)
 
     @Test fun somebodyElseOnThePageThatStaysSeesNothingOfTheOneBefore() {
         forgetting.somebodyElse()
@@ -25,6 +28,52 @@ class OfPersonTest {
     @Test fun withASignOutAllGoes() {
         forgetting.signedOut()
         assertEquals(OfPerson.entries, gone)
+    }
+
+    private val passing = OfPerson.entries - OfPerson.CHOICE - OfPerson.DOWNLOADS
+
+    @Test fun atTheSignInNothingOfTheOneBeforeIsShown() {
+        forgetting.isAt("/s/default")
+        forgetting.isThere(ann)
+        gone.clear()
+        forgetting.isAt("/login")
+        assertEquals(passing, gone)
+        assertNull(shown.last())
+        // Their sign-in may still be there, and what is open to all says nothing.
+        forgetting.isThere(ann)
+        forgetting.isAt("/rules")
+        forgetting.isAt("/register/confirm")
+        assertNull(shown.last())
+        // The same person is back.
+        forgetting.isAt("/s/default")
+        assertEquals(ann, shown.last())
+    }
+
+    @Test fun whoeverSignsInIsShownTheirsOnceTheSignInIsGone() {
+        forgetting.isThere(ann)
+        forgetting.isAt("/login")
+        val bob = Who("d2", turn = 1)
+        forgetting.isThere(null)
+        forgetting.isThere(bob)
+        assertNull(shown.last())
+        forgetting.isAt("/l/x")
+        assertEquals(bob, shown.last())
+        // Who that is may be heard late: by then the message and the open list are theirs.
+        gone.clear()
+        forgetting.isThere(bob.copy(user = "u2"))
+        assertEquals("u2", shown.last()?.user)
+        assertEquals(emptyList<OfPerson>(), gone)
+    }
+
+    @Test fun whereItCannotBeSaidWhoIsThereNothingIsShown() {
+        forgetting.isAt("/s/default")
+        forgetting.isThere(ann)
+        gone.clear()
+        forgetting.isThere(null)
+        assertNull(shown.last())
+        assertEquals(passing, gone)
+        forgetting.isThere(ann)
+        assertEquals(ann, shown.last())
     }
 
     @Test fun aNewFieldOfTheWindowIsEitherOfThePersonOrHoldsNothingOfThem() =

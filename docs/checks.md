@@ -504,6 +504,8 @@ Android 17 (API 37.2), WebView 149; the rows marked with * also on Android 11, W
 | Signed out * | No file in `no_backup/engine`, nobody remembered, none of the pages' text in the app's files outside the web view's folder; `/device/api` 404 |
 | Signed out without a network; and while the server does not answer the copy's request | The same. The second took 0.1 s |
 | Ended 0, 40, 150 and 400 ms after a sign-out was asked for | The same after the next start |
+| Ended 1.2 s after it, while the server did not answer the engine | The same, on Android 17 alone. Before the request was on the disk first, the app opened signed in, without the copies |
+| A kept space deleted on the server, then a sign-out with `changes: 'send'`, with a network and without | `unsent` both times, and all is as it was: the copy is read, `copies.list` says `readonly` with 0 unsent. With `discard` nothing is left. Android 17 alone |
 | Another person after a sign-out | No space, 404 for hers, no text of hers |
 | The server ends her sign-in | The copy stays on the disk and is not given to the page. Another person signs in: it is gone |
 | The log, all of it, and the app's own files after a sign-in, a copy and a pause | None of the tokens, sessions and codes that had passed. The web view's folder was not looked at |

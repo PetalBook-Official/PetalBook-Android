@@ -1,13 +1,15 @@
 // The spaces that are kept on this device, against PetalBook's own server on this computer (docs/checks.md): engine.mjs <check>…, with
 // what signin.mjs is given; CHECK_PORT, the third of tools/dev-server/server.mjs; and PLACES, a JSON file {name: {space, page, second, file}}: for each
 // account a space that is theirs alone, a page of more than 500 KB in it, another one, and the path of an attachment of 700,000 bytes. The page has no switch for a kept
-// space in this build: what it would ask is asked in its name.
+// space in this build: what it would ask is asked in its name. DELETE_SPACE, for `held`: a command that deletes the space it is given there, with Ann's password on its input.
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { APP } from './lib.mjs'
 import { as, away, checks as before, endSessions, kill, note, now, open, sh, shot, signIn as enters, sleep, step } from './signin.mjs'
 
 /** The server takes few sign-ins a minute, and ten new devices of a person a day: then its data is made anew. */
 const signIn = () => enters().catch(async () => { await sleep(61_000); await enters() })
+const accounts = JSON.parse(readFileSync(process.env.ACCOUNTS, 'utf8'))
 const places = JSON.parse(readFileSync(process.env.PLACES, 'utf8'))
 const run = (f, ...a) => now().run(f, ...a)
 const direct = (path) => fetch(`http://127.0.0.1:${process.env.CHECK_PORT}${path}`).then((r) => r.text())
@@ -135,6 +137,26 @@ const checks = {
       note('ended in a sign-out', { wait, at: await run(() => location.pathname), files: files(), persons: persons(), signedIn: await run(async () => !!(await (await fetch('/api/session')).json()).user) })
     }
   },
+}
+/** Of the next start, after the app was ended. */
+const afterwards = async () => { await open(); await sleep(6000); return { at: await run(() => location.pathname), files: files(), persons: persons(), signedIn: await run(async () => !!(await (await fetch('/api/session')).json()).user) } }
+/** Ended in a sign-out while the engine waits for a server that does not answer it. */
+checks.cutStalled = async () => {
+  as('ann'); await signIn(); await keep('ann'); const held = (how) => direct(`/api/check/hold?path=/api/app/copies/${places.ann.space}&hold=${how}`)
+  await held('before'); void run(() => { petalbookShell.call('account.signOut', { keep: false, changes: 'send' }) }).catch(() => {}); await sleep(1200)
+  const at = step(); kill(); await sleep(1000); await held('no'); note('ended while the server says nothing', { at, wanted: wanted(), ...(await afterwards()), then: step() })
+}
+const wanted = () => /"wanted">(\w+)</.exec(sh(`run-as ${APP} cat shared_prefs/sign-in.xml`))?.[1] ?? 'none'
+/** The space is deleted on the server, and its copy is held: refused with a network and without, until it is given up. The space is gone after it. */
+checks.held = async () => {
+  as('ann'); await signIn(); await keep('ann')
+  note('deleted on the server', { said: execFileSync('sh', ['-c', `${process.env.DELETE_SPACE} ${places.ann.space}`], { input: accounts.ann.password + '\n' }).toString().trim() })
+  sh('input keyevent 3'); await sleep(1000); sh(`am start -n ${APP}/.MainActivity`); await until('held', async () => (await list())?.some((s) => s.state === 'readonly'), 30_000)
+  const out = (changes) => call('account.signOut', { keep: false, changes })
+  note('with a network', { list: await list(), said: await out('send'), files: files() })
+  away(true); await sleep(8000); const said = await out('send'); await sleep(1000)
+  note('without', { said, wanted: wanted(), step: step(), files: files(), persons: persons(), page: (await get(pageOf('ann'))).status })
+  const gone = await out('discard'); await sleep(5000); note('given up', { gone, files: files(), persons: persons(), word: finds('heliotrope of ann') }); away(false)
 }
 for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message }); shot(`failed-${name}`); break }
 process.exit(0)

@@ -435,7 +435,7 @@ keeps the session until it expires. Unsent text stays.
 ### Signing out
 
 The page asks its own questions first, about text that was not sent among them, and nothing is cleared before it has the answer: a person who cancels loses nothing. Then it calls `account.signOut`.
-First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost.
+First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app goes on with it.
 The app is signed out at once, **with a network or without:** the refresh token stays in the encrypted file only to be revoked, and goes when the server has heard of it. That is tried at once, at each start and when a network comes. In a sign-in that is not finished it ends that
 alone; who was signed in before stays so. Signing out in the very moment in which a sign-in is completed ends that sign-in.
 

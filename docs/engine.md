@@ -48,10 +48,11 @@ The same sources give the same bytes, in whatever folder they are built: Go, the
 One engine is open at a time, that of whoever is signed in to the app; its data are in `noBackupFilesDir/engine`, in a folder for each person. They are in no backup and go to no other device.
 
 - **The page gets answers only from the engine of the person whose page it is.** While a sign-in is not finished, while it cannot be said who is there, during a sign-out, and with a session of the page's own, there is none: 404.
-- **Another person signs in:** the copies of the one before are deleted, before the new engine opens. What of them the server does not have would stay, unseen, until its owner is back; there is no such thing while nothing can be written.
-- **Signing out** deletes the copies first, before the sign-in itself ends, with a network or without. If something would be lost it is refused with `unsent`, and all is as it was, unless the page has said `changes: 'discard'`. An engine that is broken in any other way holds
+- **Another person signs in:** the copies of the one before are deleted, before the new engine opens. What of them is on no server stays, unseen, until its owner is back. There is such a thing while nothing can be written too: a copy whose space the server does not have any more, which Core holds for 30 days, and files kept beside a copy.
+- **Signing out** deletes the copies first, before the sign-in itself ends, with a network or without. If something would be lost it is refused with `unsent`, and all is as it was, unless the page has said `changes: 'discard'`. Where nothing can be sent now, the engine says only that (`offline`, `paused`), so the app asks it again without sending, and refuses for what is held too. An engine that is broken in any other way holds
   nobody: the sign-out goes on, and what is left is deleted later.
-- **The app remembers who has a folder** until it is deleted. If it is ended in the middle, the next start goes on.
+- **The app remembers who has a folder** until all of it is deleted, also where a file could not be deleted at the sign-out: each start, and each change of who is there, tries again.
+- **Ended in the middle of a sign-out,** the app goes on with it at the next start, from the moment in which it was asked for: the engine may wait some seconds for a server that does not answer. A refusal takes that back. If the app was ended before the engine could refuse, the person is signed out, and what is on no server stays, unseen, unless they had given it up.
 - **Nothing is concluded from not knowing:** a keystore that does not answer, a damaged file, or a person whom the server has not named yet deletes nothing.
 - **The server ends a sign-in:** what it says of the copies (`copies`, `remove`) is kept with the end and passed on to the engine, which alone acts on it. A token that the server does not know says nothing, and nothing is deleted for it.
 

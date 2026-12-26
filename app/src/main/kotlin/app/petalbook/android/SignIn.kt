@@ -65,10 +65,12 @@ class SignIn(
                 SigningOut.Step.entries.firstOrNull { it.name == kept.getString("signing-out", null) } ?: SigningOut.Step.NONE,
                 kept.getString("of", null), kept.getBoolean("deletes", false), kept.getInt("count", 0),
                 SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("takes", null) } ?: SigningOut.Takes.ALL_BUT_TEXTS,
+                SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("wanted", null) }, kept.getBoolean("discards", false),
             )
             // Not `apply`: the app may be ended the next moment.
             @SuppressLint("ApplySharedPref", "UseKtx")
-            set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name).commit() }
+            set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name)
+                .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).commit() }
     })
 
     private fun session() = sessionIn(cookies.getCookie(origin.text))
@@ -126,6 +128,8 @@ class SignIn(
 
     /** At a start. True: a sign-out was cut off after the session had ended, so clear before anything is opened. */
     fun isLeaving(): Boolean {
+        // Not for a window made anew while the app itself is at it.
+        if (!isAsking) signingOut.goesOn(session())
         if (signingOut.step == SigningOut.Step.CLEARING) return true
         if (signingOut.sees(session(), clock.now()) == SigningOut.Todo.CLEAR) return true
         if (signingOut.step == SigningOut.Step.ASKED) watch()
@@ -165,8 +169,12 @@ class SignIn(
             return then(true)
         }
         leaver.execute {
+            // Cut off before the engine had done it, and what is on no server was given up: nobody would be asked about it again.
+            val discards = signingOut.discards
+            if (discards) keeper?.leave(Engine.Changes.DISCARD)
             // After the account was deleted, or a sign-out that was cut off. Otherwise there is nothing left to do.
             try { app.leave(signingOut.takes == SigningOut.Takes.NOTHING) } catch (_: IOException) {}
+            if (discards) keeper?.left()
             tellServer()
             main {
                 cookies.removeAllCookies {
@@ -325,11 +333,17 @@ class SignIn(
                     telling.execute(tell)
                     work { app.settle() }
                 } else {
-                    // Before all else, as it may be refused.
-                    keeper?.leave(changes)
-                    val session = session()
-                    // Then what makes it final: from here on a start of the app goes on with it.
-                    signingOut.begins(session, when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS })
+                    val takes = when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS }
+                    // Before all else, as it may be refused. It may wait for the server for some seconds; from here on a start of the app goes on with it.
+                    keeper?.let {
+                        isAsking = true
+                        signingOut.wants(takes, changes == Engine.Changes.DISCARD)
+                        try { it.leave(changes) } catch (e: Refusal) {
+                            signingOut.isRefused()
+                            throw e
+                        }
+                    }
+                    signingOut.begins(session(), takes)
                     try { app.leave(keep == true) } catch (e: IOException) {
                         signingOut.givesUp()
                         throw e
@@ -339,6 +353,7 @@ class SignIn(
                     main { page() }
                 }
             } catch (_: IOException) { why = Refusal.failed() } catch (e: Refusal) { why = e }
+            isAsking = false
             keeper?.left()
             app.leaves(false)
             main {
@@ -424,6 +439,8 @@ class SignIn(
         private var one: AppSignIn? = null
         private var trips: Outside? = null
         private var engines: EngineKeeper? = null
+        /** A sign-out is under way in this process, and not one that an earlier one was ended in. */
+        @Volatile private var isAsking = false
         private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
         /** Whether the app is to come to the front for this address: an open sign-in has asked for it and goes on with it, or none is open. */
         fun comes(address: String) = trips?.takes(address) == true || late.comes(address, trips, one)

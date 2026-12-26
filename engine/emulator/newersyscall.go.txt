@@ -1,0 +1,40 @@
+//go:build linux && (amd64 || arm64 || loong64 || ppc64le || s390x || riscv64 || 386 || arm)
+
+package libc
+
+import (
+	"runtime"
+
+	"golang.org/x/sys/unix"
+)
+
+// newerSyscall6 makes the call that arm64 has instead of an older one of x86_64.
+// Android's filter for apps lets the older ones through on no device.
+func newerSyscall6(n, a, b, c, d, e, f uintptr) (uintptr, uintptr, unix.Errno) {
+	if runtime.GOARCH == "amd64" {
+		at := ^uintptr(99) // AT_FDCWD
+		switch n {
+		case 2: // open
+			n, a, b, c, d = 257, at, a, b, c
+		case 4: // stat
+			n, a, b, c, d = 262, at, a, b, 0
+		case 6: // lstat
+			n, a, b, c, d = 262, at, a, b, 0x100
+		case 21: // access
+			n, a, b, c = 269, at, a, b
+		case 82: // rename
+			n, a, b, c, d = 264, at, a, at, b
+		case 83: // mkdir
+			n, a, b, c = 258, at, a, b
+		case 84: // rmdir
+			n, a, b, c = 263, at, a, 0x200
+		case 87: // unlink
+			n, a, b, c = 263, at, a, 0
+		case 89: // readlink
+			n, a, b, c, d = 267, at, a, b, c
+		case 90: // chmod
+			n, a, b, c = 268, at, a, b
+		}
+	}
+	return unix.Syscall6(n, a, b, c, d, e, f)
+}

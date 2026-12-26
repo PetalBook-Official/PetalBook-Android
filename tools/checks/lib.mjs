@@ -58,8 +58,11 @@ export async function page(limit = 90_000) {
 
 /** An entry of the app's bar, as the system's own reader finds it. */
 export function entry(name) {
-  sh('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1')
-  const node = [...sh('cat /sdcard/ui.xml').matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => n.includes('class="android.widget.Button"') && new RegExp(`content-desc="${name}`).test(n))
+  // It gives up where the screen does not come to rest. What an earlier one has left is not this screen.
+  let seen = ''
+  for (let i = 0; i < 4 && !seen.includes('<node'); i++) seen = sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml 2>/dev/null || true')
+  if (!seen.includes('<node')) throw new Error('the screen was not read')
+  const node = [...seen.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => n.includes('class="android.widget.Button"') && new RegExp(`content-desc="${name}`).test(n))
   if (!node) return null
   const [a, b, c, d] = /bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]/.exec(node).slice(1).map(Number)
   return { x: (a + c) >> 1, y: (b + d) >> 1, top: b, bottom: d, selected: node.includes('selected="true"'), press: () => sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`) }

@@ -48,6 +48,15 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     /** Still to be seen, until the keyboard has covered it. */
     private var stands = false
 
+    /** The keyboard lies over it: nobody finds it there, a screen reader or a key as little as a finger. */
+    var isCovered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            importantForAccessibility = if (value) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
+            descendantFocusability = if (value) FOCUS_BLOCK_DESCENDANTS else FOCUS_BEFORE_DESCENDANTS
+        }
+
     /** Of the entries, without what is under them. */
     val entriesHeight = dp(HEIGHT)
 
@@ -133,9 +142,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             if (isPageNew()) {
                 step.pictured(now)
                 val start = from ?: before(step.began).also { from = it }
-                path = { BarSlide.at(start, to, it - step.began) }
+                path = { BarSlide.at(start, to, it - step.began, step.pace) }
                 stand(path(now))
-                isOver = now - step.began >= BarSlide.TIME
+                isOver = now - step.began >= step.pace.time
             }
             true
         }
@@ -143,7 +152,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             override fun run() {
                 val now = AnimationUtils.currentAnimationTimeMillis()
                 // (A page that draws nothing more does not keep it.)
-                if (isOver || now - step.began > PageStep.LONGEST) settle() else postOnAnimation(this)
+                if (isOver || now - step.began > step.pace.longest) settle() else postOnAnimation(this)
             }
         }
         slide = next
@@ -247,7 +256,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         }
 
         fun draw() {
-            val active = entry.id == bar.active && !entry.opensOver
+            val active = entry.id == bar.active
             val dimmed = entry.id == NEW && !bar.canCreate
             val unread = if (entry.id == "notifications") bar.unread else 0
             val color = if (active) look.bar.chosen else look.bar.muted

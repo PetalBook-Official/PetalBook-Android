@@ -26,6 +26,8 @@ data class Edges(
     /** What the app keeps free around the page. */
     val padding: Sides,
     val showsBar: Boolean,
+    /** The bar is where it always is, and all of it is under the keyboard. */
+    val isBarCovered: Boolean,
     /** What is under the entries of the bar, inside it. */
     val underBar: Int,
     val insets: Insets,
@@ -55,10 +57,14 @@ data class Edges(
                 narrow && (bar.room ?: barWasShown) -> under + barHeight
                 else -> bars.bottom
             }
+            // It is not pushed up by the keyboard, and goes before one that would leave a part of it in view.
+            val isCovered = typing && window.keyboard >= under + barHeight
+            val showsBar = bar.visible && narrow && (!typing || isCovered) && bar.room != false
             fun css(pixels: Int) = (pixels / window.density).roundToInt().coerceAtLeast(0)
             return Edges(
                 padding,
-                showsBar = bar.visible && narrow && !typing && bar.room != false,
+                showsBar = showsBar,
+                isBarCovered = showsBar && isCovered,
                 underBar = under,
                 insets = Insets(css(bars.top - padding.top), css(bars.right - padding.right), css(covered - padding.bottom), css(bars.left - padding.left)),
                 keyboard = maxOf(0, window.keyboard - padding.bottom),

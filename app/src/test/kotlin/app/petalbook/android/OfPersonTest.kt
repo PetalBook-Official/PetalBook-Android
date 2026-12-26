@@ -8,7 +8,7 @@ import org.junit.Test
 class OfPersonTest {
     /** What the app is and looks like whoever is signed in, and what the page itself says anew. */
     private val ofNobody = setOf(
-        "activity", "root", "backChanged", "leave", "hides", "origin", "entries", "bridge", "signIn", "page", "forgetting", "pageClears", "listener", "kept", "slop",
+        "activity", "root", "start", "backChanged", "leave", "hides", "origin", "entries", "bridge", "signIn", "page", "forgetting", "pageClears", "listener", "kept", "slop",
         "holder", "scale", "notice", "unsupported", "theme", "ground", "system", "keyboard", "overPage", "motion", "isSeen", "isTap", "downAt",
         "bottomBar", "bar", "barWasShown", "barWish", "step", "back", "hasLayer",
     )

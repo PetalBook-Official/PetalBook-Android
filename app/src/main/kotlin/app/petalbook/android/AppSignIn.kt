@@ -34,6 +34,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         /** The server's answer to its end is stored, and only the page's session is missing. */
         @Volatile var isAdopted = false
         fun holds(now: Long) = now < until
+        /** The server still knows it, though no other is begun with it. */
+        fun isKnown(now: Long) = now < until + 5 * 60_000
     }
 
     /** The server is asked to end a sign-in, and then knows the credential before it no more. */
@@ -102,6 +104,18 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** Says it before anything that follows from [work] is heard of. */
     private fun <T> telling(work: () -> T): T = try { work() } finally { tellWho() }
 
+    @Volatile private var isBeginning = false
+
+    /** One that the page can still go on with. */
+    val isOpen get() = isBeginning || attempt?.let { it.isKnown(now()) && !it.isAdopted } == true
+
+    /** Whether nobody is signed in, by what is known here: the server is not asked. False also where that cannot be said now. */
+    fun isNobody(): Boolean {
+        val held = try { account.held() } catch (_: IOException) { return false }
+        // With a damaged file the page goes on while its session holds.
+        return held.refresh == null && ownSession() == null && !(held.isLost && jar.session != null && !isBetween)
+    }
+
     // ---- Beginning
 
     /** `account.signIn`. [again]: the server no longer knows the one that is open. */
@@ -125,6 +139,11 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     private fun open(): Begun {
         attempt?.let { if (it.holds(now()) && !it.isAdopted) return Begun.Open(it) }
         val turn = account.turn
+        isBeginning = true
+        try { return opened(turn) } finally { isBeginning = false }
+    }
+
+    private fun opened(turn: Int): Begun {
         val begun = start(emptyMap(), null)
         refusal = (begun as? Begun.Refused)?.code
         isPlain = refusal == "not_found"

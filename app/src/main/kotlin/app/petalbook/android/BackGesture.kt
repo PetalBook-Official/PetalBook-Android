@@ -92,6 +92,7 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
     private val ownWays = mutableListOf<Int>()
     private var answersUntil = 0L
     private var comesUntil = 0L
+    private var slides = SLIDES
     private val drawsItself get() = clock.now().let { it < comesUntil || ownWays.isNotEmpty() && it < answersUntil }
     /** When something was last tapped. It may have opened a page that has not said so yet. */
     private var tapped = -TAP
@@ -261,13 +262,19 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
      */
     fun answered(number: Int?, arrived: Boolean) {
         // Under a picture the page draws no way of its own.
-        if (ownWays.removeAll { number == null || it <= number } && arrived && !isWaiting) comesUntil = clock.now() + SLIDES
+        if (ownWays.removeAll { number == null || it <= number } && arrived && !isWaiting) comesUntil = clock.now() + slides
         val open = cover?.open ?: return
         if (number != null && number !in open) return
         if (arrived) cover?.hasArrived = true
         // They come in order: one that is before this and was not answered never will be.
         if (number == null) open.clear() else open.removeAll { it <= number }
         settle()
+    }
+
+    /** Another page is there. [longest]: when the web has ended its way in, in milliseconds. It is said before the answer to the back or after it. */
+    fun slides(longest: Long) {
+        slides = longest + LATER
+        if (clock.now() < comesUntil) comesUntil = maxOf(comesUntil, clock.now() + slides)
     }
 
     /** The page was too busy to get the back of this [number] in time, and never answers it. */
@@ -325,6 +332,7 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         owesGone = null
         ownWays.clear()
         comesUntil = 0
+        slides = SLIDES
         reset()
     }
 
@@ -341,7 +349,9 @@ class BackGesture(private val stage: Stage, private val page: Page, private val 
         const val REPEAT = 300L
         /** The longest that a picture lies over the page, from its own back on. The page counts the same. */
         const val LONGEST = 4000L
-        /** How long a page may still slide in once it is there. The page's own limit is 640 ms. */
+        /** What the end of a slide may take to be seen. */
+        private const val LATER = 10L
+        /** How long a page may still slide in once it is there, where it does not say how long it takes. */
         const val SLIDES = 650L
         /** How long after a tap the page on the screen may be another one than the page said. */
         const val TAP = 1000L

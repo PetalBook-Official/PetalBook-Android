@@ -46,7 +46,7 @@
             <layout android:minWidth="320dp" />
         </activity>
         <!-- The way back from a provider. An address of the server's, which the system gives to this app alone once the server vouches
-             for it (docs/shell.md). Whatever else comes in here is looked at and dropped. -->
+             for it (docs/shell.md). Whatever else comes in here is dropped, but for one that comes too late, which only opens the app. -->
         <activity
             android:name=".ReturnActivity"
             android:exported="true"

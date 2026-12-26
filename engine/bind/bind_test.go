@@ -153,12 +153,9 @@ func opened(t *testing.T, a *app, dir, origin, person string) *Engine {
 	return e
 }
 
-func state(t *testing.T, e *Engine) (s phone.State) {
+func state(t *testing.T, e *Engine) phone.State {
 	t.Helper()
-	if err := json.Unmarshal([]byte(e.State()), &s); err != nil {
-		t.Fatal(err)
-	}
-	return s
+	return e.e.State()
 }
 
 func until(t *testing.T, e *Engine, what string, ok func(phone.State) bool) {
@@ -225,6 +222,10 @@ func TestKeptReadWithoutANetworkAndSignedOut(t *testing.T) {
 	until(t, e, "kept", kept)
 	if a.changes.Load() == 0 {
 		t.Error("no word of a change")
+	}
+	// The names are what the app reads (EngineKeeperTest).
+	if s := `{"spaces":[{"id":"` + sp.ID + `","space":"` + sp.ID + `","state":"ok","unsent":0,"all":{`; !strings.HasPrefix(e.State(), s) {
+		t.Errorf("%s, not %s", e.State(), s)
 	}
 	if c := srv.Clients(); !slices.ContainsFunc(c, func(h string) bool { return strings.HasPrefix(h, "android/0.1.0 (os android; bridge 1; engine abc123") }) {
 		t.Errorf("%q", c)

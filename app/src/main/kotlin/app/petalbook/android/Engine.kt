@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import java.io.FilterInputStream
 import java.io.InputStream
 
 /** Core's engine for one person of the server: spaces that are kept on this device. What each does is said in `engine/bind`. A call waits until it is done. */
@@ -20,10 +21,33 @@ interface Engine {
     data class End(val reason: String, val copies: String? = null, val remove: List<String> = emptyList())
 
     /** [id]: on this device; [space]: on the server. [all]: everything that is said of it, to see whether that changed. */
-    data class Space(val id: String, val space: String, val state: String, val unsent: Int, val all: String = "")
+    data class Space(val id: String, val space: String, val state: String, val unsent: Int, val all: String = "") {
+        companion object {
+            /** What `State` of `engine/bind` says. What cannot be read is a fault and not an empty list, which would say that nothing is unsent. */
+            fun all(state: Map<String, Any?>?): List<Space> = (state?.get("spaces") as? List<*> ?: throw Fault("failed")).map { one ->
+                val space = one as? Map<*, *>
+                fun word(name: String) = space?.get(name) as? String ?: throw Fault("failed")
+                Space(word("id"), word("space"), word("state"), (space?.get("unsent") as? Number ?: throw Fault("failed")).toInt(), space["all"].toString())
+            }
+        }
+    }
 
     /** An answer to the page. [body] is closed by whoever has it. */
     class Answer(val status: Int, val headers: Map<String, String>, val body: InputStream)
+
+    /**
+     * The body for a request with `Range`, as the web view wants it. It skips the bytes before the range by itself, as if it were always
+     * given the whole, and a body that has only the part would lose its beginning, or end there. So they are said to be skipped, and stay.
+     */
+    class Part private constructor(body: InputStream) : FilterInputStream(body) {
+        override fun skip(n: Long) = n.coerceAtLeast(0)
+        /** 0 is "not known": of a length the web view would conclude that the range is not in it. */
+        override fun available() = 0
+
+        companion object {
+            fun of(body: InputStream, asked: Map<String, String>) = if (asked.keys.any { it.equals("Range", ignoreCase = true) }) Part(body) else body
+        }
+    }
 
     fun answer(method: String, path: String, headers: Map<String, String>): Answer
     fun spaces(): List<Space>

@@ -14,6 +14,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EngineKeeperTest {
+    @Test fun `a part of a file is given whole to a web view that skips to it`() {
+        val part = Engine.Part.of("part".byteInputStream(), mapOf("range" to "bytes=600-"))
+        assertEquals(listOf(0L, 600L, "part"), listOf(part.available().toLong(), part.skip(600), part.reader().readText()))
+        val whole = Engine.Part.of("whole".byteInputStream(), mapOf("Accept" to "*/*"))
+        assertEquals(listOf(2L, "ole"), listOf(whole.skip(2), whole.reader().readText()))
+    }
+
+    /** The names are those that TestKeptReadWithoutANetworkAndSignedOut of `engine/bind` asks for. */
+    @Test fun `what the library says of the spaces is read, or refused`() {
+        val one = mapOf("id" to "A", "space" to "B", "state" to "ok", "unsent" to 3, "all" to mapOf("Next" to 1))
+        fun read(vararg spaces: Map<String, Any?>) = Engine.Space.all(mapOf("spaces" to spaces.toList()))
+        val space = read(one).single()
+        assertEquals(listOf("A", "B", "ok", 3), listOf(space.id, space.space, space.state, space.unsent))
+        assertTrue(space != read(one + ("all" to mapOf("Next" to 2))).single())
+        assertEquals(emptyList<Engine.Space>(), read())
+        val others = listOf(null, emptyMap(), mapOf("Spaces" to listOf(one))).map { runCatching { Engine.Space.all(it) } } + one.keys.minus("all").map { runCatching { read(one - it) } }
+        assertEquals(List(7) { "failed" }, others.map { it.exceptionOrNull()?.message })
+    }
+
     private val log = mutableListOf<String>()
     /** What became of the engines. */
     private val did get() = log.filter { ' ' in it && !it.startsWith("metered") }

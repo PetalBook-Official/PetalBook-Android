@@ -20,10 +20,7 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
         Engine.Answer(answer.status.toInt(), words(Json.map(answer.header)), Stream(answer))
     }
 
-    override fun spaces(): List<Engine.Space> = (Json.map(engine.state())?.get("spaces") as? List<*>).orEmpty().mapNotNull { one ->
-        val space = one as? Map<*, *> ?: return@mapNotNull null
-        Engine.Space(space["id"] as? String ?: return@mapNotNull null, space["space"] as? String ?: return@mapNotNull null, space["state"] as? String ?: return@mapNotNull null, (space["unsent"] as? Number)?.toInt() ?: 0, space.toString())
-    }
+    override fun spaces(): List<Engine.Space> = Engine.Space.all(Json.map(engine.state()))
 
     override fun keep(space: String) = trying { engine.keep(space) }
     override fun drop(id: String, sure: Boolean) = trying { engine.drop(id, sure) }

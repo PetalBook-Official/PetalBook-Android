@@ -212,13 +212,22 @@ func (e *Engine) Drop(space string, sure bool) error {
 	return nil
 }
 
-// State is what there is to say of the copies, as JSON.
+// State is what there is to say of the copies, as JSON: {"spaces": [{"id",
+// "space", "state", "unsent", "all"}]}. All is the rest of it, to see whether
+// anything changed.
 func (e *Engine) State() string {
-	s := e.e.State()
-	if s.Spaces == nil {
-		s.Spaces = []phone.SpaceState{}
+	type space struct {
+		ID     string           `json:"id"`
+		Space  string           `json:"space"`
+		State  string           `json:"state"`
+		Unsent int              `json:"unsent"`
+		All    phone.SpaceState `json:"all"`
 	}
-	return encode(s)
+	spaces := []space{}
+	for _, s := range e.e.State().Spaces {
+		spaces = append(spaces, space{s.ID, s.Space, s.State, s.Unsent, s})
+	}
+	return encode(map[string]any{"spaces": spaces})
 }
 
 // Metered comes before the NetworkBack of the same change.

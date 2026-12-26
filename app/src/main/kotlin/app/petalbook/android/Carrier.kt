@@ -46,7 +46,7 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
             return refusal(502, "Bad Gateway")
         }
         val type = answer.headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value.orEmpty()
-        return WebResourceResponse(type.substringBefore(';').trim().ifEmpty { "application/octet-stream" }, "utf-8", answer.status, "Answer", answer.headers, answer.body)
+        return WebResourceResponse(type.substringBefore(';').trim().ifEmpty { "application/octet-stream" }, "utf-8", answer.status, "Answer", answer.headers, Engine.Part.of(answer.body, request.requestHeaders))
     }
 
     /** An answer that the app itself has fetched. Its cookies are not in it. */

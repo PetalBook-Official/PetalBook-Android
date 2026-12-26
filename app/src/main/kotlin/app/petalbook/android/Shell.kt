@@ -1,12 +1,11 @@
 package app.petalbook.android
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -15,11 +14,13 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.MotionEvent
+import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
+import android.view.animation.AnimationUtils
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -40,7 +41,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
-    private val choosing = Choosing(activity) { ground }
+    private val choosing = Choosing(activity) { look }
     private val message = Message(activity, root)
     private var menu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
@@ -63,6 +64,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val barWish = BarWish(Ticker(root)::after) { lay(if (stage.isBusy) BarMove.AT_ONCE else BarMove.SLIDES) }
     private var system = Sides.NONE
     private var keyboard = 0
+    private var corners = Corner.NONE to Corner.NONE
     /** What of it lies over the page. */
     private var overPage = 0
     val back = Back(lastBack)
@@ -97,15 +99,17 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun isFree() = backChanged()
     }
 
-    private val kept = activity.getSharedPreferences("look", Context.MODE_PRIVATE)
-    private var theme = Theme.of(kept.getString("theme", null)) ?: Theme.SYSTEM
-    var ground = Ground.before(keptGround(), theme, night())
-        private set
+    private val kept = KeptLook(activity)
+    /** From the first frame on, what the page last said. */
+    private val fade = Fade(kept.look)
+    private var fades = false
+    /** What is opened now is drawn with it; what stands goes over to it. */
+    private val look get() = fade.to
 
     init {
         root.addView(holder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addBar()
-        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { ground.color }, ::scrollNow, { camera.isTaking }) {
+        stage = BackStage(activity, root, holder, pictures, { bottomBar }, { look.ground }, ::scrollNow, { camera.isTaking }) {
             gesture.uncovered()
             camera.shootLater()
         }
@@ -118,7 +122,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
-        paint(ground)
+        paint(look)
         // The window's insets pass on to the web view as they came, the keyboard's too: it tells the page of them. Only what
         // the app keeps free itself is taken out. Of the keyboard the web view counts what is over it, by itself.
         holder.setOnApplyWindowInsetsListener { _, insets ->
@@ -129,6 +133,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             val insets = believed(said)
             val bars = insets.getInsets(BARS)
             system = Sides(bars.left, bars.top, bars.right, bars.bottom)
+            corners = corner(insets, true) to corner(insets, false)
             val wasTyping = isTyping
             keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
             if (wasTyping && !isTyping) camera.shootLater()
@@ -161,6 +166,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) resized()
             if (right - left != oldRight - oldLeft) root.post { lay(BarMove.AT_ONCE) }
         }
+    }
+
+    /** Of the screen, where the window reaches into it. Before Android 12 the system does not say. */
+    private fun corner(insets: WindowInsets, isLeft: Boolean): Corner {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Corner.NONE
+        val corner = insets.getRoundedCorner(if (isLeft) RoundedCorner.POSITION_BOTTOM_LEFT else RoundedCorner.POSITION_BOTTOM_RIGHT) ?: return Corner.NONE
+        val window = activity.windowManager.currentWindowMetrics.bounds
+        return Corner(corner.radius, if (isLeft) corner.center.x else window.width() - corner.center.x, window.height() - corner.center.y)
     }
 
     /** A keyboard of a height that cannot be is none yet: the right one follows as it stands. */
@@ -241,7 +254,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             bottomBar.set(bar)
         } else bottomBar.name()
         page.sizeText()
-        paint(Ground.before(ground, theme, night()))
+        turn()
         if (notice != null) sayFailed()
         lay(BarMove.AT_ONCE)
     }
@@ -250,7 +263,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun show(view: WebView) {
         holder.removeAllViews()
-        view.setBackgroundColor(ground.color)
+        view.setBackgroundColor(look.ground)
         holder.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.requestApplyInsets()
         documentStarts()
@@ -288,7 +301,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** The mark of the start leaves, or has gone. */
     fun startChanged() {
-        paint(activity, ground, start)
+        paint(activity, look, start)
         if (start?.isUp != true) camera.shootLater()
     }
 
@@ -313,7 +326,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun sayFailed() {
         start?.pageIsThere()
         notice?.let(root::removeView)
-        notice = Notice(activity, ground, R.string.failed_title, R.string.failed_text, R.string.try_again) {
+        notice = Notice(activity, look, R.string.failed_title, R.string.failed_text, R.string.try_again) {
             notice?.let(root::removeView)
             notice = null
             page.openAgain()
@@ -347,11 +360,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun sayUnsupported() {
         if (unsupported?.isShowing == true) return
-        unsupported = Card(activity, ground, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
+        unsupported = Card(activity, look, R.string.sign_in_unsupported, false, android.R.string.ok) { page.stayed() }.apply { show() }
     }
 
     /** Not before the window has its size: the app may have been started for this. */
-    private fun sayLate() { root.post { if (isSeen) message.show(R.string.sign_in_late, "", android.R.string.ok, ground) {} } }
+    private fun sayLate() { root.post { if (isSeen) message.show(R.string.sign_in_late, "", android.R.string.ok, look) {} } }
 
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
@@ -392,14 +405,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     private fun sayDownload(words: Int, one: Download) {
-        if (isSeen && sheet == null) message.show(words, one.name, R.string.show, ground, ::showDownloads)
+        if (isSeen && sheet == null) message.show(words, one.name, R.string.show, look, ::showDownloads)
     }
 
     private fun showDownloads() {
         sheet?.let { return it.close() }
         if (downloads.list.isEmpty()) return
         message.hide()
-        sheet = DownloadsSheet(activity, downloads, ground, { lend(it, Intent(Intent.ACTION_VIEW)) }, { lend(it, Intent(Intent.ACTION_SEND)) }) { sheet = null }
+        sheet = DownloadsSheet(activity, downloads, look, { lend(it, Intent(Intent.ACTION_VIEW)) }, { lend(it, Intent(Intent.ACTION_SEND)) }) { sheet = null }
         downloads.seen()
     }
 
@@ -421,7 +434,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         val anchor = bottomBar.entry(call.entry)?.takeIf { bottomBar.isUp } ?: throw menuFailed()
         closeMenu()
         lateinit var new: ChoiceMenu
-        new = ChoiceMenu(activity, ground, anchor.contentDescription, call.choices, anchor, bottomBar, { choice ->
+        new = ChoiceMenu(activity, look, anchor.contentDescription, call.choices, anchor, bottomBar, { choice ->
             // The window goes first: the page may want the keyboard, which only the window in front gets.
             menu = null
             bottomBar.holds(null)
@@ -503,9 +516,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.SessionSaid -> signIn.heard(call.isOver, call.why)
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
-            is Call.Painted -> {
-                keep(call.ground)
-                paint(call.ground)
+            is Call.SetColors -> {
+                kept.palette = call.palette
+                turn()
             }
             is Call.SetBack -> {
                 back.said(call.state)
@@ -570,33 +583,30 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun scaleNow() = activity.resources.configuration.run { densityDpi to fontScale }
 
     private fun addBar() {
-        root.addView(bottomBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, bottomBar.entriesHeight, android.view.Gravity.BOTTOM))
-        bottomBar.paint(ground)
+        root.addView(bottomBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, bottomBar.room, android.view.Gravity.BOTTOM))
+        bottomBar.paint(fade.at(AnimationUtils.currentAnimationTimeMillis()))
     }
 
     private fun lay(move: BarMove, tell: Boolean = true): Insets {
         val window = Window(root.width, activity.resources.displayMetrics.density, system, keyboard, pageClears)
-        val edges = Edges.of(window, bar.copy(visible = barWish.isWanted), bottomBar.entriesHeight, barWasShown)
+        val edges = Edges.of(window, bar.copy(visible = barWish.isWanted), bottomBar.room, barWasShown)
         overPage = edges.keyboard
         edges.padding.run { holder.setPadding(left, top, right, bottom) }
-        bottomBar.keepClear(system, edges.underBar)
+        bottomBar.keepClear(system, edges.underBar, corners)
         bottomBar.isCovered = edges.isBarCovered
         val editing = if (isTyping) (EDITING * activity.resources.displayMetrics.density).roundToInt() else 0
-        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.entriesHeight else 0))
+        message.keepClear(system.copy(bottom = maxOf(system.bottom, keyboard) + editing + if (edges.showsBar && !edges.isBarCovered) bottomBar.room else 0))
         bottomBar.show(edges.showsBar && entries.isNotEmpty() && root.width > 0, move, step) { page.view?.isDirty == true }
-        if (!bottomBar.isUp) closeMenu()
+        if (!bottomBar.isUp || edges.isBarCovered) closeMenu()
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
     }
 
-    // ---- Light and dark
-
-    private fun night() = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    // ---- Light and dark, and the colors of the palette
 
     private fun choose(theme: Theme) {
-        this.theme = theme
-        kept.edit().putString("theme", theme.name.lowercase()).apply()
-        // The system keeps it, so that night() is right from the start of the next time on.
+        kept.theme = theme
+        // The system keeps it, so that it is right from the start of the next time on.
         if (Build.VERSION.SDK_INT >= 31) activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
             when (theme) {
                 Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
@@ -604,20 +614,38 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
                 Theme.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
             },
         )
-        paint(Ground.before(ground, theme, night()))
+        turn()
     }
 
-    private fun keptGround() = if (kept.contains("color")) Ground(kept.getInt("color", 0), kept.getBoolean("dark", false)) else null
-    private fun keep(ground: Ground) = kept.edit().putInt("color", ground.color).putBoolean("dark", ground.dark).apply()
+    /**
+     * The page has said another theme or palette, or the system's look changed: what stands goes over to the new colors as the
+     * page does, and at once where the system's animations are off or nobody sees it.
+     */
+    private fun turn() {
+        val to = kept.look
+        if (to == fade.to) return
+        fade.go(to, AnimationUtils.currentAnimationTimeMillis(), isSeen && ValueAnimator.areAnimatorsEnabled())
+        // Of pages in the colors before.
+        pictures.drop()
+        if (!fades) step()
+    }
 
-    private fun paint(ground: Ground) {
-        this.ground = ground
-        paint(activity, ground, start)
-        root.setBackgroundColor(ground.color)
+    private fun step() {
+        val now = AnimationUtils.currentAnimationTimeMillis()
+        paint(fade.at(now))
+        fades = !fade.isOver(now)
+        if (fades) root.postOnAnimation(::step) else camera.shootLater()
+    }
+
+    private fun paint(look: Look) {
+        paint(activity, look, start)
+        root.setBackgroundColor(look.ground)
         // Where the app keeps the edges free the page's ground is the holder's, also while it is moved.
-        holder.setBackgroundColor(ground.color)
-        page.view?.setBackgroundColor(ground.color)
-        bottomBar.paint(ground)
+        holder.setBackgroundColor(look.ground)
+        page.view?.setBackgroundColor(look.ground)
+        bottomBar.paint(look)
+        notice?.paint(look)
+        message.paint(look)
     }
 
     // ---- Back
@@ -675,10 +703,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
         /** [start]: what may lie over that ground. */
-        fun paint(activity: Activity, ground: Ground, start: StartScreen?) {
-            activity.window.setBackgroundDrawable(ColorDrawable(ground.color))
+        fun paint(activity: Activity, look: Look, start: StartScreen?) {
+            activity.window.setBackgroundDrawable(ColorDrawable(look.ground))
             val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            activity.window.insetsController?.setSystemBarsAppearance(if (ground.dark || start?.isGround == true) 0 else dark, dark)
+            activity.window.insetsController?.setSystemBarsAppearance(if (look.dark || start?.isGround == true) 0 else dark, dark)
         }
     }
 }

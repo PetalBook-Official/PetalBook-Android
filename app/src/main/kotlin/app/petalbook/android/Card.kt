@@ -20,23 +20,22 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** One sentence of the app's own in the middle of the window, and one answer. [waits]: something is under way. */
-class Card(activity: Activity, ground: Ground, words: Int, waits: Boolean, action: Int, over: () -> Unit) : Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
+class Card(activity: Activity, look: Look, words: Int, waits: Boolean, action: Int, over: () -> Unit) : Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
     init {
-        val look = Look.of(ground.dark)
         val dp = activity::dp
         val said = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            if (waits) addView(ProgressBar(activity).apply { indeterminateTintList = ColorStateList.valueOf(look.brand) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
+            if (waits) addView(ProgressBar(activity).apply { indeterminateTintList = ColorStateList.valueOf(look.accent) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
             addView(TextView(activity).apply { setText(words); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(look.text) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(20), dp(16), dp(12))
             addView(said)
-            addView(quietButton(activity, ground, action, null) { dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
+            addView(quietButton(activity, look, action, null) { dismiss() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
         }
         setContentView(ScrollView(activity).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(ground.sheet); setStroke(maxOf(1, dp(1) / 2), ground.line) }
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(look.sheet); setStroke(maxOf(1, dp(1) / 2), look.line) }
             addView(column)
         })
         setOnDismissListener { over() }
@@ -57,9 +56,8 @@ class Card(activity: Activity, ground: Ground, words: Int, waits: Boolean, actio
 fun Context.dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
 /** 40 dp to the eye and 48 to the finger. [of]: what it is for, for those who only hear it. */
-fun quietButton(context: Context, ground: Ground, words: Int, of: String?, act: () -> Unit) = Button(context).apply {
+fun quietButton(context: Context, look: Look, words: Int, of: String?, act: () -> Unit) = Button(context).apply {
     val dp = context::dp
-    val look = Look.of(ground.dark)
     setText(words)
     if (of != null) contentDescription = "${context.getString(words)}, $of"
     isAllCaps = false
@@ -68,8 +66,8 @@ fun quietButton(context: Context, ground: Ground, words: Int, of: String?, act: 
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     setTextColor(look.text)
     minWidth = dp(64); minimumWidth = dp(64); minHeight = dp(48); minimumHeight = dp(48)
-    val shape = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(ground.quiet) }
-    background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(look.text and 0x00FFFFFF or 0x1F000000), shape, null), 0, dp(4), 0, dp(4))
+    val shape = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(look.quiet) }
+    background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(look.pressed()), shape, null), 0, dp(4), 0, dp(4))
     setPadding(dp(14), dp(8), dp(14), dp(8))
     setOnClickListener { act() }
 }

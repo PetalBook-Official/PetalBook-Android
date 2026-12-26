@@ -168,25 +168,4 @@
     if (isMade) save(link.href, link.download)
     else ask('file.fetch', { url: link.href, name: link.download }).catch(() => {})
   })
-
-  // The color of the page's ground, for the window behind it: once it is loaded, and when its look changes. It is only
-  // read, by drawing it, which turns every way to write a color into three numbers.
-  let told = ''
-  const look = () => {
-    if (!document.body) return
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')
-    canvas.fillStyle = '#fff'
-    canvas.fillRect(0, 0, 1, 1)
-    canvas.fillStyle = getComputedStyle(document.body).backgroundColor
-    canvas.fillRect(0, 0, 1, 1)
-    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
-    if (told === `${r},${g},${b}`) return
-    told = `${r},${g},${b}`
-    ask('document.painted', { r, g, b }).catch(() => {})
-  }
-  addEventListener('load', () => {
-    look()
-    new MutationObserver(look).observe(document.documentElement, { attributes: true })
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(look, 50))
-  })
 })()

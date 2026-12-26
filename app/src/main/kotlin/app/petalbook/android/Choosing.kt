@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
 /** The page's file inputs: the system's own chooser, and the camera for a picture. Neither needs a permission. */
-class Choosing(private val activity: Activity, private val ground: () -> Ground) {
+class Choosing(private val activity: Activity, private val look: () -> Look) {
     private val folder = File(activity.cacheDir, FOLDER)
     /** A thread for each, as one may wait for another app for ever. */
     private val copying = Executors.newCachedThreadPool()
@@ -143,7 +143,7 @@ class Choosing(private val activity: Activity, private val ground: () -> Ground)
 
     private fun sayWaiting() {
         val asked = asked
-        waiting = Card(activity, ground(), R.string.reading_file, true, android.R.string.cancel) { if (this.asked === asked) finish(null) }.apply {
+        waiting = Card(activity, look(), R.string.reading_file, true, android.R.string.cancel) { if (this.asked === asked) finish(null) }.apply {
             // Not by a press beside it, as the file would have to be looked for again.
             setCanceledOnTouchOutside(false)
             show()

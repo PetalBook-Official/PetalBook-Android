@@ -66,7 +66,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `share.send` | [Sharing](#sharing) |
 | `downloads.state`, `downloads.show`, event `downloads.changed` | [Saving files](#saving-files) |
 | `link.openExternal` | http, https and mailto, in the browser or the mail app. Never the app's own address |
-| `theme.set` | [Light and dark](#light-and-dark) |
+| `theme.set`, `theme.colors` | [Light and dark, and the palette](#light-and-dark-and-the-palette) |
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
 | `app.shown` | [The start](#the-start) |
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
@@ -81,7 +81,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 bars. `keyboard.frame` is not needed: from WebView 139 on the page notices the keyboard by itself.
 
 The app's own script uses the same channel for a few things that are not in the contract: `document.starts`, so that a new
-document begins without a bar and hears what covers it, `document.painted`, the color of the page's ground, and `back.went`
+document begins without a bar and hears what covers it, and `back.went`
 or `back.missed`, whether the page got the event `nav.back` in time; `file.fetch`, `file.begin`, `file.part` and `file.end`,
 and the event `file.wanted`, for [files to be saved](#saving-files); `request.body` and the event `carries`, for [the requests of a sign-in](#what-the-page-asks-the-server-meanwhile); `field.entered`, for [the keyboard after a choice](#the-keyboard-after-a-choice). Where the web does not say `index` in `nav.page`, the place of the entry
 in the history, the script adds it from `history.state.idx`. Without it the app could not tell a step on from a step back, or
@@ -100,21 +100,27 @@ names and icons come from Core's `navEntries.json` in the package; an app withou
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
 - The names are in the system's language. The web's are in the account's; the two can differ.
 
-It looks and moves as Material 3's navigation bar in the low form, drawn with plain views, in our colors and not the ones
-of the wallpaper (`Look.Bar`):
+It floats over the page, drawn with plain views, in the colors of the web's palette and not the ones of the wallpaper ([below](#light-and-dark-and-the-palette)):
 
 | Part | Measure |
 |---|---|
-| Bar | 64 dp and what is under it, no line. Its ground reaches the window's lower edge and sides, also under the three buttons |
-| Pill behind the chosen icon | 56 × 32 dp, 6 dp from the top |
-| Icon | 24 dp, filled where chosen |
-| Name | 12 sp, 14 dp at most however large the system's text is; semibold where chosen |
-| Count | 16 dp high, over the icon's upper right |
-| A press | A ripple in the pill's shape |
+| Capsule | 64 dp high with fully round ends, no line, a soft shadow. 16 dp from the window's sides, 12 in a window narrower than 360 dp, and 480 dp wide at most, in the middle. 8 dp above the system's bar |
+| Behind it | The page fades into the bar's ground, from 48 dp above the system's bar, and is wholly covered from there to the window's lower edge, also behind the system's three buttons |
+| Ground of the chosen entry | As wide as the entry (a fifth of the capsule without 8 dp), 56 dp high, corners of 28 dp, 4 dp from the capsule's edge |
+| Icon | 24 dp, 10 dp from the top, filled where chosen |
+| Name | 36 dp from the top. 12 sp, 14 dp at most however large the system's text is, semibold where chosen. If the longest name does not fit in its entry, all are smaller, 10 dp at least |
+| Count | 16 dp high, 6 dp from the top, over the icon's upper right |
+| A press | A ripple in the shape of the chosen entry's ground |
 
-The pill grows sideways out of the icon's middle, from 40 % of its width, in 500 ms with Material's emphasized easing. It is
-fully seen after the first fifth of that, and the one before is gone by then (`Pill`). With the system's animations off it
-is there at once.
+`insets.bottom` counts 80 dp for it over the system's bar: 8 under it, the capsule, and 8 above. Only the capsule takes a finger;
+beside it, also beside its round ends, the page does.
+
+The screen's round corners come from the system (`RoundedCorner`, from Android 12 on; before, there is no saying). Where one would cut the
+capsule or come nearer to it than 8 dp, the capsule stands further in on that side. No device and no measure of one is in the code: `BarPlace`
+works all of this out, and its test has made-up windows and corners.
+
+The ground of the chosen entry fades in and the one before fades out, in 500 ms with Material's emphasized easing. With the system's animations
+off it is there at once.
 
 Where the web slides one page over another, and one of the two has no bar, the bar goes with the page it belongs to, as Core's
 own bar does in a browser (`BarSlide`). How long and by which curve the page says itself (`ms`, `curve`; `Pace`). Where it says neither, or what cannot be (`ms`
@@ -145,7 +151,7 @@ line for what a choice does, and its ground, corners and place are the device's,
 
 | Part | Measure |
 |---|---|
-| Menu | 200 to 320 dp wide, wider with large text, corners of 16 dp, in the bar's ground, 8 dp over the bar, 12 dp from the sides and clear of the camera. What does not fit scrolls |
+| Menu | 200 to 320 dp wide, wider with large text, corners of 16 dp, in the bar's ground, 10 dp over the capsule, 12 dp from the sides and clear of the camera. What does not fit scrolls |
 | A choice | 56 dp high at least; label 16 sp, detail 13 sp, each on two lines at most |
 | Icon | 24 dp, with large text as much larger as the label, 1.5 times at most. Material Symbols as in the bar (`note_add`, `edit_note`). Another name shows none, and the words stay in line |
 | Disabled | 38 % of the color, and cannot be pressed or reached by the keys |
@@ -214,14 +220,54 @@ it counts as none (`isKeyboard`), for the app, the page and the web view.
 The system gives its curve as a function without a name. `Curve.of` compares it with those that Android uses, and says
 `system` where none fits. `KeyboardMotion` has all of this without a view, and its tests.
 
-## Light and dark
+## Light and dark, and the palette
 
-`theme.set` is kept, and from Android 12 on the system is told as well, so that the app has it from its next start on. What the app
-draws, and the icons of the status bar, follow the color the page really has.
+What the app draws itself has the colors of the palette that is chosen in the web, and changes with it. None of these colors
+is written in the app, but for the default palette, which it has before the page has said any. The page says them with `theme.colors` (Core's `docs/design/apps.md` §7.2): both forms, light and
+dark, ten colors each, at every load and as soon as another palette is chosen.
 
-Behind the page is the page's own color: at a start before it is drawn, and at an edge being dragged. The last one is
-kept for the next start. It belongs to a light or to a dark page, so it is not used once the page will be the other one,
-as when the system changed its theme while the app was away. Without one it is Core's: `#ffffff` or `#0a0a0a`.
+| Color | Here |
+|---|---|
+| `ground` | Behind the page: at a start before it is drawn, at an edge being dragged, under a page that slides, around the page where the app keeps the edges free; the app's own page that says what is missing |
+| `text`, `muted` | Words and quieter words: of the menu, a message, the list of downloads, a card, the app's own page. `muted` is also every entry of the bar that is not chosen, and the icons of the menu |
+| `accent`, `onAccent` | The ring that waits, the button of a message, and the filled button of the app's own page with what is written on it |
+| `bar` | The ground of the capsule, of what the page fades into behind it, and of the menu |
+| `chosen`, `onChosen` | The capsule of the entry that is open, and its icon and name; where a press shows on the bar |
+| `danger`, `onDanger` | The count on an entry |
+
+The grounds of a sheet, of what floats, of a quiet button, and a hair line are not among the ten: `Look` makes them of
+`ground` and `text`, in Core's measures, so they go with the palette too.
+
+**The message is taken whole or not at all** (`Palette.read`): exactly `light` and `dark`, in each exactly the ten names,
+every value `#` and six digits of sixteen in small letters, as the contract writes them; large ones are refused. Anything else is answered `denied`, and the colors stay as they are.
+
+**Which form** is drawn is what `theme.set` says, and with `system` what the system has (`Look.of`). The app has both, so it goes
+from one to the other without the page. `theme.set` is kept, and from Android 12 on the system is told as well.
+
+**A change** goes over in 200 ms with `ease-out`, each color straight to its next, as the page's own does: there a picture of the old
+colors fades out over the new ones (`Fade`, from Core's `web/src/motion.css`). The app begins as the call arrives; the contract accepts a picture or two beside the page. That holds for another palette, another theme and the system's
+change of light and dark alike. With the system's animations off, or while the app is not in front, the new colors are there at
+once. The icons of the status bar, and the strength of the capsule's shadow, are the new form's from the first moment. What stands goes over: the ground, the bar, the app's own
+page and a message. A menu, the list of downloads and a card are windows of their own, over a page that nobody can press meanwhile: where the web says other colors under one, it keeps
+those it was opened in, and the next one has the new ones. (When the system changes light and dark, menu and list close, as they did.) The pictures of pages are dropped, as they show the colors before.
+
+**The last colors are kept** with the theme (`KeptLook`), and the first frame the app draws at the next start has them, before there is a page.
+They are the device's and not a person's: the web keeps the palette in the page's storage on this device, not with the account, and the
+page says its colors anew at every load. After a sign-out that keeps nothing the page's storage is empty, the page that then loads says the default palette, and
+the app goes over to it; one that keeps what is on the device keeps the palette in the page, and so here. The one color of the ground that an earlier build kept is not read: the first start after it has the default palette until the page speaks. Before the page has ever said any, the app has Core's default palette, which is what it had written in it
+before; `PaletteTest` holds that, and names the four places that differ by a little.
+
+**The start does not follow the palette, and by the contract it is not to:** the system's start screen and the app's own that goes on from it have the brand's
+color in every palette ([The start](#the-start)). Behind them the window already has the last colors, so that the page is on the right ground as the mark goes.
+
+**Not from the palette**, each for its reason:
+
+| What | Why |
+|---|---|
+| The app's icon, and the mark with the name on the app's own page (`logo_light`, `logo_dark`) | The brand's, in every palette. The name is dark or light with the form |
+| Shadows: of the capsule, over the page behind one that slides, behind a sheet or a card | Black at a part of its strength: a shadow has no color of a palette |
+| The ground and the mark of the start (`colors.xml`) | The brand's, above |
+| The web view's own dialogs (`confirm`, `alert`), the system's sheets for sharing and for files, a toast | The system draws them |
 
 ## Back
 
@@ -232,6 +278,9 @@ Only the page knows what back would do. `WebView.canGoBack` leaves out steps tha
   in the page. `shell`: it leads to another page. `none`: there is nothing, the app has no part in back, and the system shows
   where it leads and leaves the app. `asks`: the page would ask first. A new document, or the end of the page's process,
   counts as `none` until it says otherwise.
+- **Home, Notifications and Me** begin anew: at Home the page says `none`, whatever pages the history has, and back leaves the app. At the
+  other two it says `web` with no layer open: back leads to Home, which takes the place of the page, and nothing goes with the finger.
+  `nav.page` calls these three `first`: the app then draws no page before them, also in the moment before `nav.back.state` has followed.
 - **Every back has a number.** The app sends `nav.back` `{n, began?}`, with `n` one more each time for as long as it runs, also
   over a new document. The page answers each with `nav.back.done` `{result, n}`, in order. An answer to any other number than
   those that are waited for changes nothing. A web that knows no numbers gives one answer for all that wait.
@@ -282,7 +331,8 @@ everything away that lies over the page.
 
 ### Pictures of pages
 
-`Pictures` keeps at most five, at half the width and height, in memory only: 2.5 MB each on a phone. One is taken when a page has
+`Pictures` keeps at most ten, at half the width and height, in memory only: 2.5 MB each on a phone, some 25 MB in all. Ten, because who goes back page
+by page past the last picture sees a plain ground under the finger instead of the page before; with five that was soon reached. When Android asks for memory, all are dropped. One is taken when a page has
 come to rest and when a finger comes down, but not while a page may still slide in (twice its `ms`), nor with the keyboard up or a layer open. All are dropped when `scope`
 or the size of the window changes, and when the app goes to the background. Light and dark, the language and the person are
 all in `scope`.

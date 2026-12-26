@@ -34,13 +34,12 @@ import kotlin.math.roundToInt
  * the entry it came from. It takes the focus, so that back, Escape, the arrow keys and a screen reader are in it.
  */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
-class ChoiceMenu(private val activity: Activity, private val ground: Ground, private val name: CharSequence, choices: List<MenuChoice>, private val anchor: View, private val bar: View, private val chosen: (MenuChoice) -> Unit, private val closed: () -> Unit) {
-    private val look = Look.of(ground.dark)
+class ChoiceMenu(private val activity: Activity, private val look: Look, private val name: CharSequence, choices: List<MenuChoice>, private val anchor: View, private val bar: View, private val chosen: (MenuChoice) -> Unit, private val closed: () -> Unit) {
     /** The icons grow with the words, and the room around both with them. */
     private val growth = MenuPlace.growth(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LABEL, activity.resources.displayMetrics), dp(LABEL.toInt()).toFloat())
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
     private val card = ScrollView(activity).apply {
-        background = GradientDrawable().apply { cornerRadius = dp(CORNER).toFloat(); setColor(look.bar.ground) }
+        background = GradientDrawable().apply { cornerRadius = dp(CORNER).toFloat(); setColor(look.bar) }
         clipToOutline = true
         elevation = dp(3).toFloat()
         // Between two lines, and on one that is disabled, a press does nothing.
@@ -85,15 +84,15 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
         minimumHeight = dp(56)
         setPadding(dp(16), large(8), dp(24), large(8))
         val picture = iconOf(choice.icon)
-        if (hasPictures) addView(ImageView(activity).apply { setImageResource(picture); imageTintList = ColorStateList.valueOf(look.bar.muted) }, LinearLayout.LayoutParams(large(24), large(24)).apply { marginEnd = dp(16) })
+        if (hasPictures) addView(ImageView(activity).apply { setImageResource(picture); imageTintList = ColorStateList.valueOf(look.muted) }, LinearLayout.LayoutParams(large(24), large(24)).apply { marginEnd = dp(16) })
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(line(choice.label, LABEL, look.text))
-            choice.detail?.let { addView(line(it, 13f, look.bar.muted)) }
+            choice.detail?.let { addView(line(it, 13f, look.muted)) }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         contentDescription = listOfNotNull(choice.label, choice.detail).joinToString(", ")
         for (at in 0 until childCount) getChildAt(at).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        background = RippleDrawable(ColorStateList.valueOf(look.text and 0x00FFFFFF or 0x1F000000), null, ColorDrawable(-1))
+        background = RippleDrawable(ColorStateList.valueOf(look.pressed()), null, ColorDrawable(-1))
         // The ripple shows it, inside the menu's corners.
         defaultFocusHighlightEnabled = false
         isEnabled = choice.isEnabled
@@ -183,7 +182,7 @@ class ChoiceMenu(private val activity: Activity, private val ground: Ground, pri
         private const val NARROWEST = 200
         private const val WIDEST = 320
         /** To the bar, and to the edge of what is free. */
-        private const val GAP = 8
+        private const val GAP = 10
         private const val SIDE = 12
         private const val OPENS = 200L
 

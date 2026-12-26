@@ -37,8 +37,8 @@ class SignIn(
     private val isThere: (Who?) -> Unit,
     /** The one who is there is somebody else than before, for sure. */
     private val isOther: (Who) -> Unit,
-    /** Has the page in the window take away what somebody else has stored, and says so when it has. */
-    private val clears: (then: () -> Unit) -> Unit,
+    /** Has the page in the window take away what somebody else than [by] has stored, and says so when it has. */
+    private val clears: (by: Who, then: () -> Unit) -> Unit,
     /** Opens the page anew, which then goes on with the sign-in that it finds. */
     private val looksAgain: () -> Unit,
     private val unsupported: () -> Unit,
@@ -75,6 +75,11 @@ class SignIn(
             set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name)
                 .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).putBoolean("sweeps", value.sweeps).commit() }
     })
+
+    /** The server's id of whoever is signed in. Null: nobody, or it cannot be said. */
+    @Volatile private var user: String? = null
+    /** Whose word of being signed in is not cleared once more with what the one before has left. */
+    val stays get() = signingOut.stays(user)
 
     private fun session() = sessionIn(cookies.getCookie(origin.text))
 
@@ -143,6 +148,10 @@ class SignIn(
     /** At a start: whether what a sign-out has left to do is still wanted. Not once somebody has signed in, nor where that cannot be said now. */
     fun goesOnSweeping(then: (isNobody: Boolean) -> Unit) = leaver.execute {
         val isNobody = session() == null && app.isNobody()
+<<<<<<< HEAD
+=======
+        user = app.whoIsThere()?.user
+>>>>>>> fix/second-person
         main {
             if (!isNobody && (session() != null || app.account.isSignedIn)) signingOut.isFollowed()
             then(isNobody)
@@ -210,7 +219,10 @@ class SignIn(
 
     private val hearer: AppSignIn.Hearer = Entering(object : AppSignIn.Hearer {
         override fun carries(carries: Boolean) = main { bridge().send("carries", mapOf("carries" to carries)) }
-        override fun isThere(who: Who?) = main { this@SignIn.isThere(who) }
+        override fun isThere(who: Who?) {
+            user = who?.user
+            main { this@SignIn.isThere(who) }
+        }
         override fun changed(user: String?) = main { bridge().send("account.changed", mapOf("user" to user)) }
         override fun replaced(old: String?, new: String) {
             signingOut.renewed(old, new)
@@ -225,7 +237,7 @@ class SignIn(
                 kept.edit().putString("cleared", done).apply()
             }
             // Kept as still to do until the web view has written it.
-            this@SignIn.clears {
+            this@SignIn.clears(by) {
                 cleared = done
                 clock.after(WRITTEN) { work { app.account.cleared(whose, by.key) } }
             }

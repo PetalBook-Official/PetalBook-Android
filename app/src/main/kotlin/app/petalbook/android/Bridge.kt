@@ -23,8 +23,8 @@ class Bridge(private val context: Context, private val origin: Origin, private v
 
     private var signOut: ScriptHandler? = null
 
-    /** [clears]: the next document first takes away what the page has stored. */
-    fun attach(view: WebView, clears: Boolean, takes: SigningOut.Takes) {
+    /** [clears]: the next document first takes away what the page has stored, but for the word that [stays] is signed in. */
+    fun attach(view: WebView, clears: Boolean, takes: SigningOut.Takes, stays: String?) {
         page = null
         insets = null
         bodies.clear()
@@ -32,7 +32,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         val origins = setOf(origin.text)
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
-        signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, script("signout.js").replace("__TAKES__", takes.name), origins) else null
+        signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, signOutScript(takes.name, stays), origins) else null
         val calls = (if (entries.isEmpty()) Call.names - "nav.bar" - "menu.choose" else Call.names) + if (hasEngine) Call.ofEngine else emptyList()
         val events = Call.events + if (hasEngine) Call.eventsOfEngine else emptyList()
         val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(events)).replace("__SIGN_INS__", quoted(Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }))
@@ -44,6 +44,9 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         signOut?.remove()
         signOut = null
     }
+
+    /** [there]: the server's id of whoever is signed in now. */
+    fun signOutScript(takes: String, there: String?) = script("signout.js").replace("__TAKES__", takes).replace("'__THERE__'", Json.text(listOf(there)).removeSurrounding("[", "]"))
 
     fun script(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
 

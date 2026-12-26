@@ -6,6 +6,7 @@ import app.petalbook.android.SigningOut.Todo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -152,6 +153,21 @@ class SigningOutTest {
         assertFalse(out.isOpen)
     }
 
+<<<<<<< HEAD
+=======
+    /** Each start in `WRITING` clears once more, and may be one without a network, which knows by this word alone whose pages to open. */
+    @Test fun theWordOfWhoeverIsThereStaysOnceItIsCleared() {
+        out.begins("a", SigningOut.Takes.ALL)
+        assertNull("it may still be the one who has signed out", out.stays("u1"))
+        out.cleared()
+        assertNull(out.stays(null))
+        out.isFollowed()
+        assertEquals("u2", SigningOut(disk).stays("u2"))
+        out.asked("b", 0)
+        assertNull(out.stays("u2"))
+    }
+
+>>>>>>> fix/second-person
     @Test fun aSessionTheAppRenewedIsNobodyElses() {
         out.asked("a", 0, deletes = true)
         out.renewed("x", "y")

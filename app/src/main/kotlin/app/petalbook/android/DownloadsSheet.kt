@@ -6,6 +6,8 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -18,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -76,6 +79,14 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             /** With many downloads or large text it ends under the system's bar at the top, and the list scrolls. */
             var under = 0
                 set(value) { if (field != value) { field = value; requestLayout() } }
+            /** Black under the system's buttons, this high. */
+            var strip = 0
+                set(value) { if (field != value) { field = value; invalidate() } }
+            private val black = Paint().apply { color = 0xFF000000.toInt() }
+            override fun dispatchDraw(canvas: Canvas) {
+                super.dispatchDraw(canvas)
+                if (strip > 0) canvas.drawRect(0f, (height - strip).toFloat(), width.toFloat(), height.toFloat(), black)
+            }
             override fun onMeasure(width: Int, height: Int) = super.onMeasure(width, if (MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED) height else MeasureSpec.makeMeasureSpec(maxOf(0, MeasureSpec.getSize(height) - under), MeasureSpec.AT_MOST))
         }.apply {
             orientation = LinearLayout.VERTICAL
@@ -100,6 +111,9 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
                 val all = activity.window.decorView.rootWindowInsets?.getInsets(types) ?: own
                 view.setPadding(own.left, dp(20), own.right, dp(12) + all.bottom)
                 under = all.top
+                // Android 11 draws its three buttons white over a window that dims, whatever the window asks for.
+                val buttons = (activity.window.decorView.rootWindowInsets ?: insets).getInsets(android.view.WindowInsets.Type.tappableElement()).bottom
+                strip = if (Build.VERSION.SDK_INT < 35 && !look.dark) buttons else 0
                 insets
             }
         }
@@ -115,7 +129,13 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             setGravity(Gravity.BOTTOM)
             // Its ground reaches the window's lower edge, under the system's bar.
             @Suppress("DEPRECATION") setDecorFitsSystemWindows(false)
-            attributes = attributes.apply { fitInsetsTypes = 0 }
+            attributes = attributes.apply {
+                fitInsetsTypes = 0
+                // As a row comes or goes the window is of another height. The system would move all of it to its new place, away from the lower edge.
+                if (Build.VERSION.SDK_INT >= 34) setCanPlayMoveAnimation(false)
+            }
+            // Without this the system lays black under its bar until the list stands.
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             isNavigationBarContrastEnforced = false
             if (Build.VERSION.SDK_INT < 35) @Suppress("DEPRECATION") { navigationBarColor = 0 }
             setLayout(minOf(activity.window.decorView.width, dp(560)), WRAP_CONTENT)
@@ -126,6 +146,9 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
         }
         fill()
         dialog.show()
+        // The system's buttons stand on the sheet itself.
+        val dark = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        if (Build.VERSION.SDK_INT >= 35) dialog.window?.insetsController?.setSystemBarsAppearance(if (look.dark) 0 else dark, dark)
     }
 
     /** [atOnce]: nothing of it may be seen any more. */

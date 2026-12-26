@@ -41,6 +41,11 @@ test('in a page that goes on for somebody else, what was typed and the page itse
   const r = await run('signout.js', { takes: 'IN_PLACE', local: { 'pb.draft.u/s/p': '{}', x: '1' }, session: { a: '1' } })
   assert.deepEqual([r.local, r.session, r.said], [['pb.draft.u/s/p'], 1, []])
 })
+test('where text is kept only the word of who was signed in goes', async () => {
+  const rest = { 'pb.draft.u/s/p': '{}', 'pb.draft.u/s/r': '{"confirmed":"3"}', 'pb.prefs.mirror': '{}', x: '1' }
+  const r = await run('signout.js', { takes: 'NOTHING', local: { ...rest, 'pb.signedIn': 'u' } })
+  assert.deepEqual([r.local, r.said.map((m) => m.name)], [Object.keys(rest).sort(), ['storage.cleared']])
+})
 test('a frame does nothing', async () => {
   const r = await run('signout.js', { local: { a: '1' }, frame: true })
   assert.deepEqual([r.local, r.said], [['a'], []])

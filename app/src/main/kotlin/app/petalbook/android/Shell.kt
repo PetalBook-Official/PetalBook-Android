@@ -5,6 +5,7 @@ import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -12,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.RoundedCorner
 import android.view.View
@@ -23,6 +25,7 @@ import android.view.animation.AnimationUtils
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.Toast
 import java.io.IOException
 import kotlin.math.hypot
@@ -49,7 +52,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val fieldWait = FieldWait()
     private val forgetting = Forgetting(downloads::isThere, ::forget)
     private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::cameByPage, forgetting::isThere, downloads::dropOthers, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -343,6 +346,20 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         hides(false)
         backChanged()
     }
+
+    /** A mark over the empty page, if it takes that long. At a start it is under the picture of the start. */
+    private fun waits(isWaiting: Boolean) {
+        waitMark?.let(root::removeView)
+        waitMark = null
+        if (!isWaiting) return
+        val side = (WAIT_MARK * activity.resources.displayMetrics.density).roundToInt()
+        waitMark = ProgressBar(activity).apply {
+            indeterminateTintList = ColorStateList.valueOf(look.accent)
+            visibility = View.INVISIBLE
+            postDelayed({ visibility = View.VISIBLE }, Motion.PATIENCE)
+        }.also { root.addView(it, root.indexOfChild(holder) + 1, FrameLayout.LayoutParams(side, side, Gravity.CENTER)) }
+    }
+    private var waitMark: ProgressBar? = null
 
     private fun pageFailed() {
         holder.removeAllViews()
@@ -765,6 +782,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         /** The web's bar over the keyboard, in dp. */
         private const val EDITING = 56
         private const val PICTURES = 4
+        /** In dp. */
+        private const val WAIT_MARK = 32
         /** For one picture, in milliseconds. */
         private const val SLOW = 100L
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()

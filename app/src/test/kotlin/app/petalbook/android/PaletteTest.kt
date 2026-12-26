@@ -25,8 +25,6 @@ class PaletteTest {
         assertEquals(0xFFBF616A.toInt(), read.dark.danger)
         assertEquals(read.dark, read.of(isDark = true))
         assertEquals(read.light, read.of(isDark = false))
-        // Large letters are the same color.
-        assertEquals(read, Palette.read(nord + ("light" to nordLight + ("ground" to "#ECEFF4"))))
     }
 
     /** Each name is its own color: ten that differ, and each is found where the contract says. */
@@ -69,7 +67,7 @@ class PaletteTest {
 
     @Test fun aColorIsNotWrittenAsSixDigits() {
         val wrong = listOf(
-            null, 0xECEFF4, 1.5, true, listOf("#eceff4"), "", "#", "eceff4", "#eceff", "#eceff4a", "#eceff4ff", "#fff", "#gggggg", " #eceff4", "#eceff4 ", "#eceff4\n",
+            null, 0xECEFF4, 1.5, true, listOf("#eceff4"), "", "#", "eceff4", "#ECEFF4", "#eceFf4", "#ABCDEF", "#eceff", "#eceff4a", "#eceff4ff", "#fff", "#gggggg", " #eceff4", "#eceff4 ", "#eceff4\n",
             "rgb(236, 239, 244)", "oklch(0.95 0.01 250)", "white", "transparent", "var(--background)", "0xeceff4", "#ece ff4", "＃eceff4", "#ecef٤4",
         )
         for (name in Colors.names) for (value in wrong) {

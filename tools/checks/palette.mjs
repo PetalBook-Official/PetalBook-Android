@@ -80,7 +80,7 @@ try {
     }
     // A message that is not right changes nothing.
     const before = kept(), right = said(colors.default), wrong = []
-    for (const [what, payload] of [['no dark', { light: right.light }], ['a color too many', { ...right, light: { ...right.light, line: '#000000' } }], ['a color missing', { ...right, dark: Object.fromEntries(Object.entries(right.dark).slice(1)) }], ['three digits', { ...right, light: { ...right.light, bar: '#fff' } }], ['a name of a color', { ...right, dark: { ...right.dark, ground: 'black' } }], ['a third form', { ...right, sepia: right.light }]])
+    for (const [what, payload] of [['no dark', { light: right.light }], ['a color too many', { ...right, light: { ...right.light, line: '#000000' } }], ['a color missing', { ...right, dark: Object.fromEntries(Object.entries(right.dark).slice(1)) }], ['three digits', { ...right, light: { ...right.light, bar: '#fff' } }], ['large letters', { ...right, light: { ...right.light, bar: right.light.bar.toUpperCase() } }], ['a name of a color', { ...right, dark: { ...right.dark, ground: 'black' } }], ['a third form', { ...right, sepia: right.light }]])
       wrong.push({ what, answer: await p.run((x) => window.petalbookShell.call('theme.colors', x).then(() => 'taken', (e) => e.code), payload) })
     await sleep(1000); shot(`${tag}-${form}-after-wrong`); note(tag, { form, wrong, same: !!before.colors && JSON.stringify(before) === JSON.stringify(kept()) })
     // As it was found.

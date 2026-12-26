@@ -205,7 +205,7 @@ The grounds of a sheet, of what floats, of a quiet button, and a hair line are n
 `ground` and `text`, in Core's measures, so they go with the palette too.
 
 **The message is taken whole or not at all** (`Palette.read`): exactly `light` and `dark`, in each exactly the ten names,
-every value `#` and six digits of sixteen, small or large. Anything else is answered `denied`, and the colors stay as they are.
+every value `#` and six digits of sixteen in small letters; large ones are refused. Anything else is answered `denied`, and the colors stay as they are.
 
 **Which form** is drawn is what `theme.set` says, and with `system` what the system has (`Look.of`). The app has both, so it goes
 from one to the other without the page. `theme.set` is kept, and from Android 12 on the system is told as well.

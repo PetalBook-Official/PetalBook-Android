@@ -44,6 +44,8 @@ class CallTest {
         assertEquals("denied", refused("theme.colors", "light" to light, "dark" to dark - "bar"))
         assertEquals("denied", refused("theme.colors", "light" to light + ("bar" to "#fff"), "dark" to dark))
         assertEquals("denied", refused("theme.colors", "light" to light + ("line" to "#ffffff"), "dark" to dark))
+        // Large letters are not the contract's.
+        assertEquals("denied", refused("theme.colors", "light" to light + ("bar" to "#F8F1F3"), "dark" to dark))
         // The app's script no longer reads a color off the page.
         assertEquals("unsupported", refused("document.painted", "r" to 10, "g" to 10, "b" to 10))
     }

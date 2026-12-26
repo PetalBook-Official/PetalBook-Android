@@ -35,11 +35,11 @@ data class Colors(
 
     companion object {
         val names = listOf("ground", "text", "muted", "accent", "onAccent", "bar", "chosen", "onChosen", "danger", "onDanger")
-        private val written = Regex("#[0-9a-fA-F]{6}")
+        private val written = Regex("#[0-9a-f]{6}")
 
         fun of(colors: List<Int>) = Colors(colors[0], colors[1], colors[2], colors[3], colors[4], colors[5], colors[6], colors[7], colors[8], colors[9])
 
-        /** These ten and nothing else, each written `#rrggbb`. */
+        /** These ten and nothing else, each written `#rrggbb` in small letters, as the contract has it. */
         fun read(said: Any?): Colors {
             val colors = (said as? Map<*, *>)?.takeIf { it.keys == names.toSet() } ?: throw Refusal.denied()
             return of(names.map { name -> (colors[name] as? String)?.takeIf(written::matches)?.let { opaque(it.substring(1).toInt(16)) } ?: throw Refusal.denied() })

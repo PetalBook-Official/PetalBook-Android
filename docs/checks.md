@@ -358,7 +358,7 @@ what the unit tests hold, and what `tools/checks/palette.mjs` is to film on Andr
 
 | What | Result |
 |---|---|
-| The message: a form missing or one too many, a form that is no set of colors, each of the ten names missing, one name too many, 25 ways to write a color wrongly in each of the twenty places (`PaletteTest`, `CallTest`) | `denied`, and nothing is taken |
+| The message: a form missing or one too many, a form that is no set of colors, each of the ten names missing, one name too many, 28 ways to write a color wrongly, large letters among them, in each of the twenty places (`PaletteTest`, `CallTest`) | `denied`, and nothing is taken |
 | The default palette against what the app had written in it (`PaletteTest`) | The same in 16 of 20 places. The four: the quieter text beside the bar is the bar's own (`#6b6b6b` for `#737373`, `#a3a3a3` for `#a1a1a1`), a filled button's text in the light form is `#fafafa` for `#ffffff`, and the dark petal color is `#ef86a0` for `#ee86a0` |
 | What was kept, read at a start; nothing kept, or something that is not whole (`PaletteTest`, `LookTest`) | The colors as they were said; else the default |
 | Light or dark by `theme.set` and the system (`LookTest`) | The form that was chosen; with `system` the system's |

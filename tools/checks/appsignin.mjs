@@ -69,6 +69,17 @@ const checks = {
     await before.out(); await toCompany('carol', 'yes'); await sleep(3000); const browser = front(); comeBack(old); await sleep(2000); note('one is open', { same: front() === browser, front: front() })
     sh('input keyevent 4'); await until('the app', () => front() === APP); await sleep(1500); await seen('and closed')
   },
+  /** Somebody signs in while it is still said: the first person of a fresh app, then the same one. Android's own setting makes it stay for a minute. */
+  async lateEnters() {
+    const old = `${HOST}/app/callback/android?code=made-up&state=made-up&iss=${encodeURIComponent(HOST)}`, setting = 'secure accessibility_interactive_ui_timeout_ms', was = sh(`settings get ${setting}`).trim()
+    sh(`settings put ${setting} 60000`)
+    try {
+      for (const name of ['the first', 'the same']) {
+        await signedOut(); await sleep(1500); comeBack(old); await sleep(1500); const says = saysLate()
+        await enter(); const typed = saysLate(); await submit(); await home(); await sleep(1000); note(name, { says, typed, after: saysLate(), who: await who() }); shot(`late-${name.slice(4)}`)
+      }
+    } finally { sh(was === 'null' ? `settings delete ${setting}` : `settings put ${setting} ${was}`) }
+  },
   /** The app is ended while an Auth Tab is open, which gives its address to the app that Android starts anew. */
   async lateTab() {
     await signedOut(); await toCompany('carol', 'yes'); await sleep(5000); kill(); await sleep(1500); note('ended', { front: front() })

@@ -42,7 +42,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
     private val forgetting = Forgetting(::forget)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
     private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 

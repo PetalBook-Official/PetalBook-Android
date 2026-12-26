@@ -281,7 +281,7 @@ that too; it ends the open sign-in, and signs nobody in. The code
 is of use only with the verifier (PKCE) and the secret, which are nowhere but in the app's memory. An address counts once.
 
 **No sign-in open** (`LateReturn`): Android has ended the app in between, or it is an old page of the browser's. If the address is exactly the server's way back and `iss` the server, the app comes to the front as it is, and where
-nobody is signed in it says once "This sign-in is no longer valid. Sign in again.", however often it was pressed. Nothing of the address is shown, stored or logged, the server is not asked, the page is not loaded anew. It says
+nobody is signed in it says once "This sign-in is no longer valid. Sign in again.", however often it was pressed; the words go when somebody signs in. Nothing of the address is shown, stored or logged, the server is not asked, the page is not loaded anew. It says
 nothing where it is not sure that nobody is signed in: while the keystore is away, and where the server refuses the sign-in without a reason that ends it for good, so that the page asks for a new one although the token is kept.
 Another app or a link on some page can bring this about too; they gain no more than by opening the app.
 A sign-in by password counts as open from its beginning until it is done, given up or 30 minutes old, and until then such an address is ignored. On a server without a sign-in for apps the app does not know of it, and the words may come while somebody types; nothing is lost by it.

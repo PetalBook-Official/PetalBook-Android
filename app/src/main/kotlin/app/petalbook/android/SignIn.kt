@@ -37,6 +37,8 @@ class SignIn(
     private val unsupported: () -> Unit,
     /** Somebody comes back from a provider to a sign-in that is not there any more, and is not signed in. */
     private val saysLate: () -> Unit,
+    /** Somebody is signed in, whoever it was before: what was said to nobody does not stay over their page. */
+    private val entered: () -> Unit,
 ) {
     private val browser = Browser(activity)
     private val kept = activity.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
@@ -175,7 +177,7 @@ class SignIn(
     /** Only now can the page be asked to clear. */
     fun documentStarts() = work { app.clearLeftover() }
 
-    private val hearer = object : AppSignIn.Hearer {
+    private val hearer: AppSignIn.Hearer = Entering(object : AppSignIn.Hearer {
         override fun carries(carries: Boolean) = main { bridge().send("carries", mapOf("carries" to carries)) }
         override fun changed(user: String?) = main { bridge().send("account.changed", mapOf("user" to user)) }
         override fun replaced(old: String?, new: String) {
@@ -196,7 +198,7 @@ class SignIn(
                 clock.after(WRITTEN) { work { app.account.cleared(whose, by) } }
             }
         }
-    }
+    }) { main(entered) }
 
     val carries get() = app.attempt != null
 

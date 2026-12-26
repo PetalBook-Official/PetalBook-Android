@@ -115,6 +115,48 @@ class LateReturnTest {
         assertTrue(late.comes(used, outside, app))
     }
 
+    // ---- Somebody signs in while it is still said
+
+    private var isSaid = false
+    private val told = mutableListOf<String>()
+
+    private fun says() {
+        app.hearer = Entering(object : AppSignIn.Hearer {
+            override fun carries(carries: Boolean) {}
+            override fun changed(user: String?) { told += "changed $user" }
+            override fun clears(whose: String, by: String) { told += "clears $whose" }
+            override fun replaced(old: String?, new: String) {}
+        }) { isSaid = false }
+        assertTrue(late.comes(used, outside, app))
+        isSaid = late.take() && app.isNobody()
+        assertTrue(isSaid)
+    }
+
+    @Test fun itGoesWhenTheFirstPersonEverSignsIn() {
+        says()
+        signIn()
+        assertEquals(listOf("changed u1"), told)
+        assertFalse(isSaid)
+    }
+
+    @Test fun itGoesWhenTheSamePersonSignsInAgain() {
+        signIn()
+        app.leave()
+        jar.session = null
+        says()
+        signIn()
+        // Nothing is cleared for them, so that does not take it away.
+        assertEquals(listOf("changed u1"), told)
+        assertFalse(isSaid)
+    }
+
+    @Test fun itStaysWhileNobodyHasSignedIn() {
+        says()
+        app.begin(false)
+        app.answer("POST", "/api/login", null, emptyMap(), "{}".toByteArray())
+        assertTrue(isSaid)
+    }
+
     // ---- Whether there is anybody
 
     private fun signIn() {

@@ -20,3 +20,11 @@ class LateReturn(private val origin: String, private val now: () -> Long) {
 
     companion object { const val SOON = 60_000L }
 }
+
+/** Tells [entered] of each sign-in, also of the first person ever and of the one who was here last, for whom nothing else is cleared. */
+class Entering(private val hearer: AppSignIn.Hearer, private val entered: () -> Unit) : AppSignIn.Hearer by hearer {
+    override fun changed(user: String?) {
+        if (user != null) entered()
+        hearer.changed(user)
+    }
+}

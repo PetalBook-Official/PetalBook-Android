@@ -124,7 +124,8 @@ class LateReturnTest {
         app.hearer = Entering(object : AppSignIn.Hearer {
             override fun carries(carries: Boolean) {}
             override fun changed(user: String?) { told += "changed $user" }
-            override fun clears(whose: String, by: String) { told += "clears $whose" }
+            override fun isThere(who: Who?) {}
+            override fun clears(whose: String, by: Who) { told += "clears $whose" }
             override fun replaced(old: String?, new: String) {}
         }) { isSaid = false }
         assertTrue(late.comes(used, outside, app))

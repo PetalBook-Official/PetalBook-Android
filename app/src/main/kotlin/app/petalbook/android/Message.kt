@@ -26,6 +26,8 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
     private val leave = Runnable(::hide)
     /** Gives the one that is shown its colors. */
     private var painted: (Look) -> Unit = {}
+    /** It says the name of something of a person. */
+    private var isNamed = false
 
     fun show(words: Int, name: String, action: Int, look: Look, act: () -> Unit) {
         hide()
@@ -68,6 +70,7 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
         }
         painted(look)
         view = new
+        isNamed = name.isNotEmpty()
         root.addView(new, place)
         val time = activity.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(STAYS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
         root.postDelayed(leave, time.toLong())
@@ -82,6 +85,9 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
 
     /** The one that is shown goes with the web's colors as they change. */
     fun paint(look: Look) = painted(look)
+
+    /** The person is gone. What names nothing of theirs stays: that a sign-in came back too late is said on the sign-in page. */
+    fun forget() { if (isNamed) hide() }
 
     /** What lies at the window's edges: the system's bars, the app's own, the keyboard. */
     fun keepClear(sides: Sides) {

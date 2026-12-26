@@ -51,6 +51,14 @@ sealed interface Route {
             ),
         )
 
+        private fun first(path: String) = path.split('/').firstOrNull { it.isNotEmpty() }
+
+        /** Where the interface has somebody sign in, or make or get back an account: whoever that is. */
+        fun isSignInPage(path: String) = first(path) in setOf("login", "setup", "invite", "register", "verify-email", "forgot", "reset-password")
+
+        /** What the interface shows also without a sign-in, so that nobody has signed in only because it is there. With the ones above: `OUTSIDE` of Core's `orgAddress`. */
+        fun isOpenPage(path: String) = first(path) in setOf("rules", "report", "l", "as") || first(path) == "shared" && path.count { it == '/' } > 1
+
         /** Whether the interface draws a page there. */
         fun isInterface(path: String) = of(path) == File("index.html")
 

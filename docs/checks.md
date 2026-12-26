@@ -152,7 +152,8 @@ Against PetalBook's own server on the same computer, with made-up accounts; its 
 | A picture that is redirected to another port of the host ¹ | **Loaded, and the session's cookie goes along** ([why](packaged-web.md#what-is-refused)) |
 | The stream of events; an upload of 3 MB ¹ | Open; stored |
 
-Not tried: a real provider or single sign-on; moving to another phone.
+Not tried: a real provider or single sign-on; moving to another phone. In unit tests only, on no emulator: that nothing of the one before is seen on the sign-in page after the server has
+ended a session, nor while it is not known who has signed in, and that the same person finds their downloads again.
 
 ### The app's own sign-in
 

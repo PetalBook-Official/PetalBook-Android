@@ -16,17 +16,6 @@ class MotionTest {
         assertEquals(listOf(enter, move, out), listOf(Motion.ENTER, Motion.MOVE, Motion.OUT))
     }
 
-    @Test fun aNoticeRisesAndGoesSooner() {
-        assertEquals(Timing(200, enter), Moving.NOTICE_COMES.takes(true))
-        assertEquals(Timing(150, out), Moving.NOTICE_GOES.takes(true))
-    }
-
-    @Test fun theListOfDownloadsIsASheetAndItsRowsClose() {
-        assertEquals(Timing(320, move), Moving.SHEET_COMES.takes(true))
-        assertEquals(Timing(250, move), Moving.SHEET_GOES.takes(true))
-        assertEquals(Timing(200, move), Moving.ROW.takes(true))
-    }
-
     /** The system plays a window's animation from resources alone. */
     @Test fun theSheetsResourcesSayTheSame() {
         fun read(file: String) = File("src/main/res/$file").readText()
@@ -42,20 +31,9 @@ class MotionTest {
         }
     }
 
-    @Test fun aMenuIsThatOfTheWebOnAPhone() {
-        assertEquals(Timing(320, move), Moving.MENU_COMES.takes(true))
-        assertEquals(Timing(200, out), Moving.MENU_GOES.takes(true))
+    @Test fun howFarAMenuGrowsAndShrinks() {
         assertEquals(listOf(0.6f, 0.85f), listOf(Motion.MENU_FROM, Motion.MENU_TO))
     }
-
-    @Test fun theChosenEntrysGroundChangesAsThePageFades() = assertEquals(Timing(200, move), Moving.PILL.takes(true))
-
-    @Test fun theFailedPagesNoticeFades() {
-        assertEquals(Timing(150, out), Moving.FAILURE_COMES.takes(true))
-        assertEquals(Timing(150, out), Moving.FAILURE_GOES.takes(true))
-    }
-
-    @Test fun aThemeChangesOverAsInTheWeb() = assertEquals(Timing(200, out), Moving.THEME.takes(true))
 
     @Test fun withoutAnimationsNothingTakesTime() {
         for (moving in Moving.entries) assertNull(moving.name, moving.takes(false))

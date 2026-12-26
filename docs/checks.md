@@ -478,7 +478,7 @@ computer, by `tools/checks/palette.mjs` and in single pictures. "Two others" are
 | The default palette and two others, light and dark, pressed in the settings | The twenty colors that the page says are kept, and the page and the edges have them |
 | Home with each of them, light and dark | Capsule, chosen entry, count and the ground behind have the palette's colors, the icons of the status bar can be read |
 | The app stopped and started again with another palette than the default | The start is magenta as ever; then the page and the bar are in the palette, without a choice being made again |
-| The system from light to dark and back, and the system's animations off | The right form each time; with the animations off the page and the app take the new colors |
+| The system from light to dark and back, and the system's animations off | Changed back, the page and what is kept are as before; with the animations off the colors are accepted. What is seen in between is in the films alone, see below |
 | Seven wrong messages, light and dark | `denied` each time, and what is kept is the same as before |
 | Whether the app's change begins in the same picture as the page's, and whether anything flashes at the end of the start | **Not tested:** the films were made and not looked through |
 | Android 11, WebView 140 to 148, a real phone | **Not tested** |

@@ -114,6 +114,7 @@ const checks = {
     }
     sh('settings delete global enable_freeform_support; settings delete global force_resizable_activities'); await server('0')
   },
+  /** The sample server keeps one sign-in for everybody, and nobody is signed in after this: the last check to run, and the server is started anew. */
   async signedout() {
     stop(); start(HOME); const p = await page(); await sleep(3000); await p.run(async () => { await fetch('/api/logout', { method: 'POST' }) }); await sleep(3000); p.close(); await cold('signedout')
   },

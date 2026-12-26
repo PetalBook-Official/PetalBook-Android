@@ -302,7 +302,12 @@ Android 17, WebView 149:
 | A question of the page; a WebView that is too old; signed out | The mark still stands under the question; it gives way to the page that asks for an update; it fades over the page for signing in |
 
 Started by `adb`, by an intent of another app and from the list of recent apps after the process had ended, the system showed a screen of its own
-on Android 17 as well, and handed it over: the same as from the launcher. A start without one was not found.
+on Android 17 as well, and handed it over: the same as from the launcher. A start without one was not found, so it was made up, one film each: a build that is not told
+of the system's screen sets out 0.3 s after its first picture, and one that hears of no picture either sets out by the 1.5 s; both from the beginning, with the bud.
+
+Android 17 with the sign-in for apps in it: cold and by each of those ways, signed in, and cold signed out: the same as above. Four cold starts each in turns with a build
+that has no mark, at a load of 4 to 6: the web view is there after 2.4 s instead of 1.6, later in each pair, by 0.7 to 1.1 s, as it waits for the motion's first
+picture. When the page says `app.shown` varied by more than that: in two pairs it was sooner with the mark, in two later.
 
 Android 11, WebView 147. The first four rows with the order that is in the app now, the others with the one before it, in which only the motion began earlier:
 
@@ -315,6 +320,15 @@ Android 11, WebView 147. The first four rows with the order that is in the app n
 | No network; a server that never answers | The page that says the app cannot be reached; for the silent server the mark leaves after ten seconds, over what the page has until then |
 | Back, and three presses while the mark stands | As on Android 17 |
 | The page's process ends once and twice | As on Android 17 |
+
+**Left and opened again,** both versions of Android: left once the start is over, the page is there and no mark; left while the mark stands, or as soon as
+it has gone, the mark at rest or the page. Leaving in the middle of the fade itself was not hit. Two things are seen for a moment on coming back, and `main` before this
+change (`905e52f`) has both. One film of each build; to see it: open the app, wait for the page, go to the home screen, press the icon.
+
+| | This | `main` |
+|---|---|---|
+| Android 11: under the system's own picture of the app, which fades, the page's place is empty; the bar is there | about 0.35 s | about 0.35 s |
+| Android 17: the bar fades and is there again, the page goes on under it | gone for about 0.5 s | about 0.7 s |
 
 **On Android 11 the page comes first, and the motion later.** The system fades its own screen out after the window's first picture and does not say so.
 At first the motion began at once, and nobody saw the bud grow: the mark only faded in, almost finished. There are two ways to put that right: page and motion
@@ -333,15 +347,19 @@ the system's own entry of the start (the mark first seen: in the film, from the 
 | The mark is first seen | 1382, almost finished | | 2509 |
 | Longest gap between two pictures of the motion | 64, in 2 or 3 pictures | | 110, in 6 |
 | The mark is gone | 10486 | | 10771 |
+| **4 starts each,** the same, less other work: load | 5.1 | | 5.1 |
+| The page begins, after the first picture | 638 | | 644 |
+| The mark is first seen | 1059, finished | | 2093 |
+| The mark is gone | 7994 | | 8685 |
 
-In pairs, *page first* was slower than *before* 7 times and quicker 7 times, by 16 ms in the median; single pairs differ by seconds, so a small difference would
-not show. The app has *page first*. On a phone all of this is far shorter, but how much was not measured: should the ground stand empty for too long there, the
+In the first 14 pairs *page first* was slower than *before* 7 times and quicker 7 times, by 16 ms in the median; in the last four it was slower 3 times,
+by 0.6 s in the median. Over all 18 that is about 0.1 s. Single pairs differ by seconds, and four are few, so whether it costs time is open. The app has *page first*. On a phone all of this is far shorter, but how much was not measured: should the ground stand empty for too long there, the
 other way is the one to take (`StartScreen.waitForTheSystem`: `tell` only with the motion).
 
 In two films of an earlier build, in which the mark set out while the system's screen was still there, a black strip as high as the status
 bar was seen for a moment. It was in none of 24 films after that was put right, and its cause is not known.
 
-**Not proven:** how smooth the motion is and what it costs in time on a phone, and that the page comes no later than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is).
+**Not proven:** how smooth the motion is and what it costs in time on a phone, how much later the page comes there than without it; a screen reader itself (its shapes are not among what the system lists for one, the page below is).
 
 ### With the finger
 

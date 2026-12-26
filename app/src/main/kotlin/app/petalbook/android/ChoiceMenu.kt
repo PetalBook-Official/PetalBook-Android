@@ -1,6 +1,8 @@
 package app.petalbook.android
 
-import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.res.ColorStateList
@@ -14,10 +16,13 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
+import android.transition.TransitionValues
+import android.transition.Visibility
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -57,8 +62,12 @@ class ChoiceMenu(private val activity: Activity, private val look: Look, private
             setBackgroundDrawable(ColorDrawable(0))
             isClippingEnabled = false
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-            animationStyle = R.style.Menu
-            setOnDismissListener(closed)
+            // It grows and goes by itself.
+            animationStyle = 0
+            setOnDismissListener {
+                area.isFoundNoLonger()
+                closed()
+            }
         }
     }
 
@@ -66,12 +75,31 @@ class ChoiceMenu(private val activity: Activity, private val look: Look, private
     fun show(): Boolean {
         val decor = activity.window.decorView
         if (activity.isFinishing || decor.windowToken == null) return false
+        // For every way of closing it, back and Escape too. While it goes, its window takes neither a finger nor the focus.
+        window.exitTransition = Moving.MENU_GOES.takes(Motion.animates())?.let { Goes().setDuration(it.time).setInterpolator(it.interpolator()) }
         window.showAtLocation(decor, Gravity.NO_GRAVITY, 0, 0)
         area.requestFocus()
         return window.isShowing
     }
 
     fun close() = window.dismiss()
+
+    /** At once, also one that is on its way out: its place or the app's window is no more. */
+    fun drop() {
+        window.exitTransition = null
+        close()
+        area.rootView.takeIf { it !== area && it.isAttachedToWindow }?.let(activity.windowManager::removeViewImmediate)
+    }
+
+    /** Fades, and draws back toward its entry. */
+    private inner class Goes : Visibility() {
+        override fun onDisappear(sceneRoot: ViewGroup, view: View, startValues: TransitionValues?, endValues: TransitionValues?): Animator {
+            card.animate().cancel()
+            return ObjectAnimator.ofPropertyValuesHolder(
+                card, PropertyValuesHolder.ofFloat(View.SCALE_X, Motion.MENU_TO), PropertyValuesHolder.ofFloat(View.SCALE_Y, Motion.MENU_TO), PropertyValuesHolder.ofFloat(View.ALPHA, 0f),
+            )
+        }
+    }
 
     /** [hasPictures]: others in the menu have one, and the words of all begin at the same place. */
     private fun row(choice: MenuChoice, hasPictures: Boolean) = object : LinearLayout(activity) {
@@ -150,11 +178,12 @@ class ChoiceMenu(private val activity: Activity, private val look: Look, private
             isNew = false
         }
 
-        /** Out of the entry, as Material's menus do. */
+        /** Out of the entry, as the web's menus on a phone. */
         private fun grow(from: Float) {
-            if (!ValueAnimator.areAnimatorsEnabled()) return
-            card.apply { pivotX = from; pivotY = height.toFloat(); scaleX = 0.8f; scaleY = 0.8f; alpha = 0f }
-            card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(OPENS).setInterpolator(android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
+            card.apply { pivotX = from; pivotY = height.toFloat() }
+            val timing = Moving.MENU_COMES.takes(Motion.animates()) ?: return
+            card.apply { scaleX = Motion.MENU_FROM; scaleY = Motion.MENU_FROM; alpha = 0f }
+            card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(timing.time).setInterpolator(timing.interpolator())
         }
 
         @SuppressLint("ClickableViewAccessibility") // A screen reader closes it by back; there is nothing to press here.
@@ -184,7 +213,6 @@ class ChoiceMenu(private val activity: Activity, private val look: Look, private
         /** To the bar, and to the edge of what is free. */
         private const val GAP = 10
         private const val SIDE = 12
-        private const val OPENS = 200L
 
         /** The names are those of Google's Material Symbols, as in the bar. One the app has no picture for: the words stand alone. */
         fun iconOf(name: String?) = when (name) {

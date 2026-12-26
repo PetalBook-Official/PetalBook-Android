@@ -8,7 +8,6 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 
@@ -117,11 +116,17 @@ class BackStage(
         (if (isLeft) overShade else shade).alpha = look.shade
     }
 
-    private fun animate(milliseconds: Long, step: (Float) -> Unit, end: () -> Unit) {
+    private fun animate(moving: Moving, step: (Float) -> Unit, end: () -> Unit) {
         animator?.cancel()
+        // (Switched off while the finger was down.)
+        val timing = moving.takes(Motion.animates()) ?: run {
+            animator = null
+            step(1f)
+            return end()
+        }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = milliseconds
-            interpolator = DecelerateInterpolator(1.5f)
+            duration = timing.time
+            interpolator = timing.interpolator()
             addUpdateListener { step(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
                 private var isOff = false
@@ -132,12 +137,12 @@ class BackStage(
         }
     }
 
-    private fun run(to: BackMotion.Look, milliseconds: Long, end: () -> Unit) {
+    private fun run(to: BackMotion.Look, moving: Moving, end: () -> Unit) {
         val from = look
-        animate(milliseconds, { draw(BackMotion.mix(from, to, it)) }, end)
+        animate(moving, { draw(BackMotion.mix(from, to, it)) }, end)
     }
 
-    override fun giveUp() = run(BackMotion.REST, HOME) { clear() }
+    override fun giveUp() = run(BackMotion.REST, motion.lets) { clear() }
 
     override fun leave() {
         if (motion == BackMotion.LITTLE) return giveUp()
@@ -154,7 +159,7 @@ class BackStage(
         shade.visibility = View.GONE
         isLeft = true
         draw(now)
-        run(motion.gone, GO) {
+        run(motion.gone, motion.lets) {
             leaving.visibility = View.GONE
             leaving.setImageDrawable(null)
             animator = null
@@ -171,7 +176,7 @@ class BackStage(
 
     private fun uncover() {
         bar().alpha = 1f
-        animate(LIFT, { over.alpha = 1 - it }) { clear() }
+        animate(Moving.LIFT, { over.alpha = 1 - it }) { clear() }
     }
 
     override fun putBack() {
@@ -185,7 +190,7 @@ class BackStage(
         isLeft = false
         bar().alpha = 1f
         draw(look)
-        run(BackMotion.REST, HOME) { clear() }
+        run(BackMotion.REST, motion.lets) { clear() }
     }
 
     override fun clear() {
@@ -214,8 +219,5 @@ class BackStage(
     private companion object {
         /** In dp. */
         const val LITTLE = 16
-        const val GO = 180L
-        const val HOME = 150L
-        const val LIFT = 120L
     }
 }

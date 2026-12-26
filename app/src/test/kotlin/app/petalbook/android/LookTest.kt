@@ -60,21 +60,20 @@ class LookTest {
         val fade = Fade(light)
         assertEquals(light, fade.at(0))
         assertTrue(fade.isOver(0))
-        fade.go(next, 1_000, moves = true)
+        fade.go(next, 1_000, animates = true)
         assertEquals(next, fade.to)
         assertEquals(light, fade.at(1_000))
         assertFalse(fade.isOver(1_199))
         assertTrue(fade.isOver(1_200))
         assertEquals(next, fade.at(1_200))
         assertEquals(next, fade.at(9_000))
-        assertEquals(200L, Fade.TIME)
     }
 
     /** `ease-out`: fast first. After half the time two thirds of the way are done. */
     @Test fun onTheWayEveryColorIsBetweenTheTwo() {
         val fade = Fade(light)
-        fade.go(next, 0, moves = true)
-        val part = Fade.CURVE.at(0.5).toFloat()
+        fade.go(next, 0, animates = true)
+        val part = Motion.OUT.at(0.5).toFloat()
         assertEquals(0.68f, part, 0.01f)
         assertEquals(light.colors.toward(next.colors, part), fade.at(100).colors)
         var before = 0xFF
@@ -92,7 +91,7 @@ class LookTest {
     @Test fun fromLightToDarkNothingJumps() {
         for ((from, to) in listOf(light to dark, dark to light, light to next, dark to Look(other.light, false))) {
             val fade = Fade(from)
-            fade.go(to, 0, moves = true)
+            fade.go(to, 0, animates = true)
             assertEquals(all(from), all(fade.at(0)))
             assertEquals(all(to), all(fade.at(200)))
             for (time in 0..200L step 5) all(fade.at(time)).forEachIndexed { which, color ->
@@ -109,16 +108,16 @@ class LookTest {
 
     @Test fun withTheSystemsAnimationsOffItIsThereAtOnce() {
         val fade = Fade(light)
-        fade.go(next, 1_000, moves = false)
+        fade.go(next, 1_000, animates = false)
         assertEquals(next, fade.at(1_000))
         assertTrue(fade.isOver(1_000))
-        fade.go(dark, 1_000, moves = false)
+        fade.go(dark, 1_000, animates = false)
         assertEquals(dark, fade.at(1_000))
     }
 
     @Test fun lightOrDarkIsTheNewOnesFromTheStart() {
         val fade = Fade(light)
-        fade.go(dark, 0, moves = true)
+        fade.go(dark, 0, animates = true)
         assertTrue(fade.at(0).dark)
         assertEquals(light.colors, fade.at(0).colors)
         assertTrue(fade.at(100).dark)
@@ -126,9 +125,9 @@ class LookTest {
 
     @Test fun turnedRoundHalfwayItGoesOnFromWhereItIs() {
         val fade = Fade(light)
-        fade.go(next, 0, moves = true)
+        fade.go(next, 0, animates = true)
         val halfway = fade.at(60)
-        fade.go(light, 60, moves = true)
+        fade.go(light, 60, animates = true)
         assertEquals(halfway.colors, fade.at(60).colors)
         assertFalse(fade.isOver(259))
         assertEquals(light, fade.at(260))
@@ -136,7 +135,7 @@ class LookTest {
 
     @Test fun toTheSameColorsThereIsNoWay() {
         val fade = Fade(light)
-        fade.go(light, 500, moves = true)
+        fade.go(light, 500, animates = true)
         assertTrue(fade.isOver(500))
     }
 }

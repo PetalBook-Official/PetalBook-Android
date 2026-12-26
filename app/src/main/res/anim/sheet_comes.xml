@@ -1,0 +1,5 @@
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="@integer/motion_rise"
+    android:fromYDelta="100%"
+    android:interpolator="@interpolator/ease_move"
+    android:toYDelta="0" />

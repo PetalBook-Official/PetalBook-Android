@@ -16,7 +16,7 @@ Changes to the page editor or the rest of the web app go to Core; this repositor
   and takes the presses on links to files to be saved and to other sites.
 - **The contract has one home,** Core's `docs/design/apps.md` §7. A call or an event has the same name and does the same
   here and in PetalBook for iOS. What this app needs changed there is asked for in Core first.
-- **What decides is apart from Android:** `Origin`, `Route`, `Call`, `Edges`, `Back`, `BackGesture`, `Start`, `Pictures`, `BarPlace`, `Palette`, `Look`, `Fade`, `SigningOut`, `Elsewhere`, `FileName`, `Download`, `Picking`, `MenuChoice`, `MenuTurn`, `MenuPlace` and `FieldWait` are plain Kotlin with
+- **What decides is apart from Android:** `Origin`, `Route`, `Call`, `Edges`, `Back`, `BackGesture`, `Start`, `Pictures`, `BarPlace`, `Palette`, `Look`, `Fade`, `Presence`, `Retry`, `RowChange`, `SigningOut`, `Elsewhere`, `FileName`, `Download`, `Picking`, `MenuChoice`, `MenuTurn`, `MenuPlace` and `FieldWait` are plain Kotlin with
   unit tests. A change of behaviour starts with one of these tests.
 - **This repository is public.** No private addresses, names of computers, e-mail addresses, local paths, certificates or
   keys, and none in screenshots. Test with Core's sample data, never with a real account.

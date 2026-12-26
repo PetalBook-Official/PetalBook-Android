@@ -55,7 +55,7 @@ data class Look(val colors: Colors, val dark: Boolean, val over: Over = Over.of(
 
 /**
  * From the look that is drawn to another, as the page goes: a picture of the page in its old colors fades out over the new ones
- * (Core's `web/src/motion.css`, `::view-transition-old(root)`: `--transition-duration-base`, `ease-out`). Seen from the app that is
+ * (Core's `web/src/motion.css`, `::view-transition-old(root)`; [Moving.THEME]). Seen from the app that is
  * every color on a straight way to its next.
  */
 class Fade(start: Look) {
@@ -64,15 +64,15 @@ class Fade(start: Look) {
     var to = start
         private set
     private var began = 0L
-    private var time = 0L
+    private var timing: Timing? = null
 
-    /** [moves]: whether anything may move. Without it the new look is there at once, as the page's is with less motion. */
-    fun go(to: Look, now: Long, moves: Boolean) {
+    /** [animates]: whether anything may move. Without it the new look is there at once, as the page's is with less motion. */
+    fun go(to: Look, now: Long, animates: Boolean) {
         // Turned round halfway it goes on from where it is.
         from = at(now)
         this.to = to
         began = now
-        time = if (moves && (from.colors != to.colors || from.over != to.over)) TIME else 0
+        timing = if (from.colors != to.colors || from.over != to.over) Moving.THEME.takes(animates) else null
     }
 
     /**
@@ -80,17 +80,11 @@ class Fade(start: Look) {
      * icons at the edges have two colors and nothing between.
      */
     fun at(now: Long): Look {
-        val passed = now - began
-        if (passed >= time) return to
-        val part = CURVE.at(passed.toDouble() / time).toFloat()
+        val timing = timing
+        if (timing == null || isOver(now)) return to
+        val part = timing.curve.at((now - began).toDouble() / timing.time).toFloat()
         return Look(from.colors.toward(to.colors, part), to.dark, from.over.toward(to.over, part))
     }
 
-    fun isOver(now: Long) = now - began >= time
-
-    companion object {
-        const val TIME = 200L
-        /** What CSS calls `ease-out`. */
-        val CURVE = Curve(0.0, 0.0, 0.58, 1.0)
-    }
+    fun isOver(now: Long) = now - began >= (timing?.time ?: 0)
 }

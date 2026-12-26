@@ -1,6 +1,5 @@
 package app.petalbook.android
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -44,18 +43,37 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val choosing = Choosing(activity) { look }
     private val message = Message(activity, root)
     private var menu: ChoiceMenu? = null
+    /** The menu that was last made, which may still be on its way out. */
+    private var lastMenu: ChoiceMenu? = null
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
     private val forgetting = Forgetting(downloads::isThere, ::forget)
     private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::cameByPage, forgetting::isThere, downloads::dropOthers, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after)
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
     private val holder = FrameLayout(activity)
     private var bottomBar = makeBar()
     private var scale = scaleNow()
-    private var notice: Notice? = null
+    private val notices = Presence(Moving.FAILURE_COMES, Moving.FAILURE_GOES, Motion::animates, object : Presence.Window<Notice> {
+        override fun comes(view: Notice, timing: Timing) {
+            view.alpha = 0f
+            view.animate().alpha(1f).setDuration(timing.time).setInterpolator(timing.interpolator())
+        }
+        override fun goes(view: Notice, timing: Timing, gone: () -> Unit) {
+            view.isLeaving = true
+            view.isFoundNoLonger()
+            holder.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            view.animate().alpha(0f).setDuration(timing.time).setInterpolator(timing.interpolator()).withEndAction(gone)
+        }
+        override fun remove(view: Notice) {
+            view.animate().cancel()
+            root.removeView(view)
+            holder.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+    })
+    private val retry = Retry(notices, Notice::busy)
 
     private var bar = NavBar()
     private var barWasShown = false
@@ -113,7 +131,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.uncovered()
             camera.shootLater()
         }
-        camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && notice == null && isSeen && start?.isUp != true } }
+        camera = Camera(activity, root, pictures, { bottomBar.isUp }, ::scrollNow) { page.view?.takeIf { !stage.isBusy && !hasLayer && keyboard == 0 && !notices.isThere && isSeen && start?.isUp != true } }
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         choosing.clear()
         downloads.hearer = this
@@ -193,8 +211,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun close() {
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
-        sheet?.close()
-        closeMenu()
+        sheet?.close(atOnce = true)
+        dropMenu()
+        message.drop()
+        notices.drop()
         // Not if another window has taken its place already.
         if (downloads.hearer === this) {
             downloads.begins = {}
@@ -222,7 +242,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             gesture.cameBack()
             return camera.shootLater()
         }
-        closeMenu()
+        dropMenu()
         fieldWait.forget()
         // It must not be lost when the system ends the app a moment later.
         signIn.keep()
@@ -236,7 +256,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     fun makeRoom() = pictures.drop()
 
     private fun resized() {
-        closeMenu()
+        dropMenu()
         gesture.resized()
         bottomBar.settle()
         pictures.drop()
@@ -245,7 +265,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     /** The window was turned, split or folded, or the system's look, language or text size changed. The page stays. */
     fun configured() {
-        sheet?.close()
+        sheet?.close(atOnce = true)
         resized()
         if (scale != scaleNow()) {
             scale = scaleNow()
@@ -256,7 +276,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         } else bottomBar.name()
         page.sizeText()
         turn()
-        if (notice != null) sayFailed()
+        if (notices.shown != null) sayFailed(retry::redrawn) else notices.drop()
         lay(BarMove.AT_ONCE)
     }
 
@@ -288,7 +308,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         downloads.pageGone()
         menuTurn.forget()
         fieldWait.forget()
-        closeMenu()
+        // What it offers came from the document that is gone.
+        dropMenu()
         hides(false)
         backChanged()
     }
@@ -297,7 +318,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         holder.removeAllViews()
         documentStarts()
         lay(BarMove.AT_ONCE)
-        sayFailed()
+        sayFailed(retry::failed)
     }
 
     /** The mark of the start leaves, or has gone. */
@@ -324,14 +345,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         view.invalidate()
     }
 
-    private fun sayFailed() {
+    private fun sayFailed(show: (Notice) -> Unit) {
         start?.pageIsThere()
-        notice?.let(root::removeView)
-        notice = Notice(activity, look, R.string.failed_title, R.string.failed_text, R.string.try_again) {
-            notice?.let(root::removeView)
-            notice = null
-            page.openAgain()
-        }.also(root::addView)
+        val notice = Notice(activity, look, R.string.failed_title, R.string.failed_text, R.string.try_again) {
+            retry.press { page.openAgain() }
+        }
+        root.addView(notice)
+        show(notice)
+        // The page that is tried under it is not there yet for a screen reader either.
+        holder.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         root.requestApplyInsets()
     }
 
@@ -345,10 +367,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         OfPerson.OVER_PAGE -> gesture.resized()
         OfPerson.PICTURES -> pictures.drop()
         OfPerson.MENU -> {
-            closeMenu()
+            dropMenu()
             fieldWait.forget()
         }
-        OfPerson.SHEET -> sheet?.close() ?: Unit
+        OfPerson.SHEET -> sheet?.close(atOnce = true) ?: Unit
         OfPerson.MESSAGE -> message.forget()
         OfPerson.DOWNLOADS -> {
             unsaid = null
@@ -453,6 +475,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         }
         if (!new.show()) throw menuFailed()
         menu = new
+        lastMenu = new
         bottomBar.holds(call.entry)
         val later = Bridge.Later()
         menuTurn.begins { later.answer(mapOf("id" to it)) }
@@ -474,6 +497,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     }
 
     private fun closeMenu() { menu?.close() }
+    private fun dropMenu() {
+        closeMenu()
+        lastMenu?.drop()
+        lastMenu = null
+    }
 
     // ---- What the page asks for
 
@@ -630,7 +658,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private fun turn() {
         val to = kept.look
         if (to == fade.to) return
-        fade.go(to, AnimationUtils.currentAnimationTimeMillis(), isSeen && ValueAnimator.areAnimatorsEnabled())
+        fade.go(to, AnimationUtils.currentAnimationTimeMillis(), isSeen && Motion.animates())
         // Of pages in the colors before.
         pictures.drop()
         if (!fades) step()
@@ -650,7 +678,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         holder.setBackgroundColor(look.ground)
         page.view?.setBackgroundColor(look.ground)
         bottomBar.paint(look)
-        notice?.paint(look)
+        notices.shown?.paint(look)
         message.paint(look)
     }
 

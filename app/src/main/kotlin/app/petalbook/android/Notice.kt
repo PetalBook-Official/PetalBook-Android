@@ -7,16 +7,34 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 
 /** A page of the app's own, in place of the interface: only for what the interface cannot say itself. */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
 class Notice(context: Context, look: Look, title: Int, text: Int, action: Int, act: () -> Unit) : ScrollView(context) {
+    /** On its way out: what is under it takes the finger. */
+    var isLeaving = false
+    override fun dispatchTouchEvent(event: MotionEvent) = !isLeaving && super.dispatchTouchEvent(event)
+
+    /** What the button asked for is under way: it takes no second press, and soon shows that. */
+    fun busy() {
+        button.isEnabled = false
+        if (Motion.animates()) postDelayed(spin, Motion.PATIENCE) else spin.run()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(spin)
+        super.onDetachedFromWindow()
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     private fun line(words: Int, size: Float) = TextView(context).apply {
         setText(words)
@@ -35,6 +53,16 @@ class Notice(context: Context, look: Look, title: Int, text: Int, action: Int, a
         setPadding(dp(24), dp(8), dp(24), dp(8))
         setOnClickListener { act() }
     }
+    private val mark = ProgressBar(context).apply {
+        // Over the button, which has a shadow of its own.
+        elevation = dp(2).toFloat()
+        outlineProvider = null
+        visibility = INVISIBLE
+    }
+    private val spin = Runnable {
+        button.setTextColor(0)
+        mark.visibility = VISIBLE
+    }
 
     init {
         val column = LinearLayout(context).apply {
@@ -46,7 +74,11 @@ class Notice(context: Context, look: Look, title: Int, text: Int, action: Int, a
         add(logo, 0)
         add(head, 32)
         add(words, 8)
-        add(button, 24)
+        // The mark stands where the words were, and the button keeps its size.
+        add(FrameLayout(context).apply {
+            addView(button)
+            addView(mark, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }, 24)
         isFillViewport = true
         addView(column)
         paint(look)
@@ -63,7 +95,9 @@ class Notice(context: Context, look: Look, title: Int, text: Int, action: Int, a
         logo.setImageResource(if (look.dark) R.drawable.logo_dark else R.drawable.logo_light)
         head.setTextColor(look.text)
         words.setTextColor(look.muted)
-        button.setTextColor(look.onAccent)
+        // While the mark is in their place the words are not to be seen.
+        button.setTextColor(if (mark.visibility == VISIBLE) 0 else look.onAccent)
+        mark.indeterminateTintList = ColorStateList.valueOf(look.onAccent)
         val shape = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(look.accent) }
         button.background = RippleDrawable(ColorStateList.valueOf(look.onAccent and 0x00FFFFFF or 0x33000000), shape, null)
         setBackgroundColor(look.ground)

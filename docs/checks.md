@@ -42,8 +42,11 @@ With Core `66072cdc` and a debug package made with Gradle, on one emulator: Andr
 | Back from Notifications and from Me, by the key and by the finger | Home, with the app in front and Home chosen |
 | Back at Home, by the key and by the finger | The app goes to the background, and is at Home when it is opened again |
 | Back from the settings and from a note, by the finger | The page before |
-| Android 11, WebView 140 to 148, a real phone, a screen with round corners | **Not tested** with the capsule; the place at round corners is held by `BarPlaceTest` alone |
-| Films of the capsule: with its page, in the search, with the keyboard, the chosen entry as it changes | **Not tested** |
+| Android 11 with WebView 147, three-button bar | Home, light and dark, and the capsule going in and out over the lower edge as described. The rest is **not tested** there |
+| WebView 140 to 146 and 148, a real phone, a screen with round corners | **Not tested** with the capsule; the place at round corners is held by `BarPlaceTest` alone |
+| Films: a note opened and left by the key | Light: the capsule stays with its page, with that page's edge and shade; in single pictures it is one picture ahead. In one slide of three the emulator drew almost nothing. Dark: too few pictures between the first and the last to say more than that both ends are right |
+| Films: the same by the finger, light | Exactly with the page, to the end |
+| Films: the search opened by the bar, the keyboard up and down there and on Home | The capsule stands still; the keyboard goes over it and off it. The place never lies open once the keyboard is gone |
 
 ## On emulators
 
@@ -476,15 +479,35 @@ computer, by `tools/checks/palette.mjs` and in single pictures. "Two others" are
 | Light or dark by `theme.set` and the system (`LookTest`) | The form that was chosen; with `system` the system's |
 | A change: its time, the way of each color, from light to dark, turned round halfway, the system's animations off (`LookTest`) | 200 ms, `ease-out`, every color between the two from the first picture to the last; from where it is; at once |
 | Names, icons and the count on the bar in the default palette (`BottomBarTest`) | At least 4.5:1, and 3:1 for the count's ground. Other palettes are Core's to hold (`appColors.test.ts`), by pairs of its own |
-| Unit tests in all | 424, all passed. What is kept is written and read by Android (`KeptLook`), which no unit test reaches |
+| Unit tests in all | 486, all passed. What is kept is written and read by Android (`KeptLook`), which no unit test reaches |
 | The default palette and two others, light and dark, pressed in the settings | The twenty colors that the page says are kept, and the page and the edges have them |
 | Home with each of them, light and dark | Capsule, chosen entry, count and the ground behind have the palette's colors, the icons of the status bar can be read |
 | The app stopped and started again with another palette than the default | The start is magenta as ever; then the page and the bar are in the palette, without a choice being made again |
 | The system from light to dark and back, and the system's animations off | Changed back, the page and what is kept are as before; with the animations off the colors are accepted. What is seen in between is in the films alone, see below |
 | Seven wrong messages, light and dark | `denied` each time, and what is kept is the same as before |
-| Whether the app's change begins in the same picture as the page's, and whether anything flashes at the end of the start | **Not tested:** the films were made and not looked through |
-| Android 11, WebView 140 to 148, a real phone | **Not tested** |
+| Films of a change, light and dark | **The bar and the page do not change in the same picture here.** The bar goes over at once, in some 200 ms; the page is seen in its new colors 0.6 to 1.3 s later when the system changes. The page's own browser takes 160 to 570 ms from its call to its first new picture, and then the emulator draws slowly. How far apart they are on a phone is not known |
+| Films of four starts, two light and two dark | Nothing flashes as the start screen leaves: from the brand's ground straight to the page with its bar. In one very slow start there was no picture in between |
+| WebView 140 to 148 except 147, a real phone | **Not tested** |
 | After a sign-out, and with somebody else signed in | **Not tested** |
+
+### What the app moves itself
+
+Films of `screenrecord`, looked through picture by picture, on two emulators: Android 17 with WebView 149, and Android 11 with WebView 147 and the three-button bar. The computer was busy and the drawing is
+software, so a motion has between 3 and 25 pictures and the times are rough. That the times and curves are those of Core's table is held by `MotionTest` and `MotionUseTest`.
+
+| What | Seen |
+|---|---|
+| The message of a download | Android 17: rises and fades in, goes by itself; a second one takes its place |
+| The list of downloads | Both: comes up from the lower edge and goes back there; rows that are cleared or come open and close their room. As its window gets another height, a single picture can show it a little off its place. The three buttons can be read on it, light and dark |
+| New's menu | Both: grows out of the entry and fades in, draws back and fades out. Back closes it. Two backs in one go close it and then leave the app: three times of three on Android 11, three of five on Android 17; in the other two the app stayed at Home |
+| The bar over the window's lower edge | Both: in and out, with its shadow |
+| Back under the finger, gone through with and given up | Android 17: the page before lies aside and darker, and the page goes on or comes back |
+| The ground of the chosen entry | Android 17: one fades out while the other fades in |
+| A page that cannot be loaded | Both: "Try again" shows that it is under way, and the notice fades once the page has a picture. That first picture can still be empty, and the content follows |
+| Light and dark | Both: the bar goes over in some 200 ms, before the page, as said above |
+| The same with the system's animations off | Android 17: the list, the menu, the bar over the lower edge and the colors are there or gone at once. The film of the message began too late: **not tested** |
+| A sign-out while the message, the list or the menu is open | In unit tests only (`OfPersonTest`, `MotionUseTest`); **not tested** on a device |
+| A real phone | **Not tested** |
 
 ## The engine
 

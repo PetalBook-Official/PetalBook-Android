@@ -16,7 +16,6 @@ import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import android.view.animation.AnimationSet
 import android.view.animation.ScaleAnimation
-import android.view.animation.PathInterpolator
 import android.window.SplashScreenView
 import kotlin.math.roundToInt
 
@@ -113,11 +112,12 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         // Where no picture came in all that time, the page has not even begun.
         tell()
         // Not a property animator: with the system's animations off that would take the mark away at once, and it is to fade.
+        val timing = Motion.START_LEAVES
         startAnimation(AnimationSet(true).apply {
             addAnimation(AlphaAnimation(1f, 0f))
             if (hasMotion) addAnimation(ScaleAnimation(1f, GROWS, 1f, GROWS, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f))
-            duration = LEAVES
-            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            duration = timing.time
+            interpolator = timing.interpolator()
             fillAfter = true
             setAnimationListener(object : Animation.AnimationListener {
                 // With its first picture, which can be late. And not in the middle of drawing it.
@@ -127,7 +127,7 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
             })
         })
         // It has no end while nobody sees the window.
-        Ticker(this).after(4 * LEAVES, ::goes)
+        Ticker(this).after(4 * timing.time, ::goes)
     }
 
     private fun goes() {
@@ -162,7 +162,6 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
     private companion object {
         /** In dp. */
         const val SIDE = 132
-        const val LEAVES = 250L
         const val GROWS = 1.12f
     }
 }

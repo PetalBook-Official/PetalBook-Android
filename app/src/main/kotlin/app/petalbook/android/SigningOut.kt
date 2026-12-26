@@ -153,6 +153,9 @@ class SigningOut(private val kept: Kept) {
     val clearsPage get() = step == Step.CLEARING || step == Step.WRITING
     val takes get() = kept.state.takes
 
+    /** Whose word of who is signed in stays all the same: [there], who is there by what the app knows. Before it is cleared that may still be the one who has signed out. */
+    fun stays(there: String?) = there.takeIf { step == Step.WRITING }
+
     companion object {
         /** The web gives up after 15 s. Before that the server may not have heard of it yet. */
         const val LONGEST = 20_000L

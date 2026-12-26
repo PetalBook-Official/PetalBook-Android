@@ -12,13 +12,13 @@ class Store extends Map {
   getItem(k) { return this.get(k) ?? null }
   removeItem(k) { this.delete(k) }
 }
-async function run(name, { takes, local = {}, session = {}, answer, frame = false } = {}) {
+async function run(name, { takes, there = null, local = {}, session = {}, answer, frame = false } = {}) {
   const said = [], asked = []
   const window = { petalbookNative: { postMessage: (m) => said.push(JSON.parse(m)) } }
   window.top = frame ? {} : window
   const localStorage = new Store(Object.entries(local)), sessionStorage = new Store(Object.entries(session))
   const fetch = async (...a) => { asked.push(a); if (!answer) throw new TypeError('no network'); return answer }
-  vm.runInNewContext(takes ? script(name).replace('__TAKES__', takes) : script(name), { window, localStorage, sessionStorage, fetch })
+  vm.runInNewContext(script(name).replace('__TAKES__', takes ?? '__TAKES__').replace("'__THERE__'", JSON.stringify(there)), { window, localStorage, sessionStorage, fetch })
   await new Promise((r) => setTimeout(r, 5))
   return { said, asked, local: [...localStorage.keys()].sort(), session: sessionStorage.size }
 }
@@ -45,6 +45,12 @@ test('where text is kept only the word of who was signed in goes', async () => {
   const rest = { 'pb.draft.u/s/p': '{}', 'pb.draft.u/s/r': '{"confirmed":"3"}', 'pb.prefs.mirror': '{}', x: '1' }
   const r = await run('signout.js', { takes: 'NOTHING', local: { ...rest, 'pb.signedIn': 'u' } })
   assert.deepEqual([r.local, r.said.map((m) => m.name)], [Object.keys(rest).sort(), ['storage.cleared']])
+})
+test('the word of somebody who has signed in since stays, and nobody else\'s', async () => {
+  for (const takes of ['IN_PLACE', 'ALL_BUT_TEXTS']) for (const [mark, there, stays] of [['new', 'new', true], ['old', 'new', false], ['new', null, false], ['', null, false], ['null', null, false]]) {
+    const r = await run('signout.js', { takes, there, local: { 'pb.draft.u/s/p': '{}', 'pb.signedIn': mark, x: '1' } })
+    assert.deepEqual([takes, mark, r.local], [takes, mark, stays ? ['pb.draft.u/s/p', 'pb.signedIn'] : ['pb.draft.u/s/p']])
+  }
 })
 test('a frame does nothing', async () => {
   const r = await run('signout.js', { local: { a: '1' }, frame: true })

@@ -133,6 +133,30 @@ const checks = {
       away(false); await sleep(4000); note('kept, cut off', { wait, cut, before, seen, isRight: before > 0 && seen.every((s) => s.swept && s.answers === 0 && s.text === 'no server has this') })
     }
   },
+  /** `ann` signs out and `bob` signs in at once; the app is opened, ended soon after, and started twice without a network: his pages, none of hers, and the text that she kept. */
+  async nextAway() {
+    const seen = () => p.run(async () => {
+      const keys = []
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise((ok, no) => { const asked = indexedDB.open(name); asked.onsuccess = () => ok(asked.result); asked.onerror = () => no(asked.error) })
+        for (const table of db.objectStoreNames) keys.push(...await new Promise((ok) => { const asked = db.transaction(table).objectStore(table).getAllKeys(); asked.onsuccess = () => ok(asked.result) }))
+        db.close()
+      }
+      return { at: location.pathname, mark: localStorage.getItem('pb.signedIn'), whose: [...new Set(keys.map((k) => String(k).split('|')[0]))], text: localStorage.getItem('pb.draft.check/next/words'), words: document.body.innerText.replace(/\s+/g, ' ').slice(0, 120) }
+    })
+    const id = () => p.run(async () => (await (await fetch('/api/session')).json()).user?.id)
+    for (const keep of [true, null, false]) {
+      as('ann'); await signIn(); const ann = await id(); await sleep(6000)
+      await p.run(() => localStorage.setItem('pb.draft.check/next/words', '{"v":0}')); await sleep(6000)
+      await p.run((keep) => window.petalbookShell.call('account.signOut', { ...(keep === null ? {} : { keep }), changes: 'discard' }), keep); await sleep(8000)
+      as('bob'); await signIn(); const bob = await id(); await open(); await sleep(12_000)
+      const at = step(); kill(); away(true); await sleep(1500); const starts = []
+      for (let n = 0; n < 2; n++) { await open(); await sleep(2500); starts.push(await seen()) }
+      shot(`signin-next-${keep}`); away(false); await sleep(4000)
+      note('the next one, without a network', { keep, step: at, ann, bob, starts, isRight: ann !== bob && starts.every((s) => s.mark === bob && s.whose.join() === bob && !/cannot be reached/.test(s.words) && s.text === (keep === false ? null : '{"v":0}')) })
+    }
+    as('ann')
+  },
   async out() {
     await open('/me'); await press('Sign out|Log out|退出登录'); await sleep(1500)
     if (await ifThere(() => /Step 1 of|第 1 步/.test(document.body.innerText)) || await ifThere(offers)) { await noTour(); await press('Sign out|Log out|退出登录'); await sleep(1500) }

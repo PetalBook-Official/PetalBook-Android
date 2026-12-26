@@ -186,10 +186,10 @@ class WebPage(
         }
     }
 
-    /** Somebody else is signed in now: what the one before has stored goes, and the page stays. */
-    fun clearOther(then: () -> Unit) {
+    /** Somebody else is signed in now, [by]: what the one before has stored goes, and the page stays. */
+    fun clearOther(by: Who, then: () -> Unit) {
         val view = view ?: return
-        view.evaluateJavascript(bridge.script("signout.js").replace("__TAKES__", "IN_PLACE")) { if (it == "true") then() }
+        view.evaluateJavascript(bridge.signOutScript("IN_PLACE", by.user)) { if (it == "true") then() }
     }
 
     /** Somebody was signed in while another document was there, or none. */
@@ -251,7 +251,7 @@ class WebPage(
         new.setDownloadListener { url, _, _, _, _ ->
             if (view === new) if (origin.place(url) == Origin.Place.INSIDE) saves(url) else if (url.startsWith("blob:") || url.startsWith("data:")) bridge.send("file.wanted", mapOf("url" to url))
         }
-        bridge.attach(new, signIn.signingOut.clearsPage, signIn.signingOut.takes)
+        bridge.attach(new, signIn.signingOut.clearsPage, signIn.signingOut.takes, signIn.stays)
         val old = view
         view = new
         waits = false

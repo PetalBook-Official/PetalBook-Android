@@ -41,8 +41,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { ground }
     private val message = Message(activity, root)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, downloads::clear, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, ::signedOut, Ticker(root)::after)
+    private val forgetting = Forgetting(::forget)
+    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, forgetting::somebodyElse, { page.clearOther(it) }, { page.looksAgain() }, ::sayUnsupported)
+    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::sayUnsupported, choosing, { save(it, null) }, forgetting::signedOut, Ticker(root)::after)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -307,13 +308,16 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         root.requestApplyInsets()
     }
 
-    /** The server has ended the session because the person asked for it: nothing of theirs stays in the app. */
-    private fun signedOut() {
-        pictures.drop()
-        sheet?.close()
-        message.hide()
-        downloads.clear()
-        choosing.pageGone()
+    private fun forget(what: OfPerson) = when (what) {
+        OfPerson.OVER_PAGE -> gesture.resized()
+        OfPerson.PICTURES -> pictures.drop()
+        OfPerson.SHEET -> sheet?.close() ?: Unit
+        OfPerson.MESSAGE -> message.hide()
+        OfPerson.DOWNLOADS -> {
+            unsaid = null
+            downloads.clear()
+        }
+        OfPerson.CHOICE -> choosing.pageGone()
     }
 
     private var unsupported: Card? = null

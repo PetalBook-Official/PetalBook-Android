@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark at the start of the app as it comes to rest: `icon-small.svg` without its square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="132dp" android:height="132dp" android:viewportWidth="32" android:viewportHeight="32">
+  <group android:pivotX="16" android:pivotY="15" android:scaleX="1.45" android:scaleY="1.45" android:translateX="0" android:translateY="1">
+    <path android:fillColor="#ffffff" android:pathData="@string/start_bud"/>
+    <path android:fillColor="#f7b9d8" android:pathData="@string/start_bud_half"/>
+    <path android:fillColor="#fbcfe8" android:pathData="@string/start_leaf_left"/>
+    <path android:fillColor="#fbcfe8" android:pathData="@string/start_leaf_right"/>
+  </group>
+</vector>

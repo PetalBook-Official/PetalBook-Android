@@ -77,6 +77,14 @@ class MotionUseTest {
         says("StartScreen.kt", """val timing = Motion\.START_LEAVES\b""")
     }
 
+    /** Nothing of a person who is gone may be seen going, also what was on its way out already. */
+    @Test fun whatIsOfAPersonGoesWithoutMotion() {
+        says("Message.kt", """fun forget\(\) \{ if \(isNamed\) drop\(\) \}""")
+        says("Shell.kt", """OfPerson\.MESSAGE -> message\.forget\(\)""")
+        says("Shell.kt", """OfPerson\.SHEET -> sheet\?\.close\(atOnce = true\)""")
+        says("Shell.kt", """OfPerson\.MENU -> \{\s+dropMenu\(\)""")
+    }
+
     @Test fun noTimeAndNoCurveStandsAnywhereElse() {
         // Whatever sets one, by a property or by a call, says where it has it from.
         val sets = Regex("""(?:\bduration =|\binterpolator =|\.setDuration\(|\.setInterpolator\()\s*([\w.]+(?:\(\))?)""")

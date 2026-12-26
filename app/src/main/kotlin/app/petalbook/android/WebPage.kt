@@ -38,6 +38,8 @@ class WebPage(
     private val choosing: Choosing,
     /** The page wanted to go to a file of the server's. */
     private val saves: (String) -> Unit,
+    /** The path that the page is at now. */
+    private val isAt: (String) -> Unit,
     /** The person has signed out: what the app itself has of them goes. */
     private val signedOut: () -> Unit,
     private val later: (Long, () -> Unit) -> (() -> Unit),
@@ -236,6 +238,8 @@ class WebPage(
             if (view !== this@WebPage.view) return
             visited(url)
             signIn.looked()
+            // After it: whoever has signed in by the page is noticed there.
+            isAt(pathOf(url))
             if (pathOf(url) == LOGIN) isAtSignIn()
         }
 

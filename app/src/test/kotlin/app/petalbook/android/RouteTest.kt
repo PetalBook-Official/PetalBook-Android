@@ -33,6 +33,13 @@ class RouteTest {
         for (path in listOf("/", "", "/me", "/s/default/p/01F", "/s/default/f/a.b", "/p/x.y", "/apis")) assertEquals(Route.File("index.html"), Route.of(path))
     }
 
+    @Test fun whereNobodyHasToBeSignedIn() {
+        for (path in listOf("/login", "/login/sso", "/register/confirm", "/invite", "/reset-password")) assertTrue(path, Route.isSignInPage(path))
+        for (path in listOf("/", "/s/login", "/s/default/p/login", "/me", "/logins")) assertFalse(path, Route.isSignInPage(path))
+        for (path in listOf("/rules", "/l/x", "/shared/s/p")) assertTrue(path, Route.isOpenPage(path))
+        for (path in listOf("/", "/shared", "/s/l", "/me")) assertFalse(path, Route.isOpenPage(path))
+    }
+
     @Test fun onlyPagesAreTheInterface() {
         for (path in listOf("/", "/me", "/s/default/f/a.b")) assertTrue(Route.isInterface(path))
         for (path in listOf("/x.txt", "/device/x", "/api/meta", "/assets/a.js")) assertFalse(Route.isInterface(path))

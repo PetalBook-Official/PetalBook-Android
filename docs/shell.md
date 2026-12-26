@@ -458,7 +458,16 @@ who has signed in meanwhile stays signed in, and what the one before left is cle
 What the window itself keeps of a person goes at the same moment, also where somebody else signs in while the page stays: the pictures of pages, one that lies over the page just then, an open [menu](#the-menu-of-an-entry), the list of downloads if it is open, and the message about a file. `OfPerson` names all that `Shell` itself holds, and a test asks about each new field of it.
 
 Cleared in both cases is also the list of [downloads](#saving-files) with what is still coming. The copies of [chosen files](#choosing-files) go with the page. **Files that were saved stay** in the
-phone's Downloads: they are the person's. Where a session ended on the server, the list goes once somebody signs in.
+phone's Downloads: they are the person's.
+
+**Where the server has ended a session, nothing of that person is shown from the moment the sign-in page is up**, or the app cannot say who is there: the message, the open list and the pictures go, and the list of
+downloads is hidden (`Forgetting`, `OwnedDownloads`). Each download is noted with the device that saved it. The server gives a device to one person only, and the app has it with the sign-in itself, so somebody who signs in
+never sees the list of the one before, also where the server's word on who has signed in is lost (`GET /api/session`). Once it says so, the list of somebody else goes, with what is still coming of it, and what the new person has
+saved meanwhile stays. The same person finds the list again: as the same device at once, else once the server has said that it is they, if it had said so before too. What a guest saves on a page that is open to all is given to nobody who signs in.
+From the sign-in page nothing leads back to the one before: not a page that is open to all, not back to the page they were on where the server has refused their credential and the app still keeps it, and not a sign-in that was begun and left on
+another page. A message that names nothing of theirs stays: that a sign-in came back too late is said on the sign-in page.
+A download that still waited for others does not begin with the session of the next person. The app asks again with each document, on its return, when a network is there, and
+every five minutes. On a server without a sign-in for apps there is no device: there the list goes with each sign-in.
 
 Cleared are all cookies, the page's `localStorage` and `sessionStorage`, the web view's cache, the pictures of pages, and the history: a new web
 view opens the sign-in page. `signout.js` clears the page's store before any script of the page runs.

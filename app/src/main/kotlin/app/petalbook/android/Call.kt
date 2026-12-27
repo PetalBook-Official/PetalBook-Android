@@ -18,6 +18,8 @@ class Refusal(val code: String) : Exception(code) {
         fun failed() = Refusal("failed")
         /** Something is only on this device. */
         fun unsent() = Refusal("unsent")
+        /** `copies.set`: the device has no room for the copy. */
+        fun diskFull() = Refusal("disk_full")
         /** The person chose nothing. */
         fun canceled() = Refusal("canceled")
     }

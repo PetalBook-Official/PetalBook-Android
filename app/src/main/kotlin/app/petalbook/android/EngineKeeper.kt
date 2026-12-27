@@ -223,7 +223,7 @@ class EngineKeeper(
         done(runCatching {
             val engine = ready()?.takeIf { !synchronized(lock) { isLeaving } } ?: throw Refusal.failed()
             if (keep) engine.keep(space) else engine.spaces().firstOrNull { it.space == space }?.let { engine.drop(it.id, sure) } ?: Unit
-        }.recoverCatching { throw refusal(it) })
+        }.recoverCatching { throw if (it is Engine.Fault && it.word == "disk_full") Refusal.diskFull() else refusal(it) })
         changed()
     }
 

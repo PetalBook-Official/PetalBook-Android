@@ -14,9 +14,10 @@ import androidx.webkit.WebViewFeature
 
 /** Carries calls and events between the page and the app. What a call means is the [answer]'s part. */
 @SuppressLint("RequiresFeature") // MainActivity asks isSupported before there is a bridge.
-class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val hasEngine: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
+class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val place: Place, private val hasEngine: Boolean, hasPlaces: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
+    private val calls = Call.listed(place, entries.isNotEmpty(), hasEngine, hasPlaces)
     /** Another one for each document. */
     val document: Any? get() = page
     private var insets: Insets? = null
@@ -33,9 +34,8 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         WebViewCompat.addWebMessageListener(view, "petalbookNative", origins) { _, message, from, isMainFrame, reply -> heard(message, from, isMainFrame, reply) }
         // Before the other, and so before anything of the page.
         signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, signOutScript(takes.name, stays), origins) else null
-        val calls = (if (entries.isEmpty()) Call.names - "nav.bar" - "menu.choose" else Call.names) + if (hasEngine) Call.ofEngine else emptyList()
-        val events = Call.events + if (hasEngine) Call.eventsOfEngine else emptyList()
-        val script = script("bridge.js").replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(events)).replace("__SIGN_INS__", quoted(Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }))
+        val signIns = if (place == Place.LOCAL) emptyList() else Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }
+        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine))).replace("__SIGN_INS__", quoted(signIns))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
 
@@ -59,8 +59,10 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         val said = message.data?.takeIf { it.length <= MOST }?.let(Json::map) ?: return
         val id = said["id"] as? Int ?: return
         val outcome = try {
+            val name = said["name"] as? String ?: throw Refusal.denied()
+            if (Call.isOfContract(name) && name !in calls) throw Refusal.unsupported()
             @Suppress("UNCHECKED_CAST")
-            val call = Call.read(said["name"] as? String ?: throw Refusal.denied(), said["payload"] as? Map<String, Any?> ?: throw Refusal.denied(), ids)
+            val call = Call.read(name, said["payload"] as? Map<String, Any?> ?: throw Refusal.denied(), ids)
             if (call == Call.Starts) {
                 page = reply
                 bodies.clear()
@@ -171,6 +173,22 @@ class Bridge(private val context: Context, private val origin: Origin, private v
     }
 
     companion object {
+        /** The answer to `engine.request`. [ask] gives it on any thread, and [main] does its work on the main one while the window is there. */
+        fun answered(main: (() -> Unit) -> Unit, ask: ((Result<Engine.Answer>) -> Unit) -> Unit): Later {
+            val later = Later()
+            ask { result ->
+                // Here, and not on the main thread: it may be a whole page.
+                val told = result.mapCatching(::told)
+                main {
+                    told.fold({ (head, pieces) ->
+                        later.pieces = pieces
+                        later.answer(head)
+                    }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
+                }
+            }
+            return later
+        }
+
         private const val MOST = 64 * 1024
         private const val MOST_BODY = 30_000
 

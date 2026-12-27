@@ -74,6 +74,8 @@ enum class Moving(private val timing: Timing) {
     /** The notice that the page could not be loaded, and the page that takes its place. */
     FAILURE_COMES(Timing(Motion.FAST, Motion.OUT)),
     FAILURE_GOES(Timing(Motion.FAST, Motion.OUT)),
+    /** The picture of the place that is left, off the page of the other one. */
+    PLACE(Timing(Motion.BASE, Motion.OUT)),
     /** The colors of another theme or palette. */
     THEME(Timing(Motion.BASE, Motion.OUT));
 

@@ -28,18 +28,20 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import java.io.IOException
+import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** The page over the whole window, the bar over the page, and what the two tell each other. */
-class Shell(private val activity: Activity, private val root: FrameLayout, private val start: StartScreen?, private val backChanged: () -> Unit, private val leave: () -> Unit, private val hides: (Boolean) -> Unit) {
+/** The page over the whole window, the bar over the page, and what the two tell each other. Of one [place]: [goes] has the window go on with another one, at that path or where it was. */
+class Shell(private val activity: Activity, private val root: FrameLayout, val place: Place, private val start: Cover?, private val backChanged: () -> Unit, private val leave: () -> Unit, private val hides: (Boolean) -> Unit,
+    private val goes: (Place, String?) -> Unit) {
     private val origin = Origin(BuildConfig.ORIGIN)
     private val entries = try {
         NavEntry.read(activity.assets.open("${Carrier.FOLDER}/navEntries.json").bufferedReader().use { Json.list(it.readText()) }.orEmpty())
     } catch (_: IOException) {
         emptyList()
     }
-    private val bridge = Bridge(activity, origin, entries, GoEngine.isHere, { signIn.carries }, { signIn.writes(it) }, ::answer)
+    private val bridge = Bridge(activity, origin, entries, place, GoEngine.isHere, Places.areThere, { signIn?.carries == true }, ::write, ::answer)
     private val downloads = Downloads.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
@@ -51,8 +53,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     private val menuTurn = MenuTurn()
     private val fieldWait = FieldWait()
     private val forgetting = Forgetting(downloads::isThere, ::forget)
-    private val signIn: SignIn = SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::cameByPage, forgetting::isThere, downloads::dropOthers, { by, then -> page.clearOther(by, then) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
-    private val page: WebPage = WebPage(activity, origin, bridge, signIn, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, forgetting::isAt, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
+    /** The pages of this device. Null: this build has none. */
+    private val local = if (Places.areThere) LocalPages.of(activity) else null
+    /** Null: the page is of this device, where nobody signs in. */
+    private val signIn: SignIn? = if (place == Place.LOCAL) null else SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::cameByPage, forgetting::isThere, downloads::dropOthers, { by, then -> page.clearOther(by, then) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
+    /** The account, while the page is not of it. */
+    private val behind = if (signIn == null) SignIn.Behind(activity, origin, Ticker(root)) else null
+    private val page: WebPage = WebPage(activity, origin, bridge, place, signIn, local, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, { if (signIn != null) forgetting.isAt(it) }, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -120,7 +127,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         override fun isFree() = backChanged()
     }
 
-    private val kept = KeptLook(activity)
+    private val kept = KeptLook(activity, place)
     /** From the first frame on, what the page last said. */
     private val fade = Fade(kept.look)
     private var fades = false
@@ -138,8 +145,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         gesture = BackGesture(stage, listener, Ticker(root)) { back.state }
         choosing.clear()
         downloads.hearer = this
-        // Until this window has heard who is there.
-        downloads.hide()
+        // An account's are hidden until this window has heard who is there.
+        if (signIn == null) downloads.showLocal() else downloads.hide()
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
@@ -207,11 +214,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     fun open(state: Bundle?, path: String?) {
         // First: it may have to bring a sign-out to its end.
-        page.open(state?.getBundle(STATE), path)
-        signIn.starts()
+        page.open(state?.getBundle(key(place)), path)
+        signIn?.starts()
+        behind?.starts()
     }
-    fun save(state: Bundle) = state.putBundle(STATE, Bundle().also(page::save))
+    /** Beside what [state] has of the other place. */
+    fun save(state: Bundle) = state.putBundle(key(place), Bundle().also(page::save))
     fun close() {
+        isClosed = true
         unsupported?.setOnDismissListener(null)
         unsupported?.dismiss()
         sheet?.close(atOnce = true)
@@ -226,21 +236,23 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             downloads.ended = {}
             choosing.pageGone()
         }
-        signIn.close()
-        page.close()
+        signIn?.close()
+        behind?.close()
+        local?.seen(this, false)
+        page.closeForGood()
     }
 
     /** Whether nothing lies over the app's window. */
     fun inFront(isInFront: Boolean) {
         this.isInFront = isInFront
-        signIn.inFront(isInFront)
+        signIn?.inFront(isInFront)
         offerLeft()
     }
     private var isInFront = false
 
     /** Files of an earlier sign-out that are nowhere else: they are offered until they are saved, each time the app comes to the front. */
     private fun offerLeft() {
-        val keeper = signIn.keeper ?: return
+        val keeper = signIn?.keeper ?: return
         if (!isInFront || start?.isUp == true || left != null) return
         fun main(work: () -> Unit) = activity.runOnUiThread { if (!activity.isDestroyed) work() }
         keeper.isLeft { isLeft -> main {
@@ -267,8 +279,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         isSeen = seen
         page.isSeen = seen
         bridge.send("app.state", mapOf("active" to seen))
-        signIn.keeper?.seen(signIn, seen)
-        if (seen) signIn.seen() else signIn.left()
+        signIn?.run {
+            keeper?.seen(this, seen)
+            if (seen) this.seen() else left()
+        }
+        behind?.seen(seen)
+        local?.seen(this, seen)
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
         if (seen) {
@@ -278,7 +294,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         dropMenu()
         fieldWait.forget()
         // It must not be lost when the system ends the app a moment later.
-        signIn.keep()
+        signIn?.keep()
         back.forget()
         gesture.left()
         backChanged()
@@ -452,7 +468,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- Files
 
-    fun answered(request: Int, result: Int, data: Intent?) = signIn.answered(request, result, data) || choosing.answered(request, result, data)
+    fun answered(request: Int, result: Int, data: Intent?) = signIn?.answered(request, result, data) == true || choosing.answered(request, result, data)
 
     private fun save(url: String, name: String?) = try { files().fetch(url, name) } catch (_: Refusal) {}
 
@@ -554,6 +570,57 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     // ---- What the page asks for
 
+    /** `engine.request`: to the engine of the page's place, but for what an account's page notes beside the pages of this device. */
+    private fun write(asked: Bridge.Written): Bridge.Later = asked.head.run {
+        val noted = Route.ofLocal(path)
+        if (noted == null && signIn != null) return signIn.writes(asked)
+        if (local == null) throw Refusal.unsupported()
+        if (noted != null && signIn == null) throw Refusal.denied()
+        Bridge.answered(::main) { local.write(method, noted ?: path, headers, asked.body, ofAccount = noted != null, it) }
+    }
+
+    private var isClosed = false
+    private fun main(work: () -> Unit) = activity.runOnUiThread { if (!isClosed && !activity.isDestroyed) work() }
+
+    /** `places.list` */
+    private fun places(): Bridge.Later {
+        val later = Bridge.Later()
+        asking.execute {
+            val isUsed = local?.isUsed == true
+            val isSomebody = SignIn.isSomebodyThere(activity.applicationContext, origin)
+            // Who that is the app knows by an id alone, and the page has words for an account without a name.
+            main { later.answer(listOf(Place.LOCAL to isUsed, Place.ACCOUNT to isSomebody).map { (place, used) -> mapOf("id" to place.id, "kind" to place.id, "name" to "", "used" to used) }) }
+        }
+        return later
+    }
+
+    /** `places.open`: the pages of this device have to open before the window leaves the account's. */
+    private fun open(call: Call.OpenPlace): Any? {
+        if (call.place == place) return null
+        // What a sign-out has still to take away goes with the page that is there.
+        if (!isSeen || isGoing || page.isClearing) throw Refusal.failed()
+        isGoing = true
+        if (call.place == Place.ACCOUNT) {
+            local?.fold()
+            goes(call.place, call.path)
+            return null
+        }
+        val later = Bridge.Later()
+        local?.open { result -> main {
+            result.fold({
+                later.answer(null)
+                goes(call.place, call.path)
+            }) {
+                isGoing = false
+                later.refuse(Refusal.failed())
+            }
+        } } ?: throw Refusal.unsupported()
+        return later
+    }
+    private var isGoing = false
+
+    private fun account() = signIn ?: throw Refusal.unsupported()
+
     private fun answer(call: Call): Any? {
         when (call) {
             Call.Info -> return listOfNotNull(
@@ -562,7 +629,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             ).toMap()
             Call.Starts -> {
                 documentStarts()
-                signIn.documentStarts()
+                signIn?.documentStarts()
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }
@@ -577,14 +644,14 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             is Call.FileBegins -> return files().begin(call.name, call.type, call.size)
             is Call.FilePart -> files().part(call.file, call.bytes)
             is Call.FileEnds -> files().end(call.file, call.isWhole)
-            is Call.SignsIn -> return signIn.begin(call.again)
-            Call.Renew -> return signIn.renew()
-            Call.Finish -> return signIn.finish()
-            is Call.GoOutside -> return if (isSeen) signIn.goOutside(call.way) else throw Refusal.denied()
-            is Call.SignOut -> return signIn.signOut(call.keep, call.changes, page::clearSoon)
-            Call.ListCopies -> return signIn.ofCopies(EngineKeeper::list) { all -> all.map { mapOf("space" to it.space, "state" to it.state, "unsent" to it.unsent) } }
-            is Call.SetCopy -> return signIn.ofCopies<Unit>({ set(call.space, call.keep, call.sure, it) }) { null }
-            is Call.ExportCopy -> return if (isSeen) signIn.ofCopies<Unit>({ export(call.space, it) }) { null } else throw Refusal.denied()
+            is Call.SignsIn -> return account().begin(call.again)
+            Call.Renew -> return account().renew()
+            Call.Finish -> return account().finish()
+            is Call.GoOutside -> return if (isSeen) account().goOutside(call.way) else throw Refusal.denied()
+            is Call.SignOut -> return account().signOut(call.keep, call.changes, page::clearSoon)
+            Call.ListCopies -> return account().ofCopies(EngineKeeper::list) { all -> all.map { mapOf("space" to it.space, "state" to it.state, "unsent" to it.unsent) } }
+            is Call.SetCopy -> return account().ofCopies<Unit>({ set(call.space, call.keep, call.sure, it) }) { null }
+            is Call.ExportCopy -> return if (isSeen) account().ofCopies<Unit>({ export(call.space, it) }) { null } else throw Refusal.denied()
             // Nothing is taken away unasked: the page says with the sign-out what is to become of them.
             is Call.Unsent -> {}
             // The bridge keeps it itself.
@@ -594,10 +661,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
             Call.Shown -> pageIsThere()
             Call.FieldEntered -> if (fieldWait.entered(SystemClock.uptimeMillis())) showKeyboard()
             Call.StorageCleared -> {
-                signIn.cleared()
+                account().cleared()
                 page.isCleared()
             }
-            is Call.SessionSaid -> signIn.heard(call.isOver, call.why)
+            is Call.SessionSaid -> account().heard(call.isOver, call.why)
+            Call.ListPlaces -> return places()
+            is Call.OpenPlace -> return open(call)
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
             is Call.SetColors -> {
@@ -690,15 +759,19 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
 
     private fun choose(theme: Theme) {
         kept.theme = theme
-        // The system keeps it, so that it is right from the start of the next time on.
+        tellTheme()
+        turn()
+    }
+
+    /** The system keeps it, so that it is right from the start of the next time on. With another place it is another one. */
+    fun tellTheme() {
         if (Build.VERSION.SDK_INT >= 31) activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
-            when (theme) {
+            when (kept.theme) {
                 Theme.LIGHT -> UiModeManager.MODE_NIGHT_NO
                 Theme.DARK -> UiModeManager.MODE_NIGHT_YES
                 Theme.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
             },
         )
-        turn()
     }
 
     /**
@@ -778,7 +851,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
     companion object {
         /** Also over a window that is made anew. */
         private var lastBack = 0
-        private const val STATE = "page"
+        /** In what the system keeps of the window. */
+        private fun key(place: Place) = if (place == Place.LOCAL) "page-local" else "page"
+        /** Takes over what [from] has of the pages, of both places. */
+        fun keep(from: Bundle, into: Bundle) = Place.entries.map(::key).forEach { key -> from.getBundle(key)?.let { into.putBundle(key, it) } }
+
+        /** Asks the disk and the keystore. */
+        private val asking = Executors.newSingleThreadExecutor()
         /** The web's bar over the keyboard, in dp. */
         private const val EDITING = 56
         private const val PICTURES = 4
@@ -789,7 +868,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, priva
         private val BARS = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
 
         /** [start]: what may lie over that ground. */
-        fun paint(activity: Activity, look: Look, start: StartScreen?) {
+        fun paint(activity: Activity, look: Look, start: Cover?) {
             activity.window.setBackgroundDrawable(ColorDrawable(look.ground))
             val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             activity.window.insetsController?.setSystemBarsAppearance(if (look.dark || start?.isGround == true) 0 else dark, dark)

@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 547, all passed; and 30 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 562, all passed; and 31 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
 | Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
@@ -568,6 +568,32 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 | The server's list of copies | After a sign-out with a network the copy is gone. After one without, it was still listed 15 s after the network was back |
 
 **Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, storage that fails as an archive is written through to it, a keystore that does not answer at a sign-out (only in `EngineKeeperTest`), and Android's own freezing of an app.
+
+### Without an account
+
+With three branches of Core merged for the trial, `5737117c` and what came after it: the engine for the pages of this device, and the interface's part of them. A debug package, and PetalBook's own server with made-up data.
+Android 17 (API 37.2), WebView 149, on an emulator and a busy computer; the rows marked with * also on Android 11, WebView 147. The pages were opened with the interface's buttons in the first row, the export and the sign-in; elsewhere mostly with the call's name.
+
+| What | Result |
+|---|---|
+| First start without a network, nobody signed in * | The sign-in page says that it is offline, and offers to use the app on this device without an account. The step after it opens the pages of this device |
+| A line typed, the app ended 1.5 s later and started, all without a network * | In the place shown last, and the line is there. On Android 11 the page was made by the call, not typed |
+| The app left after that | The line is in the page's own file |
+| "Sign In…" in Me, and back with "Open Pages on This Device" | Each place has its own `localStorage` and cookies; nothing of one was in the other. The other place is where it was, at its page and with its history. One press, 2.5 s after a start, did nothing; the start was probably still over the page, which takes no touch then. Three more were taken |
+| Asked for in the pages of this device | `/api/…` and `/device/local/api/…` 404; `account.signIn`, `account.signOut` and `copies.list` `unsupported`; `places.open` with `//…` or an unknown id `denied` |
+| Asked for by an account's page | `/device/local/api/spaces` has the pages of this device; a write there is `denied`, but for the note of what was copied, which reaches the engine |
+| A page written in the account without a network, then the other place opened, then the network back | It is on the server while the pages of this device are shown |
+| The account signed out | No file of its engine is left. The pages of this device, their storage, cookie and list of downloads are as they were |
+| A page exported as Markdown without a network | In Downloads, with the page's text |
+| From one place to the other, filmed: dark, and with one light and one dark | The picture before stands until the other page is there, then fades. No picture is white in the dark one, and between light and dark the brightness goes one way only |
+| The system's backup, with Android's own test transport: as to the cloud, as to a new phone * | `local.db` and the spaces; `kept` only to a new phone; never `state`, a file beside `pages`, or anything of the account |
+| Without encryption by the phone * | Nothing is taken |
+| Installed again, and restored | "Open Pages on This Device" at the start, the page is there, and was changed when it had been. Before `PagesBackup` it was of January 1970 |
+
+The test transport cannot say that the phone encrypts, and on Android 11 not that it is a move. Those conditions were taken away for the trial, to see what the rest of the rules lets through. **On this slow emulator the sign-in page
+once gave way to "PetalBook cannot be reached":** the interface waits 2 s for `places.list`, and the answer took up to 7 s while the start was drawn. For all rows but the first look the interface's limit was raised in the package.
+
+**Not tested:** a real phone, WebView 140, a device whose web view has no second storage, Google's own backup and move to a new phone, a folder of more than 25 MB, a copy to the account, an export of a whole space, a full disk, and the app ended in the moment of a change of place.
 
 ## The engine, before it was in the app
 

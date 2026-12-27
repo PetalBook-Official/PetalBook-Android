@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The sign-in and text that was not sent yet stay on this device.
-     To settle before a release: <cross-platform-transfer>, to an iPhone (Android 16 QPR2). Without it everything may go; it
-     needs the iOS app's identifiers. docs/shell.md -->
+<!-- Only the pages of this device, which are nowhere else: Core's docs/design/apps.md §6.8. The sign-in, an account's copies and text that
+     was not sent yet stay on this device. What is not named here is in neither.
+     `state` is made again from the pages. `kept` has older versions: Android's cloud takes 25 MB of an app, and nothing at all above
+     that, so they must not push the pages out. For Android 11 the same is in backup_rules.xml.
+     To settle before a release: <cross-platform-transfer>, to an iPhone (Android 16 QPR2). It needs the iOS app's identifiers. docs/shell.md -->
 <data-extraction-rules>
-    <cloud-backup><exclude domain="root" /><exclude domain="file" /><exclude domain="database" /><exclude domain="sharedpref" /><exclude domain="external" /></cloud-backup>
-    <device-transfer><exclude domain="root" /><exclude domain="file" /><exclude domain="database" /><exclude domain="sharedpref" /><exclude domain="external" /></device-transfer>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="file" path="pages/" />
+        <exclude domain="file" path="pages/state/" />
+        <exclude domain="file" path="pages/kept/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="pages/" />
+        <exclude domain="file" path="pages/state/" />
+    </device-transfer>
 </data-extraction-rules>

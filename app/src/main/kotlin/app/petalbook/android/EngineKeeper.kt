@@ -382,8 +382,8 @@ class EngineKeeper(
     companion object {
         private const val TOGETHER = 100L
         /** At once. The page waits for each of its writes, so there are never so many. */
-        private const val MOST_WRITING = 32
-        private const val MOST_CARRIED = 2 * Call.MOST_WRITTEN
+        const val MOST_WRITING = 32
+        const val MOST_CARRIED = 2 * Call.MOST_WRITTEN
         /** How long an export waits for what the page has written before it, in milliseconds. The page itself gives up after as long. */
         private const val WRITES = 30_000L
         /** Of a copy that is not there any more. */

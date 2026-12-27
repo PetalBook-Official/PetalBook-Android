@@ -7,6 +7,7 @@ import app.petalbook.go.bind.App
 import app.petalbook.go.bind.Bind
 import app.petalbook.go.bind.Body
 import app.petalbook.go.bind.Exchange
+import app.petalbook.go.bind.Local
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -15,10 +16,7 @@ import java.net.URLConnection
 
 /** The engine as Core's library, which scripts/engine.sh builds. It is loaded with the first call. */
 class GoEngine private constructor(private val engine: app.petalbook.go.bind.Engine) : Engine {
-    override fun answer(method: String, path: String, headers: Map<String, String>, body: ByteArray?): Engine.Answer = trying {
-        val answer = engine.handle(method, path, Json.text(headers), body)
-        Engine.Answer(answer.status.toInt(), words(Json.map(answer.header)), Stream(answer))
-    }
+    override fun answer(method: String, path: String, headers: Map<String, String>, body: ByteArray?) = answered { engine.handle(method, path, Json.text(headers), body) }
 
     override fun spaces(): List<Engine.Space> = Engine.Space.all(Json.map(engine.state()))
 
@@ -68,7 +66,7 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
             Engine.Token.None -> "{}"
         }
         override fun changed() = changed.invoke()
-        override fun log(isError: Boolean, line: String) { Log.println(if (isError) Log.ERROR else Log.WARN, TAG, line) }
+        override fun log(isError: Boolean, line: String) = GoEngine.log(isError, line)
         override fun exchange(method: String, url: String, header: String, length: Long): Exchange {
             val request = EngineRequest(connect, method, url, words(Json.map(header)), length)
             return object : Exchange {
@@ -97,6 +95,26 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
         override fun forget(person: String, changes: Engine.Changes?) = trying { Bind.forget(made(), origin, person, word(changes), "") }
     }
 
+    /** The pages of this device: Core's `phone.Local`. */
+    private class OfDevice(private val engine: Local) : LocalEngine {
+        override fun answer(method: String, path: String, headers: Map<String, String>, body: ByteArray?) = answered { engine.handle(method, path, Json.text(headers), body) }
+        override fun pause() = trying { engine.pause() }
+        override fun resume() = engine.resume()
+    }
+
+    class LocalMaker(private val context: Context) : LocalEngine.Maker {
+        /** In the phone's own backup but for `state` (`res/xml`), and never where the accounts are, whose folders a sign-out goes through. */
+        private val folder = File(context.filesDir, "pages")
+
+        // By the pages themselves and not by a word of the app's own: a phone that was set up from a backup has them, and nothing else of the app.
+        override val isUsed get() = File(folder, "local.db").isFile || !File(folder, "spaces").list().isNullOrEmpty()
+
+        override fun open(): LocalEngine = trying {
+            val options = mapOf("dir" to folder.path, "lang" to context.resources.configuration.locales[0].toLanguageTag(), "temp" to context.cacheDir.path)
+            OfDevice(Bind.openLocal(Json.text(options)) { isError, line -> log(isError, line) })
+        }
+    }
+
     companion object {
         /** The version of the contract with the page: `shell.info`. */
         const val BRIDGE = 1
@@ -107,6 +125,8 @@ class GoEngine private constructor(private val engine: app.petalbook.go.bind.Eng
         /** Whether this build keeps spaces, and the person can write in them without a network. The one switch of all that is of the engine. Then the library is in it, and Android installs it only on a device that the library is made for. */
         val isHere get() = BuildConfig.KEEPS_SPACES
 
+        private fun answered(ask: () -> Answer): Engine.Answer = trying { ask().let { Engine.Answer(it.status.toInt(), words(Json.map(it.header)), Stream(it)) } }
+        private fun log(isError: Boolean, line: String) { Log.println(if (isError) Log.ERROR else Log.WARN, TAG, line) }
         private fun word(changes: Engine.Changes?) = changes?.name?.lowercase().orEmpty()
         private fun words(map: Map<String, Any?>?) = map.orEmpty().entries.mapNotNull { (name, value) -> (value as? String)?.let { name to it } }.toMap()
         private fun <T> trying(work: () -> T): T = try { work() } catch (e: RuntimeException) { throw e } catch (e: Exception) { throw e as? Engine.Fault ?: Engine.Fault(e.message ?: "failed") }

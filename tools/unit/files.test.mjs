@@ -47,6 +47,13 @@ test("a file of the server's is fetched by the app", async () => {
   await p.settled()
   assert.deepEqual(p.files(), [['file.fetch', { url: 'https://a.test/api/drop/1/file', name: '会议.pdf' }]])
 })
+test("a file of the engine's is too, and not one of the other place's", async () => {
+  const p = page()
+  assert.equal(p.press('https://a.test/device/api/spaces/s/export?format=md', ''), true)
+  assert.equal(p.press('https://a.test/device/local/api/spaces/s/export?format=md', ''), false)
+  await p.settled()
+  assert.deepEqual(p.files(), [['file.fetch', { url: 'https://a.test/device/api/spaces/s/export?format=md', name: '' }]])
+})
 test('any other link is left alone, and one that the page took', async () => {
   const p = page()
   for (const [href, name, more] of [['https://a.test/api/x', undefined], ['https://b.test/api/x', 'x'], ['https://b.test/x', undefined, { target: '_blank' }], ['https://b.test/x', undefined, { defaultPrevented: true }], ['mailto:a@b.test', undefined], ['https://a.test/assets/x.js', 'x'], ['https://a.test/api/x', 'x', { defaultPrevented: true }], ['https://a.test/api/x', 'x', { button: 1 }]])

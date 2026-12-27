@@ -7,9 +7,11 @@ import java.io.IOException
 import java.io.InputStream
 
 /** Answers for the server's address with the interface in the package. Called on threads of the web view. */
-class Carrier(private val origin: Origin, private val assets: AssetManager, private val signs: (method: String, path: String, query: String?, headers: Map<String, String>) -> AppServer.Answer?, private val sends: (method: String, path: String) -> Unit,
-    /** Null: no engine is there for the page. */
-    private val engine: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?) {
+class Carrier(private val origin: Origin, private val assets: AssetManager, private val place: Place, private val signs: (method: String, path: String, query: String?, headers: Map<String, String>) -> AppServer.Answer?, private val sends: (method: String, path: String) -> Unit,
+    /** The engine of the page's place. Null: none is there for it. */
+    private val engine: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?,
+    /** For an account's page, that of the pages of this device. */
+    private val local: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?) {
     /** Null: the web view asks the network itself. */
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -21,6 +23,8 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
         if (Route.of(path) == Route.Server) {
             // What the server answers is data, never a page or a frame, however it was asked for.
             if (Route.isShown(request.isForMainFrame, request.requestHeaders)) return refusal(403, "Forbidden")
+            // The pages of this device have no server: what was asked for by mistake does not reach one.
+            if (place == Place.LOCAL) return said(404, "not_found", "No such endpoint.")
             sends(request.method, path)
             return try {
                 signs(request.method, path, url.encodedQuery, request.requestHeaders)?.let(::given)
@@ -29,18 +33,19 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
                 WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", mapOf(FAILED to "1", "Cache-Control" to "no-store"), "".byteInputStream())
             }
         }
-        if (Route.of(path) == Route.Device) return device(request)
+        if (Route.of(path) == Route.Device) return device(request, engine) ?: if (place == Place.LOCAL) said(503, "unavailable", "The pages on this device cannot be read.") else refusal(404, "Not Found")
+        if (Route.of(path) == Route.DeviceLocal) return (if (place == Place.LOCAL) null else device(request) { method, asked, headers -> Route.ofLocal(asked)?.let { local(method, it, headers) } }) ?: said(404, "not_found", "No such endpoint.")
         if (request.method != "GET" && request.method != "HEAD") return refusal(405, "Method Not Allowed")
         return file(path)
     }
 
     /** From the spaces on this device. What writes goes over the bridge: a web view does not say what such a request carries, and the engine would take it for nothing. */
-    private fun device(request: WebResourceRequest): WebResourceResponse {
+    private fun device(request: WebResourceRequest, engine: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?): WebResourceResponse? {
         // Data, never a page or a frame, and for this page alone.
         if (Route.isShown(request.isForMainFrame, request.requestHeaders) || !origin.isOwn(request.requestHeaders)) return refusal(403, "Forbidden")
         if (request.method != "GET" && request.method != "HEAD") return refusal(405, "Method Not Allowed")
         val url = request.url
-        val answer = engine(request.method, url.encodedPath.orEmpty() + url.encodedQuery?.let { "?$it" }.orEmpty(), request.requestHeaders) ?: return refusal(404, "Not Found")
+        val answer = engine(request.method, url.encodedPath.orEmpty() + url.encodedQuery?.let { "?$it" }.orEmpty(), request.requestHeaders) ?: return null
         // Android ends the app over an answer that leads elsewhere. The engine gives none for an address as the interface writes it.
         if (answer.status !in 200..299 && answer.status !in 400..599) {
             answer.body.close()
@@ -64,6 +69,10 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
             refusal(404, "Not Found")
         }
     }
+
+    /** In the engine's words, and with its mark, so that the page takes it for an answer. */
+    private fun said(status: Int, code: String, message: String) = WebResourceResponse("application/json", "utf-8", status, "Answer", mapOf("PetalBook-API" to "1", "Cache-Control" to "no-store"),
+        Json.text(mapOf("error" to code, "message" to message)).byteInputStream())
 
     private fun refusal(status: Int, why: String) = answer(status, why, "text/plain", "".byteInputStream())
 

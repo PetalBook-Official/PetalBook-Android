@@ -72,6 +72,11 @@ class MotionUseTest {
         says("Shell.kt", """fade\.go\(to, .*isSeen && Motion\.animates\(\)\)""")
     }
 
+    @Test fun theOtherPlace() {
+        takes(Moving.PLACE to Timing(200, out))
+        says("PlaceCover.kt", """val timing = Moving\.PLACE\.takes\(Motion\.animates\(\)\)""")
+    }
+
     @Test fun theStartScreenAsItGoes() {
         assertEquals(Timing(250, Curve(0.4, 0.0, 0.2, 1.0)), Motion.START_LEAVES)
         says("StartScreen.kt", """val timing = Motion\.START_LEAVES\b""")

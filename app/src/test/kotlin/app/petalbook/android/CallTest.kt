@@ -184,4 +184,32 @@ class CallTest {
         assertEquals(emptyList<String>(), Bridge.split("", 2))
         assertEquals("🌼🌼x".repeat(9), Bridge.split("🌼🌼x".repeat(9), 4).joinToString(""))
     }
+
+    private fun open(vararg payload: Pair<String, Any?>) = try { Call.read("places.open", mapOf(*payload), emptySet()) } catch (e: Refusal) { e.code }
+
+    @Test fun anotherPlaceIsOpenedAtAPageOfTheInterfaceOnly() {
+        assertEquals(Call.OpenPlace(Place.LOCAL, null), open("id" to "local"))
+        assertEquals(Call.OpenPlace(Place.ACCOUNT, "/login?next=%2Fme"), open("id" to "account", "path" to "/login?next=%2Fme"))
+        for (path in listOf("", "login", "//b.test", "/\\b.test", "/a b", "https://b.test/", "/api/spaces", "/device/api/spaces", "/../x", "/assets/x.js", "/x\n", 7)) assertEquals("$path", "denied", open("id" to "local", "path" to path))
+        for (id in listOf(null, "", "LOCAL", "desk", 1)) assertEquals("denied", open("id" to id))
+    }
+
+    @Test fun thePagesOfThisDeviceAreToldOfNoAccount() {
+        fun all(place: Place) = Call.listed(place, hasBar = true, hasEngine = true, hasPlaces = true) + Call.listedEvents(place, hasEngine = true)
+        val gone = all(Place.ACCOUNT) - all(Place.LOCAL).toSet()
+        assertEquals(listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
+            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.changed", "copies.changed"), gone)
+        assertEquals(emptyList<String>(), all(Place.LOCAL) - all(Place.ACCOUNT).toSet())
+        for (name in listOf("engine.request", "places.list", "places.open", "nav.bar", "downloads.state")) assertTrue(name, name in all(Place.LOCAL))
+    }
+
+    @Test fun withoutTheEngineOrAStorageOfItsOwnThereIsNoOtherPlace() {
+        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") })
+    }
+
+    @Test fun whatWasCopiedIsNotedBesideThePagesOfThisDevice() {
+        fun write(method: String, path: String) = try { (Call.read("engine.request", mapOf("method" to method, "path" to path, "size" to 0), emptySet()) as Call.Writes).path } catch (e: Refusal) { e.code }
+        assertEquals("/device/local/api/handover/u1", write("PUT", "/device/local/api/handover/u1"))
+        for ((method, path) in listOf("DELETE" to "/device/local/api/handover/u1", "PUT" to "/device/local/api/spaces/s", "POST" to "/device/local/api/spaces")) assertEquals("denied", write(method, path))
+    }
 }

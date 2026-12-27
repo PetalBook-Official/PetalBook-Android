@@ -8,6 +8,8 @@ sealed interface Route {
     data class File(val name: String) : Route
     /** The engine's, of the spaces that are kept on this device: Core's docs/api.md, "Kept spaces on a phone". */
     data object Device : Route
+    /** The same of the pages of this device that no account has, for the page of an account: Core's docs/api.md, "A phone without an account". */
+    data object DeviceLocal : Route
     data object Nothing : Route
 
     companion object {
@@ -21,14 +23,25 @@ sealed interface Route {
                 parts.firstOrNull().equals("oauth", ignoreCase = true) || parts.size > 1 && parts[0].equals("api", ignoreCase = true) && parts[1].equals("app", ignoreCase = true) -> Nothing
                 parts.firstOrNull() == "api" -> Server
                 path.startsWith("/device/api/") && parts.size > 2 -> Device
+                path.startsWith("$OF_LOCAL/") && parts.size > 3 -> DeviceLocal
                 parts.firstOrNull() == "device" -> Nothing
                 isPage(parts) -> File("index.html")
                 else -> File(parts.joinToString("/"))
             }
         }
 
-        /** Whether the server has a file of a space there: a link to one, opened as a page, is saved instead. */
+        const val OF_ENGINE = "/device/api"
+        const val OF_LOCAL = "/device/local/api"
+
+        /** What an account's page asks of the pages of this device, as their engine knows it. */
+        fun ofLocal(path: String) = path.takeIf { it.startsWith("$OF_LOCAL/") }?.let { OF_ENGINE + it.removePrefix(OF_LOCAL) }
+
+        /** The one thing that an account's page writes there: what was copied to the account. */
+        fun isHandover(method: String, path: String) = method == "PUT" && Regex("$OF_LOCAL/handover/[A-Za-z0-9_-]{1,64}").matches(path)
+
+        /** Whether the server or the engine has a file of a space there: a link to one, opened as a page, is saved instead. */
         fun isFile(path: String): Boolean {
+            if (of(path) == Device) return isFile(path.removePrefix("/device"))
             val parts = path.split('/').filter { it.isNotEmpty() }
             val at = when (parts.getOrNull(1)) { "spaces" -> 3; "shared" -> 4; else -> return false }
             return of(path) == Server && parts.size > at + 1 && parts[at] == "files"

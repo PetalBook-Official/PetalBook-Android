@@ -18,7 +18,9 @@ import (
 // may hold paths, titles and addresses. So only words and ids of a few names pass,
 // and of an error what kind it is.
 type logger struct {
-	app  App
+	app interface {
+		Log(isError bool, line string)
+	}
 	with []slog.Attr
 }
 

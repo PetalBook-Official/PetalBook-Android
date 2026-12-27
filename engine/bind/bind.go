@@ -260,11 +260,15 @@ type Answer struct {
 // Handle answers a request of the page. header is JSON, body all of it. After an
 // error a write may have been made or not.
 func (e *Engine) Handle(method, path, header string, body []byte) (*Answer, error) {
+	return handle(e.e.Handle, method, path, header, body)
+}
+
+func handle(asks func(context.Context, phone.Request) (*phone.Response, error), method, path, header string, body []byte) (*Answer, error) {
 	r := phone.Request{Method: method, Path: path, Body: body}
 	if err := json.Unmarshal([]byte(header), &r.Header); err != nil {
 		return nil, fault("failed")
 	}
-	a, err := e.e.Handle(context.Background(), r)
+	a, err := asks(context.Background(), r)
 	if err != nil {
 		return nil, faultOf(err)
 	}

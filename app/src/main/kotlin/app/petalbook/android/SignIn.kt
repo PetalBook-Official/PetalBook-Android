@@ -206,7 +206,9 @@ class SignIn(
 
     // ---- What the page asks for, and never sees
 
-    private val isGone get() = activity.isDestroyed
+    /** Also where the window goes on with the other place. */
+    private val isGone get() = isClosed || activity.isDestroyed
+    private var isClosed = false
 
     /** Whose stored data the page has taken away, and for which device. */
     private var cleared: String? = null
@@ -257,20 +259,7 @@ class SignIn(
     /** `engine.request` */
     fun writes(asked: Bridge.Written): Bridge.Later {
         val keeper = keeper ?: throw Refusal.unsupported()
-        val later = Bridge.Later()
-        asked.head.run {
-            keeper.write(method, path, headers, asked.body) { result ->
-                // Here, and not on the main thread: it may be a whole page.
-                val told = result.mapCatching(Bridge::told)
-                main {
-                    told.fold({ (head, pieces) ->
-                        later.pieces = pieces
-                        later.answer(head)
-                    }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
-                }
-            }
-        }
-        return later
+        return asked.head.run { Bridge.answered(::main) { keeper.write(method, path, headers, asked.body, it) } }
     }
 
     /** `copies.list`, `copies.set` and `copies.export`. */
@@ -341,6 +330,7 @@ class SignIn(
     }
 
     fun close() {
+        isClosed = true
         left()
         if (there === this) there = null
         keeper?.run {
@@ -399,6 +389,7 @@ class SignIn(
                         signingOut.givesUp()
                         throw e
                     }
+                    if (Places.areThere) SystemNotices.reminders(activity).clear(Place.ACCOUNT)
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
                     cookies.flush()
                     // Another window may have taken the place of this one, as while the person looked for a place for files. That one clears then; without
@@ -456,6 +447,46 @@ class SignIn(
         if (address == null || outside.isOpen) outside.answered(address) else late.comes(address, outside, app)
     }
 
+    /**
+     * The account while the window shows the other place: whoever is signed in stays so, and their engine is open, sends what waits, and is
+     * paused with the app. All that has to do with a page waits for the account's own.
+     */
+    class Behind(context: Context, origin: Origin, private val clock: Ticker) {
+        private val app = shared(context, origin)
+        private val system = context.getSystemService(ConnectivityManager::class.java)
+        private var due: (() -> Unit)? = null
+        private val network = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = look()
+        }
+
+        fun starts() = system.registerDefaultNetworkCallback(network)
+
+        fun seen(isSeen: Boolean) {
+            engines?.seen(this, isSeen)
+            due?.invoke()
+            due = null
+            if (!isSeen) return
+            look()
+            due = clock.after(OFTEN) { seen(true) }
+        }
+
+        private fun look() {
+            working.execute {
+                try {
+                    // First: the rest may wait for the server.
+                    app.tellWho()
+                    app.clearLeftover()
+                } catch (_: IOException) {}
+            }
+            telling.execute { app.account.revokeWaiting() }
+        }
+
+        fun close() {
+            seen(false)
+            system.unregisterNetworkCallback(network)
+        }
+    }
+
     enum class Step {
         IN, OUT, DELETION;
 
@@ -506,13 +537,19 @@ class SignIn(
         private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
         /** Whether the app is to come to the front for this address: an open sign-in has asked for it and goes on with it, or none is open. */
         fun comes(address: String) = trips?.takes(address) == true || late.comes(address, trips, one)
+        /** For a file of a space that is kept on this device. Null: there is no engine for the page that is there. */
+        fun ofEngine(path: String) = engines?.answer("GET", path, emptyMap())
+
+        /** Whether somebody is signed in, as `places.list` has it. True also where that cannot be said now. Not on the main thread: it reads the credential. */
+        fun isSomebodyThere(context: Context, origin: Origin) = !shared(context, origin).isNobody()
+
         /** Asks the server, one after the other. */
         private val working = Executors.newSingleThreadExecutor()
         /** Tells the server what has ended here. Nothing waits for it. */
         private val telling = Executors.newSingleThreadExecutor()
         private val leaver = Executors.newSingleThreadExecutor()
 
-        private fun shared(context: Context, origin: Origin): AppSignIn = one ?: run {
+        @Synchronized private fun shared(context: Context, origin: Origin): AppSignIn = one ?: run {
             val context = context.applicationContext
             val cookies = CookieManager.getInstance()
             val kept = context.getSharedPreferences("sign-in", Context.MODE_PRIVATE)

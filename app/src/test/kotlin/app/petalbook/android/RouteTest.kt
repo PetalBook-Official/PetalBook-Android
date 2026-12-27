@@ -72,7 +72,25 @@ class RouteTest {
         for (path in listOf("/device/api/spaces", "/device/api/spaces/s1/files/a.png", "/device/api/session")) {
             assertEquals(Route.Device, Route.of(path))
             assertFalse(Route.isInterface(path))
-            assertFalse(Route.isFile(path))
         }
+        assertTrue(Route.isFile("/device/api/spaces/s1/files/a.png"))
+        assertFalse(Route.isFile("/device/api/spaces"))
+    }
+
+    @Test fun thePagesOfThisDeviceHaveAnAddressOfTheirOwnForAnAccount() {
+        for (path in listOf("/device/local/api/spaces", "/device/local/api/handover/u1", "/device/local/api/spaces/s/files/a.png")) {
+            assertEquals(path, Route.DeviceLocal, Route.of(path))
+            assertFalse(path, Route.isInterface(path))
+            assertFalse(path, Route.isFile(path))
+        }
+        for (path in listOf("/device/local", "/device/local/api", "/device/local/api/", "/device/local/x/y", "//device/local/api/spaces", "/device/local/api/../../api/spaces")) assertEquals(path, Route.Nothing, Route.of(path))
+        assertEquals("/device/api/spaces/s/export?folder=&top=0", Route.ofLocal("/device/local/api/spaces/s/export?folder=&top=0"))
+        for (path in listOf("/device/api/spaces", "/device/loc%61l/api/spaces", "/api/spaces")) assertEquals(path, null, Route.ofLocal(path))
+    }
+
+    @Test fun anAccountsPageWritesNothingThereButWhatWasCopied() {
+        assertTrue(Route.isHandover("PUT", "/device/local/api/handover/u-1_A"))
+        for ((method, path) in listOf("POST" to "/device/local/api/handover/u1", "PUT" to "/device/local/api/handover/", "PUT" to "/device/local/api/handover/a/b", "PUT" to "/device/local/api/handover/a?x", "PUT" to "/device/local/api/spaces/s", "PUT" to "/device/api/handover/u1"))
+            assertFalse("$method $path", Route.isHandover(method, path))
     }
 }

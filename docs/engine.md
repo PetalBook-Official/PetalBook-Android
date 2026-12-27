@@ -19,6 +19,7 @@ library nor the calls, and Core's interface shows nothing of kept spaces there.
 | `scripts/engine.sh` | Builds it all into `vendor/engine`, which git ignores |
 | `Engine`, `GoEngine` | What the app asks of an engine, and that by the library |
 | `EngineKeeper` | Whose engine is open, and what the page gets of it |
+| `LocalEngine`, `LocalKeeper` | [The pages of this device](#the-pages-of-this-device) |
 | `Exports`, `SystemSaver` | What is unsent as files, and the system's window that saves them |
 | `EngineRequest`, `NetworkWatch` | The engine's requests to the server, and what the network is |
 
@@ -55,6 +56,17 @@ One engine is open at a time, that of whoever is signed in to the app; its data 
 - **Ended in the middle of a sign-out,** the app takes it up again at the next start. If the person had given up what is unsent, it goes on at once. If not, the engine is asked once more, without sending: it goes on where nothing is unsent, and is dropped where something is, so the person is still signed in and all is there.
 - **Nothing is concluded from not knowing:** a keystore that does not answer, a damaged file, or a person whom the server has not named yet deletes nothing.
 - **The server ends a sign-in:** what it says of the copies (`copies`, `remove`) is kept with the end and passed on to the engine, which alone acts on it. A token that the server does not know says nothing, and nothing is deleted for it.
+
+## The pages of this device
+
+Core has a second engine, for pages that no account has (`client/phone/local.go`; `api.md`, "A phone without an account"). The app opens it in `filesDir/pages`, never inside the accounts' folder, and it stays open
+until the app ends (`LocalKeeper`). It is given no server, token or person, and nothing that becomes of an account reaches it.
+
+- **It is made by the person alone:** the first `places.open` makes the folder. Before that an account's page gets 404 from `/device/local/api`, and nothing is written. Whether there are such pages is read from the folder itself, so it is right after a restore too.
+- **In its own place** the page asks `/device/api` and writes with `engine.request`, as an account's does of its own engine.
+- **An account's page** reads the same pages below `/device/local/api`, to copy them, and writes one thing there: `PUT /device/local/api/handover/{account}`. The originals stay.
+- **Left, the app pauses it,** in whichever place it is: what was typed goes to the pages' files, for the phone's backup. The same happens before an account's page reads.
+- One that does not open is tried again the next time it is asked for.
 
 ## With the app's life and the network
 
@@ -110,4 +122,4 @@ An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`,
 cd engine && GOWORK=off go test -race ./bind     # after scripts/engine.sh, which fetches Core
 ```
 
-The app's side is in `EngineKeeperTest`, `CallTest`, `SigningOutTest` and `EngineRequestTest`, the page's in `tools/unit/writes.test.mjs`, and what was tried on an emulator in [`checks.md`](checks.md#the-engine).
+The app's side is in `EngineKeeperTest`, `LocalKeeperTest`, `CallTest`, `SigningOutTest` and `EngineRequestTest`, the page's in `tools/unit/writes.test.mjs`, and what was tried on an emulator in [`checks.md`](checks.md#the-engine).

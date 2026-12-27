@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.BackEvent
@@ -18,15 +20,21 @@ import android.window.OnBackInvokedDispatcher
 
 /** The app's one window: the interface, or a page that says what is missing for it. */
 class MainActivity : Activity() {
+    /** Of the place that is shown: another one has a root of its own. */
     private lateinit var root: FrameLayout
     private var shell: Shell? = null
-    private var start: StartScreen? = null
+    /** Over all that the window shows: the start of the app, or the place that is left. */
+    private var start: Cover? = null
     private var asksForUpdate = false
     private var onBack: OnBackInvokedCallback? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        restored = state
+        state?.let { Shell.keep(it, pages) }
+        // Not again for a window that comes back, or from the list of recent apps.
+        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = SystemNotices.target(this, intent)
+        tapped?.let { Places(this).last = it.first }
+        place = Places(this).last
         root = FrameLayout(this)
         setContentView(root)
         // The page reaches every edge of the window, and nothing of the system's lies between it and the bars' icons.
@@ -41,15 +49,17 @@ class MainActivity : Activity() {
         // Over all that the window ever shows, and with its first picture. A window that takes the place of another has it only
         // if that was still in the middle of it, and then at rest.
         val before = lastNonConfigurationInstance as? Boolean
-        if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start(state) }.also { addContentView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) }
-        else start(state)
+        if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start() }.also(::cover)
+        else start()
     }
+
+    private fun cover(view: View) = addContentView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
     @Deprecated("Its successor is in a library that the app does not need otherwise")
     override fun onRetainNonConfigurationInstance(): Any = start?.isUp != true
 
     private fun startChanged() {
-        shell?.startChanged() ?: Shell.paint(this, KeptLook(this).look, start)
+        shell?.startChanged() ?: Shell.paint(this, KeptLook(this, place).look, start)
         backChanged()
     }
 
@@ -57,22 +67,63 @@ class MainActivity : Activity() {
     private val early = mutableListOf<(Shell) -> Unit>()
     private var isStarted = false
     private var isInFront = false
-    private var restored: Bundle? = null
+    private var place = Place.ACCOUNT
+    /** What the pages of the places were, as the system keeps it with the window: a place that is opened again is where it was. */
+    private val pages = Bundle()
 
-    private fun start(state: Bundle?) {
+    private fun start() {
         if (!WebViewVersion.isEnough(WebViewVersion.installed?.versionName) || !Bridge.isSupported) return askForUpdate()
         root.removeAllViews()
         Dev.prepare(this) {
             if (isDestroyed) return@prepare
-            val shell = Shell(this, root, start, ::backChanged, ::leave, ::hide).also { shell = it }
-            shell.open(state, Dev.path(intent))
-            // In this order: whether the app is seen, what came back from the browser, and then that the app is in front, which without it
-            // means that the person gave up.
-            shell.seen(isStarted)
-            early.forEach { it(shell) }
-            early.clear()
-            if (isInFront) shell.inFront(true)
-            backChanged()
+            // The page begins where the notice leads.
+            val to = tapped?.takeIf { it.first == place }?.second?.also { tapped = null }
+            show(to ?: Dev.path(intent))
+        }
+    }
+
+    /** Where a notice leads that was tapped, until the page goes there. */
+    private var tapped: Pair<Place, String>? = null
+
+    private fun follow() {
+        val shell = shell?.takeIf { isStarted && !it.isGoing } ?: return
+        val (to, path) = tapped ?: return
+        tapped = null
+        shell.follow(to, path)
+    }
+
+    private fun show(path: String?) {
+        val shell = Shell(this, root, place, start, ::backChanged, ::leave, ::hide, ::goTo).also { shell = it }
+        shell.open(pages, path)
+        // In this order: whether the app is seen, what came back from the browser, and then that the app is in front, which without it
+        // means that the person gave up.
+        shell.seen(isStarted)
+        early.forEach { it(shell) }
+        early.clear()
+        if (isInFront) shell.inFront(true)
+        backChanged()
+        follow()
+    }
+
+    /** The other place, with a page of its own: there is only one at a time. What was seen stays over it until it has something to show. */
+    private fun goTo(to: Place, path: String?) {
+        val from = root
+        PlaceCover.photograph(this, from) { picture ->
+            val old = shell?.takeIf { !isDestroyed } ?: return@photograph
+            (start as? View)?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            start = PlaceCover(this, picture, KeptLook(this, place).look, ::startChanged).also(::cover)
+            old.save(pages)
+            old.close()
+            shell = null
+            place = to
+            Places(this).last = to
+            root = FrameLayout(this)
+            (from.parent as ViewGroup).run {
+                addView(root, indexOfChild(from), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                removeView(from)
+            }
+            show(path)
+            shell?.tellTheme()
         }
     }
 
@@ -80,7 +131,7 @@ class MainActivity : Activity() {
     private fun askForUpdate() {
         asksForUpdate = true
         // In the colors that the page last said: an app that was updated may find its web view too old.
-        val look = KeptLook(this).look
+        val look = KeptLook(this, place).look
         Shell.paint(this, look, start)
         start?.pageIsThere()
         root.removeAllViews()
@@ -103,6 +154,7 @@ class MainActivity : Activity() {
         super.onStart()
         isStarted = true
         shell?.seen(true)
+        follow()
     }
 
     override fun onResume() {
@@ -122,6 +174,14 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         // Coming back from the home screen is no new start.
         Dev.path(intent)?.let { shell?.open(null, it) }
+        tapped = SystemNotices.target(this, intent) ?: return
+        follow()
+    }
+
+    override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) {
+        if (request != SystemNotices.QUESTION) return super.onRequestPermissionsResult(request, names, results)
+        SystemNotices(this).heard(this, results)
+        shell?.questionGone()
     }
 
     @Deprecated("Its successor is in a library that the app does not need otherwise")
@@ -145,7 +205,8 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         // Without a shell yet, what the window before had is still what counts.
-        shell?.save(state) ?: restored?.let(state::putAll)
+        shell?.save(pages)
+        Shell.keep(pages, state)
     }
 
     override fun onDestroy() {

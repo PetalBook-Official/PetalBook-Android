@@ -13,8 +13,8 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 547, all passed; and 30 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
-| Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name. Three checks are off, which only say that something newer exists |
+| Unit tests | 584, all passed; and 31 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name, permissions that a release does not have. Three checks are off, which only say that something newer exists |
 | Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
 | The testers' build | 32.4 MB to install by hand, 15.3 MB as a bundle, with the engine for arm64 |
@@ -568,6 +568,76 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 | The server's list of copies | After a sign-out with a network the copy is gone. After one without, it was still listed 15 s after the network was back |
 
 **Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, storage that fails as an archive is written through to it, a keystore that does not answer at a sign-out (only in `EngineKeeperTest`), and Android's own freezing of an app.
+
+### Without an account
+
+With three branches of Core merged for the trial, `5737117c` and what came after it: the engine for the pages of this device, and the interface's part of them. A debug package, and PetalBook's own server with made-up data.
+Android 17 (API 37.2), WebView 149, on an emulator and a busy computer; the rows marked with * also on Android 11, WebView 147. The pages were opened with the interface's buttons in the first row, the export and the sign-in; elsewhere mostly with the call's name.
+
+| What | Result |
+|---|---|
+| First start without a network, nobody signed in * | The sign-in page says that it is offline, and offers to use the app on this device without an account. The step after it opens the pages of this device |
+| A line typed, the app ended 1.5 s later and started, all without a network * | In the place shown last, and the line is there. On Android 11 the page was made by the call, not typed |
+| The app left after that | The line is in the page's own file |
+| "Sign In…" in Me, and back with "Open Pages on This Device" | Each place has its own `localStorage` and cookies; nothing of one was in the other. The other place is where it was, at its page and with its history. One press, 2.5 s after a start, did nothing; the start was probably still over the page, which takes no touch then. Three more were taken |
+| Asked for in the pages of this device | `/api/…` and `/device/local/api/…` 404; `account.signIn`, `account.signOut` and `copies.list` `unsupported`; `places.open` with `//…` or an unknown id `denied` |
+| Asked for by an account's page | `/device/local/api/spaces` has the pages of this device; a write there is `denied`, but for the note of what was copied, which reaches the engine |
+| A page written in the account without a network, then the other place opened, then the network back | It is on the server while the pages of this device are shown |
+| The account signed out | No file of its engine is left. The pages of this device, their storage, cookie and list of downloads are as they were |
+| A page exported as Markdown without a network | In Downloads, with the page's text |
+| From one place to the other, filmed: dark, and with one light and one dark | The picture before stands until the other page is there, then fades. No picture is white in the dark one, and between light and dark the brightness goes one way only |
+| The system's backup, with Android's own test transport: as to the cloud, as to a new phone * | `local.db` and the spaces; `kept` only to a new phone; never `state`, a file beside `pages`, or anything of the account |
+| Without encryption by the phone * | Nothing is taken |
+| Installed again, and restored | "Open Pages on This Device" at the start, the page is there, and was changed when it had been. Before `PagesBackup` it was of January 1970 |
+
+The test transport cannot say that the phone encrypts, and on Android 11 not that it is a move. Those conditions were taken away for the trial, to see what the rest of the rules lets through. **On this slow emulator the sign-in page
+once gave way to "PetalBook cannot be reached":** the interface waits 2 s for `places.list`, and the answer took up to 7 s while the start was drawn. For all rows but the first look the interface's limit was raised in the package.
+
+**Not tested:** a real phone, WebView 140, a device whose web view has no second storage, Google's own backup and move to a new phone, a folder of more than 25 MB, an export of a whole space, a full disk, and the app ended in the moment of a change of place.
+
+### Reminders
+
+The debug package with Core `82cda07d`, `6344266c` and `a7b1029c` merged for the trial, on the emulators of the section before. The interface has no to-dos with a time yet: the lists were handed over by the call. Rows marked with * also on Android 11.
+
+| What | Result |
+|---|---|
+| A list without `ask`, notices never allowed | No question; `unasked` |
+| With `ask` | Android's question. Wiped away with back: `unasked`, and it comes again with the next `ask`. "Don't allow": `off`, and it does not come again. "Allow": `on` |
+| "Alarms & reminders" allowed on Android's page, the app awake | `exact`, 0.2 s after its time. On Android 11 it is so from the start, and `reminders.settings` for it is `denied` |
+| Not allowed | Two alarms; a reminder set 20 s ahead came within 40 s. While the phone slept (Doze, forced) one set 30 s ahead came 23 s late; with the permission 0.03 s |
+| The permission taken back while a reminder waited | Android ended the app and dropped the exact alarm. The second one brought it 30 s late, of 40 s ahead. Allowed again: exact again, without the app being opened |
+| Tapped with the app in front, and from the home screen * | One `nav.open`, and the same document as before |
+| Tapped with the app ended * | The app opens at the to-do's page, in its place |
+| Tapped from the other place, both ways | The other place opens at that page |
+| The phone started again * | What was missed is there, and the next comes, without the app being opened |
+| The app updated; the time zone changed with the app ended | It comes at its time |
+| The clock set on by 11 minutes, and back | What became due is shown, once |
+| "Force stop" | No alarm is left; the reminder is there once the app is opened |
+| `account.signOut` | The account's list, its notice and its alarm are gone; those of this device are there. Tried with nobody signed in |
+| Notices allowed again after some came due | Those do not come; the next ones do |
+| The phone's language changed, the app not opened | The channel has the new name |
+| A locked screen that hides what is private | "Reminder", without the title |
+
+**Not tested:** a real phone, and what makers add to save battery; a whole night in Doze; Android 12 to 16; more than two reminders at once.
+
+### The interface and the app together, without an account
+
+Core `9aec74d1` as pinned, a debug package and PetalBook's own server with made-up data. Everything was pressed and typed in the interface, but for the 1,000 pages, which the engine's call made. Android 17 (API 37.2); rows marked with * also on Android 11, WebView 147.
+
+| What | Result |
+|---|---|
+| First start in airplane mode, in without an account, a page, a file chosen in the system's picker, a second space, a quick note, a to-do with a time * | All there, also after the app was ended and started |
+| "Remind me…" on a page, the time chosen there, the app ended * | On Android 17 the system's question came first. The notice came in the minute that was chosen, and a tap opened the page |
+| A reminder of the pages of this device while the account's place is shown | The notice comes; a tap opens the to-dos of this device |
+| Sign-in, the question to copy, "Copy to Account" * | Pages, the file (the same bytes) and to-dos are in the account once; the originals stay |
+| 1,002 pages, the app ended while the server took them in * | Each page is in the account once. The to-dos were not copied; the window for copying offers them, and then they are there once |
+| The same, ended before anything was sent | Android 11: nothing is in the account, and the interface does not say so. The window offers everything again |
+| Both ways between the places, and a sign-out with a reminder in both lists | The account's list is gone, that of this device and its alarm stay, and so do its pages |
+| An update from the package of `3bedb50`, signed in, with a note written without a network | Still signed in without a network; the note is there and is sent once |
+| The testers' package of that commit, then the one with `9aec74d1` over it, in airplane mode | Installs over it; the step without an account opens the pages of this device. The emulator translates arm64, so the step takes some seconds |
+| The system's back, the bar, dark mode, a screen of 720 × 1000 | As in the account's place; back on Home leaves the app. In the small window "Notifications" in the bar is cut short |
+
+**Not tested:** a real phone, a sign-in in the testers' package, and the app ended while the to-dos are copied.
 
 ## The engine, before it was in the app
 

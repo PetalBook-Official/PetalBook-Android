@@ -16,6 +16,7 @@ Core 的手机引擎（`client/phone`）把选定的空间保留在设备上，�
 | `scripts/engine.sh` | 全部构建到 `vendor/engine`，git 忽略该文件夹 |
 | `Engine`、`GoEngine` | App 对引擎的要求，以及用这个库实现的版本 |
 | `EngineKeeper` | 打开的是谁的引擎，页面能从中得到什么 |
+| `LocalEngine`、`LocalKeeper` | [此设备上的页面](#此设备上的页面) |
 | `Exports`、`SystemSaver` | 把未发送的内容做成文件，以及保存文件的系统窗口 |
 | `EngineRequest`、`NetworkWatch` | 引擎发给服务器的请求，以及当前网络的情况 |
 
@@ -51,6 +52,16 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 - **退出中途被结束时**，App 在下次启动时继续处理。如果本人已经放弃未发送的内容，就直接完成。否则不带发送再问一次引擎：没有未发送的内容就完成退出；有，就取消这次退出，这个人仍是登录状态，内容都在。
 - **不知道时不下结论**：密钥库没有回应、文件损坏，或服务器还没有说明是谁时，什么都不删除。
 - **服务器结束登录**：它对副本的说明（`copies`、`remove`）与这次结束一起保存，并交给引擎，只由引擎处理。服务器不认识的令牌不说明任何事，也不因此删除内容。
+
+## 此设备上的页面
+
+Core 还有第二个引擎，用于不属于任何账户的页面（`client/phone/local.go`；`api.md` 的“A phone without an account”）。App 在 `filesDir/pages` 中打开它，从不放在账户的文件夹里；打开后一直到 App 结束（`LocalKeeper`）。它不知道服务器、令牌和任何人，账户发生的任何事都不影响它。
+
+- **只有本人能让它出现**：第一次 `places.open` 才建立文件夹。在那之前，账户的页面从 `/device/local/api` 得到 404，也不写入任何内容。是否已有这样的页面，直接看文件夹，所以从备份恢复后也正确。
+- **在自己的位置中**，页面读取 `/device/api`，用 `engine.request` 写入，与账户的页面使用自己的引擎相同。
+- **账户的页面**在 `/device/local/api` 下读取同样的页面，用于复制；只能写入一项：`PUT /device/local/api/handover/{account}`。原来的页面会保留。
+- **离开 App 时暂停它**，不论显示哪个位置：输入的内容会写进页面的文件，供手机备份。账户的页面读取之前也会这样做。
+- 打不开时，下次用到会再试。
 
 ## 随 App 和网络变化
 
@@ -106,4 +117,4 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 cd engine && GOWORK=off go test -race ./bind     # 先运行 scripts/engine.sh，由它取得 Core
 ```
 
-App 一侧的测试在 `EngineKeeperTest`、`CallTest`、`SigningOutTest` 和 `EngineRequestTest` 中，页面一侧的在 `tools/unit/writes.test.mjs` 中；在模拟器上试过的内容见 [`checks.zh-CN.md`](checks.zh-CN.md#引擎)。
+App 一侧的测试在 `EngineKeeperTest`、`LocalKeeperTest`、`CallTest`、`SigningOutTest` 和 `EngineRequestTest` 中，页面一侧的在 `tools/unit/writes.test.mjs` 中；在模拟器上试过的内容见 [`checks.zh-CN.md`](checks.zh-CN.md#引擎)。

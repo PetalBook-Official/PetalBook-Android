@@ -4,6 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class OwnedDownloadsTest {
+    /** What was saved from the pages of this device is of no account: none sees it, and none takes it away. */
+    @Test fun nothingOfAnAccountReachesWhatIsOfThisDevice() {
+        val owned = OwnedDownloads()
+        owned.isThere(Who(Who.LOCAL))
+        owned.add(Download(1, "export.zip"))
+        owned.isThere(null, isHidden = true)
+        owned.isThere(Who("d1", "u1", isAlone = true))
+        owned.add(Download(2, "of ann"))
+        assertEquals(listOf(2), owned.shown.map { it.id })
+        assertEquals(listOf(2), owned.dropOthers(Who("d2", "u2")).map { it.id })
+        owned.isThere(Who("d2", "u2"))
+        owned.add(Download(3, "of bob"))
+        assertEquals(listOf(3), owned.clear().map { it.id })
+        owned.isThere(Who(Who.LOCAL))
+        assertEquals(listOf(1), owned.shown.map { it.id })
+    }
+
     private val ann = Who("d1", "u1", isAlone = true)
     private val bob = Who("d2")
     private val list = OwnedDownloads()

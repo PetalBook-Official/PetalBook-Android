@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11: as data_extraction_rules.xml. There an exclusion cannot be of the cloud alone, so what goes there is named one by one. -->
+<full-backup-content>
+    <include domain="file" path="pages/local.db" requireFlags="clientSideEncryption" />
+    <include domain="file" path="pages/todos.db" requireFlags="clientSideEncryption" />
+    <include domain="file" path="pages/handover.json" requireFlags="clientSideEncryption" />
+    <include domain="file" path="pages/spaces/" requireFlags="clientSideEncryption" />
+    <include domain="file" path="pages/" requireFlags="deviceToDeviceTransfer" />
+    <exclude domain="file" path="pages/state/" />
+</full-backup-content>

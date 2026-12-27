@@ -100,7 +100,7 @@
     return answer
   }
   const shell = {
-    bridge: 1, platform: 'android', os: 'android', place: 'account',
+    bridge: 1, platform: 'android', os: 'android', place: '__PLACE__',
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
     // The app has to know which page is before this one. An older web does not say the entry's place: it is the number that
     // its router keeps.
@@ -125,7 +125,7 @@
     emit('insets', insets)
   }, () => {})
 
-  // Files to save. The web view saves none: the app fetches the server's, with the session, and is given those that the page
+  // Files to save. The web view saves none: the app fetches the server's, with the session, and the engine's, and is given those that the page
   // made. Only the page can read these, and not by their address, which its policy forbids: so they are remembered here.
   const PART = 45_000
   const made = new Map()
@@ -182,7 +182,7 @@
       return
     }
     const isMade = /^(blob|data):/.test(link.href)
-    if (!isMade && !(link.origin === location.origin && link.pathname.startsWith('/api/'))) return
+    if (!isMade && !(link.origin === location.origin && /^\/(device\/)?api\//.test(link.pathname))) return
     event.preventDefault()
     if (isMade) save(link.href, link.download)
     else ask('file.fetch', { url: link.href, name: link.download }).catch(() => {})

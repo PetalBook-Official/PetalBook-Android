@@ -27,7 +27,11 @@ class WebPage(
     private val activity: Activity,
     private val origin: Origin,
     private val bridge: Bridge,
-    private val signIn: SignIn,
+    private val place: Place,
+    /** Null: the page is of this device, where nobody signs in or out. */
+    private val signIn: SignIn?,
+    /** The engine of the pages of this device. */
+    private val local: LocalKeeper?,
     private val outside: (String) -> Unit,
     /** There is a new web view, to be shown in place of the one before. */
     private val replaced: (WebView) -> Unit,
@@ -49,15 +53,16 @@ class WebPage(
     private val pictured: () -> Unit,
 ) {
     private val elsewhere = Elsewhere()
-    private val carrier = Carrier(origin, activity.assets, signIn::answer, { method, path ->
+    private val carrier = Carrier(origin, activity.assets, place, { method, path, query, headers -> signIn?.answer(method, path, query, headers) }, { method, path ->
         elsewhere.sends(method, path, SystemClock.elapsedRealtime())
-        signIn.sends(method, path)
-    }) { method, path, headers -> signIn.keeper?.answer(method, path, headers) }
+        signIn?.sends(method, path)
+    }, { method, path, headers -> if (place == Place.LOCAL) local?.answer(method, path, headers, ofAccount = false) else signIn?.keeper?.answer(method, path, headers) },
+        { method, path, headers -> local?.answer(method, path, headers, ofAccount = true) })
     private val reopening = Reopening(origin.text)
     private var waits = false
     private var asked: WebView? = null
     private var sweeper: WebView? = null
-    private val sweeping = Sweeping(::sweep, signIn.signingOut::swept)
+    private val sweeping = Sweeping(::sweep) { signIn?.signingOut?.swept() }
 
     /** A page whose process ended while nobody saw it is opened when the app comes to the front, not before. */
     var isSeen = true
@@ -71,9 +76,9 @@ class WebPage(
     /** Opens the page the activity had before the system ended it, or [path]. */
     fun open(state: Bundle?, path: String?) {
         // A sign-out the app was ended in the middle of: nothing of before is opened again.
-        val isLeaving = signIn.isLeaving()
+        val isLeaving = signIn?.isLeaving() == true
         // Saved by somebody who has signed out since.
-        val state = state?.takeIf { it.getInt(COUNT, -1) == signIn.signingOut.count }
+        val state = state?.takeIf { signIn == null || it.getInt(COUNT, -1) == signIn.signingOut.count }
         (path?.let { origin.text + it } ?: state?.getString(ADDRESS))?.let(::visited)
         if (isLeaving) return clear()
         val opens = {
@@ -81,7 +86,7 @@ class WebPage(
             if (state == null || path != null || view.restoreState(state) == null) view.loadUrl(reopening.address)
         }
         // One that has cleared all, but perhaps not for good. Under a page that is there already somebody may be signing in.
-        if (!signIn.signingOut.isOpen || view != null) return opens()
+        if (signIn?.signingOut?.isOpen != true || view != null) return opens()
         signIn.goesOnSweeping { isNobody -> if (isNobody && signIn.signingOut.sweeps) sweepFirst(opens) else opens() }
     }
 
@@ -89,15 +94,16 @@ class WebPage(
     fun openAgain() = make().loadUrl(reopening.retry())
 
     /** Somebody has signed out, and the page is still theirs. */
-    val isClearing get() = signIn.signingOut.step == SigningOut.Step.CLEARING
+    val isClearing get() = signIn?.signingOut?.step == SigningOut.Step.CLEARING
 
     private fun pathOf(url: String) = Uri.parse(url).path ?: "/"
 
     /** The person has signed out: what the web view has of them goes, and with a new one the history of the page too. */
     fun clear() {
+        if (signIn == null || isClosed) return
         signedOut()
         signIn.end { isSignedIn ->
-            if (activity.isDestroyed) return@end
+            if (isClosed || activity.isDestroyed) return@end
             if (!isSignedIn && pathOf(reopening.address) != LOGIN) visited(origin.text + LOGIN)
             if (isSignedIn) signIn.signingOut.isAnothers()
             val opens = { (view ?: make()).loadUrl(reopening.address) }
@@ -215,13 +221,20 @@ class WebPage(
 
     fun save(state: Bundle) {
         // Until it is cleared, the page is still the one of the person who has signed out.
-        if (signIn.signingOut.step == SigningOut.Step.CLEARING) return
-        state.putInt(COUNT, signIn.signingOut.count)
+        if (isClearing) return
+        signIn?.let { state.putInt(COUNT, it.signingOut.count) }
         state.putString(ADDRESS, reopening.address)
         val view = view ?: return
         // Android ends an app whose state is too large.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAVE_STATE)) WebViewCompat.saveState(view, state, 200_000, false) else view.saveState(state)
     }
+
+    /** The window goes, or goes on with the other place. */
+    fun closeForGood() {
+        isClosed = true
+        close()
+    }
+    private var isClosed = false
 
     fun close() {
         sweeping.drop()
@@ -232,9 +245,16 @@ class WebPage(
         asked = null
     }
 
+    /** Of the place's own storage, which has to be said before anything else is done with it. */
+    @SuppressLint("RequiresFeature") // There is no other place without it: Places.areThere.
+    private fun viewOfPlace() = WebView(activity).also { if (place == Place.LOCAL) WebViewCompat.setProfile(it, Places.PROFILE) }
+
+    @SuppressLint("RequiresFeature") // As above.
+    private fun cookies(of: WebView) = if (place == Place.LOCAL) WebViewCompat.getProfile(of).cookieManager else CookieManager.getInstance()
+
     @SuppressLint("SetJavaScriptEnabled") // The interface is a program, and nothing but it is shown here.
     private fun make(): WebView {
-        val new = WebView(activity)
+        val new = viewOfPlace()
         new.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -244,14 +264,14 @@ class WebPage(
             setSupportMultipleWindows(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(new, false)
+        cookies(new).setAcceptThirdPartyCookies(new, false)
         new.webViewClient = Client()
         new.webChromeClient = Chrome()
         // For a link that is in no document: the press on any other is taken by the app's script, which knows the name.
         new.setDownloadListener { url, _, _, _, _ ->
             if (view === new) if (origin.place(url) == Origin.Place.INSIDE) saves(url) else if (url.startsWith("blob:") || url.startsWith("data:")) bridge.send("file.wanted", mapOf("url" to url))
         }
-        bridge.attach(new, signIn.signingOut.clearsPage, signIn.signingOut.takes, signIn.stays)
+        signIn?.run { bridge.attach(new, signingOut.clearsPage, signingOut.takes, stays) } ?: bridge.attach(new, false, SigningOut.Takes.NOTHING, null)
         val old = view
         view = new
         waits = false
@@ -307,7 +327,7 @@ class WebPage(
         override fun doUpdateVisitedHistory(view: WebView, url: String, reload: Boolean) {
             if (view !== this@WebPage.view) return
             visited(url)
-            signIn.looked()
+            signIn?.looked()
             // After it: whoever has signed in by the page is noticed there.
             isAt(pathOf(url))
             if (pathOf(url) == LOGIN) isAtSignIn()
@@ -364,7 +384,7 @@ class WebPage(
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
             // The address is learned by a web view that is never shown and loads nothing.
             asked?.destroy()
-            val asked = WebView(activity)
+            val asked = viewOfPlace()
             this@WebPage.asked = asked
             asked.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

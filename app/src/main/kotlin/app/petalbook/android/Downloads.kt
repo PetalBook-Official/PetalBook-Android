@@ -8,6 +8,7 @@ import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -63,7 +64,7 @@ class Downloads private constructor(private val context: Context) {
         private var isOver = false
         /** The page has given all of it. */
         var isGiven = false
-        val connection = AtomicReference<HttpURLConnection>()
+        val closes = AtomicReference<() -> Unit>()
 
         val isStopped @Synchronized get() = isOver
 
@@ -95,15 +96,16 @@ class Downloads private constructor(private val context: Context) {
             isOver = true
             saved?.drop()
             // Not here: it may take a while, and the main thread may not speak to the network.
-            connection.get()?.let { closing.execute(it::disconnect) }
+            closes.get()?.let { close -> closing.execute { close() } }
         }
     }
 
-    /** Fetches [url] of the server's with the person's session. [wished]: the name the link gives it. */
+    /** Fetches [url] of the server's with the person's session, or of the engine of the place that is shown. [wished]: the name the link gives it. */
     fun fetch(url: String, wished: String?) {
         val own = origin.own(url) ?: throw Refusal.denied()
         val path = Uri.parse(own).path ?: "/"
-        if (Route.of(path) != Route.Server || Elsewhere.isWay(path)) throw Refusal.denied()
+        val isLocal = owned.who?.key == Who.LOCAL
+        if (Route.of(path) != Route.Device && (Route.of(path) != Route.Server || isLocal || Elsewhere.isWay(path))) throw Refusal.denied()
         val id = add(Download(++last, FileName.of(null, wished, path), own))
         start(id, own, wished)
     }
@@ -111,14 +113,36 @@ class Downloads private constructor(private val context: Context) {
     private fun start(id: Int, url: String, wished: String?) {
         val job = Job(id).also { jobs[id] = it }
         fetching.execute {
-            try { receive(job, url, wished) } catch (e: IOException) { fail(job, why(e) ?: Download.Why.NETWORK) } catch (_: RuntimeException) { fail(job, Download.Why.REFUSED) }
+            try { if (Route.of(Uri.parse(url).path ?: "/") == Route.Device) ofEngine(job, url, wished) else ofServer(job, url, wished) } catch (e: IOException) { fail(job, why(e) ?: Download.Why.NETWORK) } catch (_: RuntimeException) { fail(job, Download.Why.REFUSED) }
         }
     }
 
-    private fun receive(job: Job, url: String, wished: String?) {
+    /** In no network, and with nothing of a sign-in. */
+    private fun ofEngine(job: Job, url: String, wished: String?) {
+        if (job.isStopped) return
+        val answer = engine(job.id, url.removePrefix(origin.text)) ?: return fail(job, Download.Why.REFUSED)
+        answer.body.use { body ->
+            job.closes.set(body::close)
+            fun header(name: String) = answer.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+            receive(job, wished, Received(answer.status, header("Content-Type"), header("Content-Disposition"), header("Content-Length")?.toLongOrNull() ?: -1, url) { body })
+        }
+    }
+
+    private fun engine(id: Int, path: String): Engine.Answer? {
+        val isLocal = FutureTask { if (all.any { it.id == id && it.of == Who.LOCAL }) true else if (owned.mayStart(id)) false else null }
+        main.post(isLocal)
+        // By whose it is, and not by what is shown now: that may be another place already.
+        return when (isLocal.get()) {
+            true -> LocalPages.of(context).answer("GET", path, emptyMap(), ofAccount = false)
+            false -> SignIn.ofEngine(path)
+            null -> null
+        }
+    }
+
+    private fun ofServer(job: Job, url: String, wished: String?) {
         if (job.isStopped) return
         val connection = Dev.connect(context, URL(url)) as HttpURLConnection
-        job.connection.set(connection)
+        job.closes.set(connection::disconnect)
         try {
             connection.connectTimeout = PATIENCE
             connection.readTimeout = PATIENCE
@@ -133,35 +157,41 @@ class Downloads private constructor(private val context: Context) {
             main.post(may)
             if (!may.get()) return fail(job, Download.Why.SIGNED_OUT)
             cookies?.let { connection.setRequestProperty("Cookie", it) }
-            val disposition = connection.getHeaderField("Content-Disposition")
-            Answer.why(connection.responseCode, connection.contentType, disposition)?.let { return fail(job, it) }
-            val size = connection.contentLengthLong
-            val name = FileName.of(disposition, wished, Uri.parse(url).path)
-            val type = Answer.type(name, connection.contentType, ::typeOf)
-            val file = Saved.make(context.contentResolver, name, type)
-            if (!job.into(file)) return
-            say(job) { it.copy(name = name, type = type, size = size, file = file.uri.toString()) }
-            var got = 0L
-            var said = 0L
-            connection.inputStream.use { from ->
-                val piece = ByteArray(64 * 1024)
-                while (true) {
-                    val count = from.read(piece)
-                    if (count < 0) break
-                    job.write(piece, count)
-                    got += count
-                    val now = System.nanoTime() / 1_000_000
-                    if (now - said < OFTEN) continue
-                    said = now
-                    val sofar = got
-                    say(job, isWritten = false) { it.copy(got = sofar) }
-                }
-            }
-            if (size >= 0 && got != size) return fail(job, Download.Why.NETWORK)
-            finish(job, got)
+            receive(job, wished, Received(connection.responseCode, connection.contentType, connection.getHeaderField("Content-Disposition"), connection.contentLengthLong, url) { connection.inputStream })
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** What the server or the engine answers with. [size]: -1 where it does not say. */
+    private class Received(val status: Int, val type: String?, val disposition: String?, val size: Long, val url: String, val body: () -> InputStream)
+
+    private fun receive(job: Job, wished: String?, from: Received) {
+        Answer.why(from.status, from.type, from.disposition)?.let { return fail(job, it) }
+        val size = from.size
+        val name = FileName.of(from.disposition, wished, Uri.parse(from.url).path)
+        val type = Answer.type(name, from.type, ::typeOf)
+        val file = Saved.make(context.contentResolver, name, type)
+        if (!job.into(file)) return
+        say(job) { it.copy(name = name, type = type, size = size, file = file.uri.toString()) }
+        var got = 0L
+        var said = 0L
+        from.body().use { body ->
+            val piece = ByteArray(64 * 1024)
+            while (true) {
+                val count = body.read(piece)
+                if (count < 0) break
+                job.write(piece, count)
+                got += count
+                val now = System.nanoTime() / 1_000_000
+                if (now - said < OFTEN) continue
+                said = now
+                val sofar = got
+                say(job, isWritten = false) { it.copy(got = sofar) }
+            }
+        }
+        if (size >= 0 && got != size) return fail(job, Download.Why.NETWORK)
+        finish(job, got)
     }
 
     private fun finish(job: Job, got: Long) {
@@ -256,9 +286,7 @@ class Downloads private constructor(private val context: Context) {
 
     /** The person has signed out. What is still coming goes, and so does the list; what they saved is theirs and stays. */
     fun clear() {
-        jobs.values.forEach { it.stop() }
-        jobs.clear()
-        all = emptyList()
+        owned.clear().forEach { jobs.remove(it.id)?.stop() }
         keep(isSure = true)
         changed()
     }
@@ -271,7 +299,10 @@ class Downloads private constructor(private val context: Context) {
     }
 
     /** Nothing is shown until the new window hears who is there. What waits or is saved meanwhile is still of whoever it was. */
-    fun hide() = isThere(owned.who, true)
+    fun hide() = isThere(owned.who?.takeIf { it.key != Who.LOCAL }, true)
+
+    /** The pages of this device are shown: what was saved there, and nothing of an account's. */
+    fun showLocal() = isThere(Who(Who.LOCAL), false)
 
     /** It is somebody else for sure: what the ones before were still saving ends, and their list goes. */
     fun dropOthers(now: Who) {

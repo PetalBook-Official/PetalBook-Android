@@ -26,13 +26,12 @@ import kotlin.math.roundToInt
  * view, which holds the thread for long: made before the window's first picture, it would hold up that and the motion.
  */
 @SuppressLint("ViewConstructor") // Made in code only, never from a layout.
-class StartScreen(private val activity: Activity, moves: Boolean, private val changed: () -> Unit, private val seen: () -> Unit) : View(activity) {
+class StartScreen(private val activity: Activity, moves: Boolean, private val changed: () -> Unit, private val seen: () -> Unit) : View(activity), Cover {
     private val hasMotion = ValueAnimator.areAnimatorsEnabled()
     private val start = Start(moves && hasMotion, Ticker(this)::after, ::move, ::leave)
     private val mark: Drawable = activity.getDrawable(if (start.step == Start.Step.WAITS) R.drawable.start_motion else R.drawable.start_mark)!!
-    val isUp get() = start.isUp
-    /** The icons of the system's bars lie on the brand's ground. */
-    val isGround get() = start.step < Start.Step.LEAVES
+    override val isUp get() = start.isUp
+    override val isGround get() = start.step < Start.Step.LEAVES
 
     init {
         setBackgroundColor(activity.getColor(R.color.start))
@@ -105,8 +104,8 @@ class StartScreen(private val activity: Activity, moves: Boolean, private val ch
         seen()
     }
 
-    fun pageBegins() = start.pageBegins()
-    fun pageIsThere() = start.pageIsThere()
+    override fun pageBegins() = start.pageBegins()
+    override fun pageIsThere() = start.pageIsThere()
 
     private fun leave() {
         // Where no picture came in all that time, the page has not even begun.

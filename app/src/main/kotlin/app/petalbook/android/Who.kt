@@ -14,6 +14,8 @@ data class Who(val key: String, val user: String? = null, val isAlone: Boolean =
         const val OWN = "?own"
         /** Nobody is signed in: a page that is open to all. */
         const val NOBODY = "?nobody"
+        /** The pages of this device, which are of no account: what was saved there is not of whoever signs in, and stays when they sign out. */
+        const val LOCAL = "?local"
     }
 }
 
@@ -60,7 +62,10 @@ class OwnedDownloads(all: List<Download> = emptyList()) {
     fun mayStart(id: Int) = all.any { it.id == id && it.of == who?.key }
 
     /** [now] is somebody else than before, for sure: takes away what is not theirs, whatever is shown just now, and says what that was. */
-    fun dropOthers(now: Who) = all.filterNot(now::has).also { gone -> all = all - gone.toSet() }
+    fun dropOthers(now: Who) = all.filterNot { now.has(it) || it.of == Who.LOCAL }.also { gone -> all = all - gone.toSet() }
+
+    /** Somebody has signed out: takes away all but what is of the pages of this device, and says what that was. */
+    fun clear() = all.filter { it.of != Who.LOCAL }.also { gone -> all = all - gone.toSet() }
 
     companion object {
         /** So many that have ended, of the person who is there; and as many of all others. */

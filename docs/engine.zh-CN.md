@@ -64,7 +64,7 @@ scripts/engine.sh [含有该提交的 Core 克隆]
 | 有引擎时列出 | 作用 |
 |---|---|
 | `copies.list` | `[{space, state, unsent}]` |
-| `copies.set` `{space, keep, sure?}` | 记录之后就回答，不等副本完成。副本可能是某处更改的最后一份、又没有说明 `sure` 时为 `unsent` |
+| `copies.set` `{space, keep, sure?}` | 记录之后就回答，不等副本完成。副本可能是某处更改的最后一份、又没有说明 `sure` 时为 `unsent`；设备空间不足以保留副本时为 `disk_full` |
 | `copies.export` `{space}` | 把一个空间中未发送的内容保存为文件，不删除任何内容。关闭窗口时为 `canceled` |
 | `engine.request` `{method, path, headers, body}` | `/device/api/` 下的写入，按引擎给出的原样回答 `{status, headers, body}` |
 | `account.signOut.export` | 只是列出：`account.signOut` 接受 `changes: 'export'` |

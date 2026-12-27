@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark in the status bar, of which the system takes only the shape: as in ic_launcher_monochrome.xml, a gap keeps the bud apart from the leaves. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <group android:translateX="-7.2" android:translateY="-6" android:scaleX="1.2" android:scaleY="1.2">
+    <group>
+      <clip-path android:pathData="M0,0H16V23.4H16.45c-1,-5 -4,-7 -8,-7H0z"/>
+      <path android:fillColor="#FFFFFFFF" android:pathData="M16,6c-3.5,3 -5,6 -5,9s2,5 5,5z"/>
+    </group>
+    <group>
+      <clip-path android:pathData="M32,0H16V23.4H15.55c1,-5 4,-7 8,-7H32z"/>
+      <path android:fillColor="#FFFFFFFF" android:pathData="M16,6c3.5,3 5,6 5,9s-2,5 -5,5z"/>
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M8,17c4,0 7,2 8,7 -5,0 -8,-2 -8,-7zM24,17c-4,0 -7,2 -8,7 5,0 8,-2 8,-7z"/>
+  </group>
+</vector>

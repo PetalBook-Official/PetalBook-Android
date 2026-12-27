@@ -31,6 +31,9 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         state?.let { Shell.keep(it, pages) }
+        // Not again for a window that comes back, or from the list of recent apps.
+        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = SystemNotices.target(this, intent)
+        tapped?.let { Places(this).last = it.first }
         place = Places(this).last
         root = FrameLayout(this)
         setContentView(root)
@@ -73,8 +76,20 @@ class MainActivity : Activity() {
         root.removeAllViews()
         Dev.prepare(this) {
             if (isDestroyed) return@prepare
-            show(Dev.path(intent))
+            // The page begins where the notice leads.
+            val to = tapped?.takeIf { it.first == place }?.second?.also { tapped = null }
+            show(to ?: Dev.path(intent))
         }
+    }
+
+    /** Where a notice leads that was tapped, until the page goes there. */
+    private var tapped: Pair<Place, String>? = null
+
+    private fun follow() {
+        val shell = shell?.takeIf { isStarted && !it.isGoing } ?: return
+        val (to, path) = tapped ?: return
+        tapped = null
+        shell.follow(to, path)
     }
 
     private fun show(path: String?) {
@@ -87,6 +102,7 @@ class MainActivity : Activity() {
         early.clear()
         if (isInFront) shell.inFront(true)
         backChanged()
+        follow()
     }
 
     /** The other place, with a page of its own: there is only one at a time. What was seen stays over it until it has something to show. */
@@ -138,6 +154,7 @@ class MainActivity : Activity() {
         super.onStart()
         isStarted = true
         shell?.seen(true)
+        follow()
     }
 
     override fun onResume() {
@@ -157,6 +174,14 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         // Coming back from the home screen is no new start.
         Dev.path(intent)?.let { shell?.open(null, it) }
+        tapped = SystemNotices.target(this, intent) ?: return
+        follow()
+    }
+
+    override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) {
+        if (request != SystemNotices.QUESTION) return super.onRequestPermissionsResult(request, names, results)
+        SystemNotices(this).heard(this, results)
+        shell?.questionGone()
     }
 
     @Deprecated("Its successor is in a library that the app does not need otherwise")

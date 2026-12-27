@@ -14,7 +14,7 @@ import androidx.webkit.WebViewFeature
 
 /** Carries calls and events between the page and the app. What a call means is the [answer]'s part. */
 @SuppressLint("RequiresFeature") // MainActivity asks isSupported before there is a bridge.
-class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val place: Place, private val hasEngine: Boolean, hasPlaces: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
+class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val place: Place, private val hasEngine: Boolean, private val hasPlaces: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
     private val calls = Call.listed(place, entries.isNotEmpty(), hasEngine, hasPlaces)
@@ -35,7 +35,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         // Before the other, and so before anything of the page.
         signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, signOutScript(takes.name, stays), origins) else null
         val signIns = if (place == Place.LOCAL) emptyList() else Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }
-        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine))).replace("__SIGN_INS__", quoted(signIns))
+        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine, hasPlaces))).replace("__SIGN_INS__", quoted(signIns))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
 
@@ -189,7 +189,8 @@ class Bridge(private val context: Context, private val origin: Origin, private v
             return later
         }
 
-        private const val MOST = 64 * 1024
+        /** Of one message: a hundred reminders with all that they may have. */
+        const val MOST = 1024 * 1024
         private const val MOST_BODY = 30_000
 
         /** An answer of the engine for the page: `{status, headers}` for [Later.answer], and the messages with its body. Not on the main thread, which has only to send them. */

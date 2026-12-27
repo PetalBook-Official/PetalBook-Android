@@ -389,6 +389,7 @@ class SignIn(
                         signingOut.givesUp()
                         throw e
                     }
+                    if (Places.areThere) SystemNotices.reminders(activity).clear(Place.ACCOUNT)
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
                     cookies.flush()
                     // Another window may have taken the place of this one, as while the person looked for a place for files. That one clears then; without

@@ -76,6 +76,21 @@ and the web view can keep two storages apart (`Places.areThere`); without them t
 the phone, and without `state`, which is made again, and `kept`, the older versions: it takes 25 MB of an app and nothing of one that has more. A move to a new phone takes `kept` too. The app promises
 none of it. After a restore, a page is as old as it was (`PagesBackup`): Android itself would set January 1970.
 
+## Reminders
+
+The page hands over the whole list of its place (`reminders.set`, Core's `docs/design/apps.md` §7.2), and the app shows the notices, also when it does not run: `Reminders` has the rules, `SystemNotices` Android's part,
+`ReminderReceiver` hears the alarm. The calls are listed in both places, and only where there are [two](#two-places). A release has none of it, nor the permissions: they are in `src/keeps/AndroidManifest.xml`.
+
+- **The lists** are in `no_backup/reminders`, a file for each place, and one with what was said (`said`). A sign-out deletes the account's list, and nothing of an account touches the other.
+- **One alarm** stands for the next one of both places. What is due when it comes is shown, and the next is set. The same title at the same minute in both places is one notice. None comes twice, also after the clock was set back.
+- **At the minute** only where the person has allowed "Alarms & reminders" (`SCHEDULE_EXACT_ALARM`; Android 11 asks for nothing). Without it there are two alarms, a window of ten minutes and one that also comes while the phone sleeps, up to about an hour late. The
+  second stands beside an exact one too: Android ends the app and drops exact alarms, without a word, when the permission is taken back.
+- **Set anew** after a start of the phone, an update of the app, a change of the clock, the time zone or the language, when alarms are allowed, and each time the app comes to the front. That last one is all there is after a "Force stop", which takes every alarm away. What was missed meanwhile comes then.
+- **Not shown:** what was due while notices were off, and a time that had passed by more than a minute when it was first in the list.
+- **The system's question** comes only with `ask`, and only if it was never answered. One that was wiped away is not answered (`unasked`); after a "Don't allow" the app does not ask again.
+- **The notice** has the to-do's title and the name of its space. A locked screen that hides what is private says "Reminder" alone. The channel, "Reminders", has the app's language, and a new name when that changes.
+- **A tap** opens the to-do's place at its page: by `nav.open` where the page is up and has said `app.shown`, else by loading it. The notice names the to-do by its key alone, and the app looks up the address in its list, so that another app that starts the window leads nowhere.
+
 ## The bridge
 
 `bridge.js` runs before any script of the page and offers `window.petalbookShell`. It speaks through the web view's own
@@ -96,6 +111,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
+| `reminders.set`, `reminders.settings`, event `nav.open`, only where there are two places | [Reminders](#reminders) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
 | event `keyboard` | [The keyboard](#the-keyboard) |
 | `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing`, `nav.back.gone` | [Back](#back) |
@@ -576,4 +592,4 @@ A link to another site opens in the browser, and only after a press; in the same
 ## Not here yet
 
 The official server, and with it [the way back from a provider](#over-another-site); passkeys; receiving what other apps share (Core's web has no part for it yet),
-downloads that go on without the app, notifications and reminders, updates of the interface.
+downloads that go on without the app, notifications of an account, updates of the interface.

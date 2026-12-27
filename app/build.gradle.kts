@@ -95,6 +95,9 @@ android {
     }
 }
 
+// Reminders of to-dos, with their permissions: only in the builds that keep spaces on the device.
+androidComponents.onVariants { if (it.buildType != "release") it.sources.manifests.addStaticManifestFile("src/keeps/AndroidManifest.xml") }
+
 dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     // For FileProvider. The version is the one webkit brings along.

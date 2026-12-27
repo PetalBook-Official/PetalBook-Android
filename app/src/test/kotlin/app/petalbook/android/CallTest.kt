@@ -195,16 +195,40 @@ class CallTest {
     }
 
     @Test fun thePagesOfThisDeviceAreToldOfNoAccount() {
-        fun all(place: Place) = Call.listed(place, hasBar = true, hasEngine = true, hasPlaces = true) + Call.listedEvents(place, hasEngine = true)
+        fun all(place: Place) = Call.listed(place, hasBar = true, hasEngine = true, hasPlaces = true) + Call.listedEvents(place, hasEngine = true, hasPlaces = true)
         val gone = all(Place.ACCOUNT) - all(Place.LOCAL).toSet()
         assertEquals(listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
             "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.changed", "copies.changed"), gone)
         assertEquals(emptyList<String>(), all(Place.LOCAL) - all(Place.ACCOUNT).toSet())
-        for (name in listOf("engine.request", "places.list", "places.open", "nav.bar", "downloads.state")) assertTrue(name, name in all(Place.LOCAL))
+        for (name in listOf("engine.request", "places.list", "places.open", "nav.bar", "downloads.state", "reminders.set", "reminders.settings", "nav.open")) assertTrue(name, name in all(Place.LOCAL))
     }
 
     @Test fun withoutTheEngineOrAStorageOfItsOwnThereIsNoOtherPlace() {
-        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") })
+        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") || it.startsWith("reminders.") } +
+            Call.listedEvents(Place.ACCOUNT, hasEngine, hasPlaces = false).filter { it == "nav.open" })
+    }
+
+    private fun of(name: String, vararg payload: Pair<String, Any?>) = try { Call.read(name, mapOf(*payload), emptySet()) } catch (e: Refusal) { e.code }
+
+    @Test fun aListOfRemindersIsTakenWholeOrNotAtAll() {
+        val item = mapOf("id" to "a", "at" to "2027-01-15T08:00:00Z", "title" to "A", "body" to "", "path" to "/todos")
+        val read = listOf(Reminder("a", 1_800_000_000_000, "A", "", "/todos"))
+        assertEquals(Call.SetReminders(read, false), of("reminders.set", "items" to listOf(item)))
+        assertEquals(Call.SetReminders(read, true), of("reminders.set", "items" to listOf(item), "ask" to true))
+        assertEquals(Call.SetReminders(emptyList(), false), of("reminders.set", "items" to emptyList<Any>(), "ask" to false))
+        for (wrong in listOf(of("reminders.set"), of("reminders.set", "items" to listOf(item, item)), of("reminders.set", "items" to emptyList<Any>(), "ask" to 1))) assertEquals("denied", wrong)
+    }
+
+    @Test fun thereAreTwoPagesOfTheSystemsForReminders() {
+        assertEquals(Call.ReminderSettings(ofTimes = false), of("reminders.settings", "of" to "notices"))
+        assertEquals(Call.ReminderSettings(ofTimes = true), of("reminders.settings", "of" to "exact"))
+        for (wrong in listOf(null, "", "all", 1)) assertEquals("denied", of("reminders.settings", "of" to wrong))
+    }
+
+    /** What is longer is not even read, and the page would wait for an answer for good. */
+    @Test fun theLongestListOfRemindersFits() {
+        val longest = """{"id":"${"i".repeat(64)}","at":"2027-01-15T08:00:00.000+08:00","title":"${"\\uD83C\\uDF3C".repeat(200)}","body":"${"\\uD83C\\uDF3C".repeat(200)}","path":"${"p".repeat(500)}"},"""
+        assertTrue(longest.length * 100 + 200 < Bridge.MOST)
     }
 
     @Test fun whatWasCopiedIsNotedBesideThePagesOfThisDevice() {

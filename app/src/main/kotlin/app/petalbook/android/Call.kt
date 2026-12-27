@@ -93,6 +93,11 @@ sealed interface Call {
     /** `places.open`. [path]: of the interface; null is where it was last. */
     data class OpenPlace(val place: Place, val path: String?) : Call
 
+    /** `reminders.set`. [asks]: the person has just set a time, so the system's question may come. */
+    data class SetReminders(val items: List<Reminder>, val asks: Boolean) : Call
+    /** `reminders.settings`. [ofTimes]: Android's page for alarms at the minute, and not the one for notices. */
+    data class ReminderSettings(val ofTimes: Boolean) : Call
+
     /** `engine.request`, which the app's own script hands over in pieces. [size]: of the whole body, in bytes. */
     data class Writes(val method: String, val path: String, val headers: Map<String, String>, val size: Int) : Call
     class WritePart(val bytes: ByteArray) : Call
@@ -111,14 +116,15 @@ sealed interface Call {
         val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
 
         /** Only where there is more than one place, and then in each. */
-        val ofPlaces = listOf("places.list", "places.open")
+        val ofPlaces = listOf("places.list", "places.open", "reminders.set", "reminders.settings")
+        val eventsOfPlaces = listOf("nav.open")
         /** Nobody is signed in to the pages of this device, and none of them is a copy. */
         private fun isOfAccount(name: String) = listOf("account.", "signin.", "copies.", "unsent.").any(name::startsWith)
 
         /** What the page of [place] is told it may call. */
         fun listed(place: Place, hasBar: Boolean, hasEngine: Boolean, hasPlaces: Boolean) =
             ((if (hasBar) names else names - "nav.bar" - "menu.choose") + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
-        fun listedEvents(place: Place, hasEngine: Boolean) = (events + if (hasEngine) eventsOfEngine else emptyList()).filterNot { place == Place.LOCAL && isOfAccount(it) }
+        fun listedEvents(place: Place, hasEngine: Boolean, hasPlaces: Boolean) = (events + (if (hasEngine) eventsOfEngine else emptyList()) + (if (hasPlaces) eventsOfPlaces else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
         /** Whether it is of the contract with the page, and not of the app's own script. */
         fun isOfContract(name: String) = name in names || name in ofEngine || name in ofPlaces
 
@@ -176,6 +182,12 @@ sealed interface Call {
             "unsent.changed" -> Unsent((payload["count"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied())
             "places.list" -> ListPlaces
             "places.open" -> OpenPlace(Place.of(payload["id"]) ?: throw Refusal.denied(), payload["path"]?.let { (it as? String)?.takeIf(::isAddress) ?: throw Refusal.denied() })
+            "reminders.set" -> SetReminders(Reminder.read(payload["items"]), flag(payload, "ask") == true)
+            "reminders.settings" -> ReminderSettings(ofTimes = when (payload["of"]) {
+                "notices" -> false
+                "exact" -> true
+                else -> throw Refusal.denied()
+            })
             "request.body" -> Body(payload["text"] as? String ?: throw Refusal.denied())
             "back.went" -> WentBack(payload["press"] as? Int ?: throw Refusal.denied())
             "back.missed" -> MissedBack(payload["press"] as? Int ?: throw Refusal.denied())
@@ -188,7 +200,7 @@ sealed interface Call {
         private fun space(payload: Map<String, Any?>) = (payload["space"] as? String)?.takeIf { it.length in 1..MOST } ?: throw Refusal.denied()
 
         /** One that the interface draws a page for, and that leads nowhere else. */
-        private fun isAddress(path: String) = path.startsWith("/") && !path.startsWith("//") && path.length <= Origin.MOST / 2 && path.none { it <= ' ' || it == '\\' || it == '\u007f' } &&
+        fun isAddress(path: String) = path.startsWith("/") && !path.startsWith("//") && path.length <= Origin.MOST / 2 && path.none { it <= ' ' || it == '\\' || it == '\u007f' } &&
             Route.isInterface(path.substringBefore('#').substringBefore('?'))
 
         private fun writes(payload: Map<String, Any?>) = Writes(

@@ -1,5 +1,6 @@
 package app.petalbook.android
 
+import android.Manifest
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -59,7 +60,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private val signIn: SignIn? = if (place == Place.LOCAL) null else SignIn(activity, origin, Ticker(root), { bridge }, { page.clear() }, { page.askServer() }, ::cameByPage, forgetting::isThere, downloads::dropOthers, { by, then -> page.clearOther(by, then) }, { page.looksAgain() }, ::sayUnsupported, ::sayLate, message::hide)
     /** The account, while the page is not of it. */
     private val behind = if (signIn == null) SignIn.Behind(activity, origin, Ticker(root)) else null
-    private val page: WebPage = WebPage(activity, origin, bridge, place, signIn, local, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, { if (signIn != null) forgetting.isAt(it) }, forgetting::signedOut, Ticker(root)::after) { retry.pictured() }
+    private val page: WebPage = WebPage(activity, origin, bridge, place, signIn, local, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, { if (signIn != null) forgetting.isAt(it) }, ::signedOut, Ticker(root)::after) { retry.pictured() }
+    /** Of both places. Null: as [local]. */
+    private val reminders = if (local == null) null else SystemNotices.reminders(activity)
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -236,6 +239,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             downloads.ended = {}
             choosing.pageGone()
         }
+        questionGone()
         signIn?.close()
         behind?.close()
         local?.seen(this, false)
@@ -285,6 +289,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         }
         behind?.seen(seen)
         local?.seen(this, seen)
+        // Android may have lost the alarm, as when the app was stopped by hand, or notices be allowed now.
+        if (seen) reminders?.look()
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
         if (seen) {
@@ -342,6 +348,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** What the document before asked for no longer holds; the new one says anew what the bar shows. */
     private fun documentStarts() {
+        isThere = false
         bar = NavBar()
         barWasShown = false
         step = null
@@ -426,6 +433,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private fun cameByPage() {
         message.hide()
         forgetting.somebodyElse()
+    }
+
+    /** Also of a sign-out that the page made itself, or that an earlier start was ended in. */
+    private fun signedOut() {
+        reminders?.clear(Place.ACCOUNT)
+        forgetting.signedOut()
     }
 
     private fun forget(what: OfPerson) = when (what) {
@@ -617,7 +630,48 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         } } ?: throw Refusal.unsupported()
         return later
     }
-    private var isGoing = false
+    /** On the way to the other place, which this window is then not of any more. */
+    var isGoing = false
+        private set
+
+    // ---- Reminders
+
+    /** `reminders.set` */
+    private fun remind(call: Call.SetReminders): Bridge.Later {
+        val reminders = reminders ?: throw Refusal.unsupported()
+        // Of somebody who has just signed out nothing comes back.
+        if (page.isClearing) throw Refusal.denied()
+        val later = Bridge.Later()
+        // Nobody can answer a question that they do not see.
+        reminders.set(place, call.items, if (call.asks && isSeen) ::ask else null) { result -> main {
+            result.fold({ later.answer(mapOf("notices" to it.notices.name.lowercase(), "exact" to it.isExact)) }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
+        } }
+        return later
+    }
+
+    private fun ask(gone: () -> Unit) = activity.runOnUiThread {
+        if (isClosed || !isSeen || Build.VERSION.SDK_INT < 33) return@runOnUiThread gone()
+        asks = gone
+        activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), SystemNotices.QUESTION)
+    }
+
+    /** The system's question about notices stands. */
+    private var asks: (() -> Unit)? = null
+    fun questionGone() {
+        asks?.invoke()
+        asks = null
+    }
+
+    /** The page has said that it has something to show, and so listens. */
+    private var isThere = false
+
+    /** A notice was tapped: its to-do's place, at its page. A page that is up goes there by itself. */
+    fun follow(to: Place, path: String) {
+        if (to != place) try { open(Call.OpenPlace(to, path)) } catch (_: Refusal) {}
+        else if (page.isClearing) return
+        else if (isThere && page.view != null) bridge.send("nav.open", mapOf("path" to path))
+        else page.open(null, path)
+    }
 
     private fun account() = signIn ?: throw Refusal.unsupported()
 
@@ -658,7 +712,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             is Call.Body, is Call.Writes, is Call.WritePart -> throw Refusal.denied()
             // For updates of the interface, which there are none of yet. Of the start it says nothing.
             Call.Ready -> {}
-            Call.Shown -> pageIsThere()
+            Call.Shown -> {
+                isThere = true
+                pageIsThere()
+            }
             Call.FieldEntered -> if (fieldWait.entered(SystemClock.uptimeMillis())) showKeyboard()
             Call.StorageCleared -> {
                 account().cleared()
@@ -667,6 +724,11 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             is Call.SessionSaid -> account().heard(call.isOver, call.why)
             Call.ListPlaces -> return places()
             is Call.OpenPlace -> return open(call)
+            is Call.SetReminders -> return remind(call)
+            is Call.ReminderSettings -> {
+                if (!isSeen) throw Refusal.denied()
+                if (!start(SystemNotices.settings(activity, call.ofTimes) ?: throw Refusal.denied())) throw Refusal.failed()
+            }
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
             is Call.SetColors -> {

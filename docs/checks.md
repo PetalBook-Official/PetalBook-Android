@@ -593,7 +593,7 @@ Android 17 (API 37.2), WebView 149, on an emulator and a busy computer; the rows
 The test transport cannot say that the phone encrypts, and on Android 11 not that it is a move. Those conditions were taken away for the trial, to see what the rest of the rules lets through. **On this slow emulator the sign-in page
 once gave way to "PetalBook cannot be reached":** the interface waits 2 s for `places.list`, and the answer took up to 7 s while the start was drawn. For all rows but the first look the interface's limit was raised in the package.
 
-**Not tested:** a real phone, WebView 140, a device whose web view has no second storage, Google's own backup and move to a new phone, a folder of more than 25 MB, a copy to the account, an export of a whole space, a full disk, and the app ended in the moment of a change of place.
+**Not tested:** a real phone, WebView 140, a device whose web view has no second storage, Google's own backup and move to a new phone, a folder of more than 25 MB, an export of a whole space, a full disk, and the app ended in the moment of a change of place.
 
 ### Reminders
 
@@ -618,7 +618,26 @@ The debug package with Core `82cda07d`, `6344266c` and `a7b1029c` merged for the
 | The phone's language changed, the app not opened | The channel has the new name |
 | A locked screen that hides what is private | "Reminder", without the title |
 
-**Not tested:** a real phone, and what makers add to save battery; a whole night in Doze; Android 12 to 16; the interface's own list and its texts; a sign-out of somebody who was signed in; more than two reminders at once.
+**Not tested:** a real phone, and what makers add to save battery; a whole night in Doze; Android 12 to 16; more than two reminders at once.
+
+### The interface and the app together, without an account
+
+Core `9aec74d1` as pinned, a debug package and PetalBook's own server with made-up data. Everything was pressed and typed in the interface, but for the 1,000 pages, which the engine's call made. Android 17 (API 37.2); rows marked with * also on Android 11, WebView 147.
+
+| What | Result |
+|---|---|
+| First start in airplane mode, in without an account, a page, a file chosen in the system's picker, a second space, a quick note, a to-do with a time * | All there, also after the app was ended and started |
+| "Remind me…" on a page, the time chosen there, the app ended * | On Android 17 the system's question came first. The notice came in the minute that was chosen, and a tap opened the page |
+| A reminder of the pages of this device while the account's place is shown | The notice comes; a tap opens the to-dos of this device |
+| Sign-in, the question to copy, "Copy to Account" * | Pages, the file (the same bytes) and to-dos are in the account once; the originals stay |
+| 1,002 pages, the app ended while the server took them in * | Each page is in the account once. The to-dos were not copied; the window for copying offers them, and then they are there once |
+| The same, ended before anything was sent | Android 11: nothing is in the account, and the interface does not say so. The window offers everything again |
+| Both ways between the places, and a sign-out with a reminder in both lists | The account's list is gone, that of this device and its alarm stay, and so do its pages |
+| An update from the package of `3bedb50`, signed in, with a note written without a network | Still signed in without a network; the note is there and is sent once |
+| The testers' package of that commit, then the one with `9aec74d1` over it, in airplane mode | Installs over it; the step without an account opens the pages of this device. The emulator translates arm64, so the step takes some seconds |
+| The system's back, the bar, dark mode, a screen of 720 × 1000 | As in the account's place; back on Home leaves the app. In the small window "Notifications" in the bar is cut short |
+
+**Not tested:** a real phone, a sign-in in the testers' package, and the app ended while the to-dos are copied.
 
 ## The engine, before it was in the app
 

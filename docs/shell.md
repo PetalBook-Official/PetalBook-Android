@@ -486,7 +486,7 @@ It is tried once, for 3 s at most. At a start the start's picture stands over it
 without a network that does not find it says that PetalBook cannot be reached, and has the interface drop what it keeps. So `signout.js` is told whom the app knows to be signed in (`Who.user`), and leaves `pb.signedIn` where it names exactly that person. Where the app cannot say who is there, or the sign-out has not come to `WRITING`, it goes as before.
 
 **Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's `localStorage` is left as it is until somebody else signs in, but for `pb.signedIn`; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
-goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes and drafts of templates stay, and the rest goes: the web shows them to their owner alone.
+goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes, drafts of templates and unsent changes to to-dos stay, and the rest goes: the web shows them to their owner alone.
 
 **A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.
 

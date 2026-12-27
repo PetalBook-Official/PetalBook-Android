@@ -518,6 +518,15 @@ class EngineKeeperTest {
         assertNull(reads(start()))
     }
 
+    @Test fun aSpaceTheDeviceHasNoRoomForIsRefusedWithThatWord() {
+        signIn("ann")
+        for ((word, said) in listOf("disk_full" to "disk_full", "offline" to "failed")) {
+            engines.last().fails = word
+            assertEquals(said, set("A", keep = true))
+        }
+        engines.last().fails = null
+    }
+
     @Test fun setAndListed() {
         assertEquals("failed", set("A", true))
         signIn("ann")

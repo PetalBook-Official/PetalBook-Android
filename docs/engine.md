@@ -68,7 +68,7 @@ One engine is open at a time, that of whoever is signed in to the app; its data 
 | Listed where there is an engine | What it does |
 |---|---|
 | `copies.list` | `[{space, state, unsent}]` |
-| `copies.set` `{space, keep, sure?}` | Answers when it is noted, not when the copy is there. `unsent` where a copy may be the last of a change, and `sure` was not said |
+| `copies.set` `{space, keep, sure?}` | Answers when it is noted, not when the copy is there. `unsent` where a copy may be the last of a change, and `sure` was not said; `disk_full` where the device has no room for the copy |
 | `copies.export` `{space}` | What of a space is unsent, saved as files. Nothing is deleted. `canceled` where the person closes the window |
 | `engine.request` `{method, path, headers, body}` | A write below `/device/api/`, answered with `{status, headers, body}` as the engine gave them |
 | `account.signOut.export` | Listed only: `account.signOut` takes `changes: 'export'` |

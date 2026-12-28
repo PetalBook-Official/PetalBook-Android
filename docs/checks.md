@@ -252,6 +252,32 @@ The same server and accounts, Android 17 with WebView 149 and Android 11 with We
 | The session ended on the server; then somebody else signs in | The list stays; then it is empty |
 | The message, the list and "Reading the file…", light and dark (dark on Android 17 only); on Android 17 also text at 200%, on its side, unfolded (841 × 701 dp) and with the edit bar | As drawn: nothing is cut off, and the bar, the edit bar and the system's bar stay free |
 
+### Sharing
+
+On emulators: Android 17 (image `android-37.2`, its own web view) and Android 11 with WebView 147, the same on both unless said otherwise. `tools/files-app` was the other
+app (`.Send`), and the builds had `-Ppetalbook.takesShares=true`. Core's web has no part for what is received yet, so the calls of the bridge were made directly.
+
+| To PetalBook | Result |
+|---|---|
+| A title, a text and two files; then `share.done` | Listed once, the files whole at `/device/share/…`, a third one 404; deleted with the item |
+| Our own provider, also with a user in the address; a file of ours as `file:`; a provider that does not exist | Not taken, nothing left, a message |
+| A file that breaks off, or ends early | Not taken, nothing left |
+| A size said wrongly or not at all, a name with `../`, no name | Whole, with a cleaned name |
+| 101 MB; a stream without an end; 21 files (Android 17) | Refused, nothing left; 20 taken and one noted as too many |
+| A file that does not come: "Cancel" (Android 17) | Nothing left |
+| Turned, the theme changed, the app's process ended and opened again from the recent apps | Still one item |
+| Back after sharing, with the app closed before and with it running | The app that shared |
+
+| From PetalBook | Result |
+|---|---|
+| `share.open` with a title and an address | The system's sheet, without PetalBook in it |
+| A file of a space; the export of one page as Markdown and HTML; a file that is not there (Android 17, signed in) | Shared whole; `gone` |
+| The page shown as a PDF, 150 lines, the app dark, region US | US Letter, 4 pages, every line, black on white with white margins |
+| A page of a space as a PDF, the app dark (Android 17) | Its print layout, light |
+
+Not tried on a device or emulator: A4, what a sign-out deletes and what another person sees (unit tests), a stream that stalls for 30 seconds (unit tests), the sheet with
+the interface's own dialog, a phone of any maker.
+
 ### The build for testers
 
 Android 11 with WebView 147. Without an address the build stops. Installed: "PetalBook 测试版", the icon with the band, version `0.1.0-test`; Android refuses `run-as`.

@@ -32,6 +32,8 @@ sealed interface Call {
     data class SetTheme(val theme: Theme) : Call
     /** `theme.colors`: both forms of the palette that is chosen in the web. */
     data class SetColors(val palette: Palette) : Call
+    /** `language.set`: of the page's words. */
+    data class SetLanguage(val tag: String) : Call
     data object Ready : Call
     /** The page has something to show. */
     data object Shown : Call
@@ -108,7 +110,7 @@ sealed interface Call {
     companion object {
         /** What the page is told it may call. */
         val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
-            "shell.info", "link.openExternal", "theme.set", "theme.colors", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
+            "shell.info", "link.openExternal", "theme.set", "theme.colors", "language.set", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.send", "menu.choose")
         /** Only where there is an engine. */
         val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export")
@@ -137,6 +139,7 @@ sealed interface Call {
             "link.openExternal" -> OpenOutside(payload["url"] as? String ?: throw Refusal.denied())
             "theme.set" -> SetTheme(Theme.of(payload["mode"]) ?: throw Refusal.denied())
             "theme.colors" -> SetColors(Palette.read(payload))
+            "language.set" -> SetLanguage((payload["tag"] as? String)?.takeIf(Words::isTag) ?: throw Refusal.denied())
             "nav.layers" -> Layers(payload["open"] as? Boolean ?: throw Refusal.denied())
             "nav.back.state" -> SetBack(BackState(does(payload["does"]), payload["asks"] as? Boolean ?: throw Refusal.denied()))
             "nav.page" -> Page(page(payload), slide(payload))

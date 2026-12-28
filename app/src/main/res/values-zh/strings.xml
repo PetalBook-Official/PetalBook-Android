@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The language of these words, for what has its own in each: the names of the bar. -->
+    <string name="words_language">zh</string>
     <string name="update_title">请更新 Android System WebView</string>
     <string name="update_text">PetalBook 用 Android 的这个组件显示页面，这台设备上的版本太旧。请更新后重新打开 PetalBook。</string>
     <string name="update_action">更新</string>

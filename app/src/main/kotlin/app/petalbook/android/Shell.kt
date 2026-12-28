@@ -266,7 +266,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
                 isSaving = true
                 keeper.saveLeft { outcome -> main {
                     left = null
-                    if (outcome == FileSaver.Outcome.FAILED) Toast.makeText(activity, R.string.not_saved, Toast.LENGTH_LONG).show()
+                    if (outcome == FileSaver.Outcome.FAILED) Toast.makeText(activity, activity.words.getText(R.string.not_saved), Toast.LENGTH_LONG).show()
                     offerLeft()
                 } }
             }) { if (!isSaving) left = null }.apply {
@@ -525,7 +525,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         else if (!start(intent.setDataAndType(file, one.type))) say(R.string.no_app)
     }
 
-    private fun say(words: Int) = Toast.makeText(activity, words, Toast.LENGTH_LONG).show()
+    private fun say(words: Int) = Toast.makeText(activity, activity.words.getText(words), Toast.LENGTH_LONG).show()
 
     // ---- The menu of an entry of the bar
 
@@ -731,6 +731,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             }
             is Call.OpenOutside -> if (origin.place(call.url) == Origin.Place.OUTSIDE) openOutside(call.url) else throw Refusal.denied()
             is Call.SetTheme -> choose(call.theme)
+            is Call.SetLanguage -> if (Words.keep(activity, call.tag)) worded()
             is Call.SetColors -> {
                 kept.palette = call.palette
                 turn()
@@ -815,6 +816,18 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         if (!bottomBar.isUp || edges.isBarCovered) closeMenu()
         if (tell && root.width > 0) bridge.tell(edges.insets)
         return edges.insets
+    }
+
+    // ---- The language
+
+    /** The page has another language than the words that stand. */
+    private fun worded() {
+        bottomBar.name()
+        message.hide()
+        sheet?.close(atOnce = true)
+        if (notices.shown != null) sayFailed(retry::redrawn)
+        // The channel of the notices gets its new name.
+        reminders?.look()
     }
 
     // ---- Light and dark, and the colors of the palette

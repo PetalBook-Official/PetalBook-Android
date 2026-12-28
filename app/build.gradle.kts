@@ -20,6 +20,11 @@ fun isOrigin(text: String): Boolean {
 }
 require(isOrigin(origin)) { "${if (given == null) "server.json" else "The address given to the build"}: https, a host in small letters, a port if it is not 443, and nothing more" }
 
+// Whether the system's sheets offer the app. Off until core.json names a Core whose page takes what arrives (its
+// docs/design/apps.md §7.11): until then what another app shares would lead nowhere. -Ppetalbook.takesShares=true tries it.
+val takesShared = false
+val takesShares = takesShared || providers.gradleProperty("petalbook.takesShares").orNull == "true"
+
 android {
     namespace = "app.petalbook.android"
     compileSdk = 36
@@ -36,6 +41,8 @@ android {
         // Core's engine, by its commit, and whether this build keeps spaces on the device with it: no release does yet.
         buildConfigField("String", "ENGINE", "\"${setting("core.json", "commit").take(12)}\"")
         buildConfigField("boolean", "KEEPS_SPACES", "false")
+        buildConfigField("boolean", "TAKES_SHARED", "$takesShares")
+        manifestPlaceholders["takesShares"] = "$takesShares"
         // Of the address that a provider's sign-in comes back to.
         manifestPlaceholders["host"] = origin.removePrefix("https://").substringBefore(':')
     }

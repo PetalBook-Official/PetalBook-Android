@@ -7,6 +7,9 @@ package app.petalbook.android
  * server did not take their credential when it was asked last; it is kept, and may be good again.
  */
 data class Who(val key: String, val user: String? = null, val isAlone: Boolean = false, val turn: Int = 0, val isRefused: Boolean = false) {
+    /** Somebody is signed in, and the server takes them. */
+    val isPerson get() = key != NOBODY && key != LOCAL && !isRefused
+
     fun has(one: Download) = one.of == key || one.user != null && one.user == user || key == OWN && one.of == null
 
     companion object {

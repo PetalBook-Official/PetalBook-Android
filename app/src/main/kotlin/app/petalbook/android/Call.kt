@@ -48,8 +48,12 @@ sealed interface Call {
 
     data object AskDownloads : Call
     data object ShowDownloads : Call
-    /** At least one of the two is there. */
-    data class Share(val text: String?, val url: String?) : Call
+    /** `share.open`: [text] or [url] or both, or [files] alone, or [pdf] alone: the name of the file to make of the page shown. */
+    data class ShareOpen(val title: String?, val text: String?, val url: String?, val files: List<SharedOut>, val pdf: String? = null) : Call
+    /** `share.list` */
+    data object ShareList : Call
+    /** `share.done` */
+    data class ShareDone(val id: String) : Call
 
     /** Of the app's own script: the person pressed a link that saves a file. [name]: the one that the link gives it. */
     data class Fetch(val url: String, val name: String?) : Call
@@ -111,11 +115,13 @@ sealed interface Call {
         /** What the page is told it may call. */
         val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
             "shell.info", "link.openExternal", "theme.set", "theme.colors", "language.set", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
-            "downloads.state", "downloads.show", "share.send", "menu.choose")
+            "downloads.state", "downloads.show", "share.open", "share.list", "share.done", "menu.choose")
         /** Only where there is an engine. */
         val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export")
+        /** Not called: listed where `share.open` takes `pdf`. */
+        const val PDF = "share.open.pdf"
         val eventsOfEngine = listOf("copies.changed")
-        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state")
+        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state", "share.waiting")
 
         /** Only where there is more than one place, and then in each. */
         val ofPlaces = listOf("places.list", "places.open", "reminders.set", "reminders.settings")
@@ -124,8 +130,8 @@ sealed interface Call {
         private fun isOfAccount(name: String) = listOf("account.", "signin.", "copies.", "unsent.").any(name::startsWith)
 
         /** What the page of [place] is told it may call. */
-        fun listed(place: Place, hasBar: Boolean, hasEngine: Boolean, hasPlaces: Boolean) =
-            ((if (hasBar) names else names - "nav.bar" - "menu.choose") + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
+        fun listed(place: Place, hasBar: Boolean, hasEngine: Boolean, hasPlaces: Boolean, hasPdf: Boolean = false) =
+            ((if (hasBar) names else names - "nav.bar" - "menu.choose") + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList()) + (if (hasPdf) listOf(PDF) else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
         fun listedEvents(place: Place, hasEngine: Boolean, hasPlaces: Boolean) = (events + (if (hasEngine) eventsOfEngine else emptyList()) + (if (hasPlaces) eventsOfPlaces else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
         /** Whether it is of the contract with the page, and not of the app's own script. */
         fun isOfContract(name: String) = name in names || name in ofEngine || name in ofPlaces
@@ -152,7 +158,9 @@ sealed interface Call {
             "menu.choose" -> Choose((payload["entry"] as? String)?.takeIf { it in entries } ?: throw Refusal.denied(), MenuChoice.read(payload["choices"]))
             "downloads.state" -> AskDownloads
             "downloads.show" -> if (listOf("x", "y", "width", "height").all { (payload[it] as? Number)?.toDouble()?.isFinite() == true }) ShowDownloads else throw Refusal.denied()
-            "share.send" -> share(payload)
+            "share.open" -> share(payload)
+            "share.list" -> ShareList
+            "share.done" -> ShareDone((payload["id"] as? String)?.takeIf(SharedBox::isId) ?: throw Refusal.denied())
             "file.fetch" -> Fetch(payload["url"] as? String ?: throw Refusal.denied(), payload["name"] as? String)
             "file.begin" -> FileBegins(
                 name = payload["name"] as? String ?: throw Refusal.denied(),
@@ -252,14 +260,29 @@ sealed interface Call {
         /** The engine takes half of it, and says so itself of what is a little longer. */
         const val MOST_WRITTEN = 16 * 1024 * 1024
 
-        private fun share(payload: Map<String, Any?>): Share {
+        private fun share(payload: Map<String, Any?>): ShareOpen {
             fun words(of: String, most: Int) = payload[of]?.let { (it as? String)?.takeIf { text -> text.length <= most } ?: throw Refusal.denied() }?.takeIf { it.isNotBlank() }
+            // What was pressed: the system's sheet of a phone stands at its own place.
+            val at = payload["at"] as? Map<*, *> ?: throw Refusal.denied()
+            if (listOf("x", "y", "width", "height").any { (at[it] as? Number)?.toDouble()?.isFinite() != true }) throw Refusal.denied()
             val url = words("url", Origin.MOST)
             if (url != null && !Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).matches(url)) throw Refusal.denied()
-            return Share(words("text", MOST_TEXT), url).takeIf { it.text != null || it.url != null } ?: throw Refusal.denied()
+            val files = payload["files"]?.let { it as? List<*> ?: throw Refusal.denied() }?.also { if (it.size !in 1..Sending.FILES) throw Refusal.denied() }.orEmpty().map {
+                val one = it as? Map<*, *> ?: throw Refusal.denied()
+                SharedOut((one["path"] as? String)?.takeIf(Sending::isFile) ?: throw Refusal.denied(), one["name"] as? String ?: throw Refusal.denied())
+            }
+            val text = words("text", MOST_TEXT)
+            val pdf = payload["pdf"]?.let { ((it as? Map<*, *>)?.get("name") as? String)?.takeIf(::isPdfName) ?: throw Refusal.denied() }
+            // One of the three.
+            if (listOf(files.isNotEmpty(), text != null || url != null, pdf != null).count { it } != 1) throw Refusal.denied()
+            return ShareOpen(words("title", MOST_TITLE), text, url, files, pdf)
         }
 
+        private fun isPdfName(name: String) = name.length > 4 && name.endsWith(".pdf") && name.encodeToByteArray().size <= 200 &&
+            name.none { it == '/' || it == '\\' || it.isISOControl() }
+
         private const val MOST_TEXT = 50_000
+        private const val MOST_TITLE = 300
 
         private fun bytes(data: Any?) = try { java.util.Base64.getDecoder().decode(data as? String ?: throw Refusal.denied()) } catch (_: IllegalArgumentException) { throw Refusal.denied() }
 

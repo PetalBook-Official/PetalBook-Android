@@ -384,12 +384,15 @@ class SignIn(
                         }
                     }
                     app.leaves(true)
+                    val leaving = app.whoIsThere()
                     signingOut.begins(session(), takes)
                     try { app.leave(takes == SigningOut.Takes.NOTHING) } catch (e: IOException) {
                         signingOut.givesUp()
                         throw e
                     }
                     if (Places.areThere) SystemNotices.reminders(activity).clear(Place.ACCOUNT)
+                    // What waits of what was shared with them is content of theirs, which they give up with the rest.
+                    if (takes == SigningOut.Takes.ALL && leaving != null) Arrivals.of(activity).forget(leaving)
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
                     cookies.flush()
                     // Another window may have taken the place of this one, as while the person looked for a place for files. That one clears then; without
@@ -542,6 +545,16 @@ class SignIn(
 
         /** Whether somebody is signed in, as `places.list` has it. True also where that cannot be said now. Not on the main thread: it reads the credential. */
         fun isSomebodyThere(context: Context, origin: Origin) = !shared(context, origin).isNobody()
+
+        /** Who is there, for what is of one person only. Null: it cannot be said. Not on the main thread. */
+        fun whoIsThere(context: Context, origin: Origin): Who? {
+            val app = shared(context, origin)
+            val who = app.whoIsThere()
+            if (who?.key != Who.OWN) return who
+            // Of a session of the page's own the server has said the id, if anybody asked it.
+            val id = try { app.account.held().leftover } catch (_: IOException) { null }
+            return who.copy(user = id?.takeUnless { it.startsWith("?") })
+        }
 
         /** Asks the server, one after the other. */
         private val working = Executors.newSingleThreadExecutor()

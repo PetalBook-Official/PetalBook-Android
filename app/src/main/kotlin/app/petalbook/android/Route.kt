@@ -10,6 +10,8 @@ sealed interface Route {
     data object Device : Route
     /** The same of the pages of this device that no account has, for the page of an account: Core's docs/api.md, "A phone without an account". */
     data object DeviceLocal : Route
+    /** A file of what another app shared, which the app has: `/device/share/{id}/{n}`. */
+    data class Shared(val id: String, val n: Int) : Route
     data object Nothing : Route
 
     companion object {
@@ -24,13 +26,14 @@ sealed interface Route {
                 parts.firstOrNull() == "api" -> Server
                 path.startsWith("/device/api/") && parts.size > 2 -> Device
                 path.startsWith("$OF_LOCAL/") && parts.size > 3 -> DeviceLocal
-                parts.firstOrNull() == "device" -> Nothing
+                parts.firstOrNull() == "device" -> SHARED.matchEntire(path)?.destructured?.let { (id, n) -> Shared(id, n.toInt()) } ?: Nothing
                 isPage(parts) -> File("index.html")
                 else -> File(parts.joinToString("/"))
             }
         }
 
         const val OF_ENGINE = "/device/api"
+        private val SHARED = Regex("/device/share/([a-z0-9-]{1,64})/(0|[1-9][0-9]?)")
         const val OF_LOCAL = "/device/local/api"
 
         /** What an account's page asks of the pages of this device, as their engine knows it. */

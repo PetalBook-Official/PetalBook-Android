@@ -45,6 +45,7 @@ public class Store extends ContentProvider {
                     if (way.equals("slow")) Thread.sleep(6000);
                     if (way.equals("hangs-reading")) Thread.sleep(3_600_000);
                     OutputStream out = new FileOutputStream(pipe[1].getFileDescriptor());
+                    if (way.equals("endless")) { byte[] more = new byte[65536]; for (;;) out.write(more); }
                     String sum = Bytes.write(out, way.startsWith("breaks") || way.equals("short") ? size / 2 : size);
                     if (way.startsWith("breaks")) pipe[1].closeWithError("lost"); else pipe[1].close();
                     Bytes.say("gave size=" + size + " sum=" + sum);

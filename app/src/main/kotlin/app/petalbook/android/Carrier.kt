@@ -3,6 +3,7 @@ package app.petalbook.android
 import android.content.res.AssetManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
@@ -11,7 +12,9 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
     /** The engine of the page's place. Null: none is there for it. */
     private val engine: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?,
     /** For an account's page, that of the pages of this device. */
-    private val local: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?) {
+    private val local: (method: String, path: String, headers: Map<String, String>) -> Engine.Answer?,
+    /** A file of what was shared with the app, if the page is given it. */
+    private val shared: (id: String, n: Int) -> File?) {
     /** Null: the web view asks the network itself. */
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
@@ -35,8 +38,20 @@ class Carrier(private val origin: Origin, private val assets: AssetManager, priv
         }
         if (Route.of(path) == Route.Device) return device(request, engine) ?: if (place == Place.LOCAL) said(503, "unavailable", "The pages on this device cannot be read.") else refusal(404, "Not Found")
         if (Route.of(path) == Route.DeviceLocal) return (if (place == Place.LOCAL) null else device(request) { method, asked, headers -> Route.ofLocal(asked)?.let { local(method, it, headers) } }) ?: said(404, "not_found", "No such endpoint.")
+        val asked = Route.of(path)
+        if (asked is Route.Shared) return sharedFile(request, asked)
         if (request.method != "GET" && request.method != "HEAD") return refusal(405, "Method Not Allowed")
         return file(path)
+    }
+
+    /** Another app's bytes: data for this page alone, never a page or a frame. */
+    private fun sharedFile(request: WebResourceRequest, asked: Route.Shared): WebResourceResponse {
+        if (Route.isShown(request.isForMainFrame, request.requestHeaders) || !origin.isOwn(request.requestHeaders)) return refusal(403, "Forbidden")
+        if (request.method != "GET") return refusal(405, "Method Not Allowed")
+        val file = shared(asked.id, asked.n) ?: return refusal(404, "Not Found")
+        val body = try { file.inputStream() } catch (_: IOException) { return refusal(404, "Not Found") }
+        return WebResourceResponse("application/octet-stream", null, 200, "OK",
+            mapOf("X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store", "Content-Length" to file.length().toString()), body)
     }
 
     /** From the spaces on this device. What writes goes over the bridge: a web view does not say what such a request carries, and the engine would take it for nothing. */

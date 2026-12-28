@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only the pages of this device, which are nowhere else: Core's docs/design/apps.md §6.8. The sign-in, an account's copies and text that
-     was not sent yet stay on this device. What is not named here is in neither.
+     was not sent yet stay on this device. What is not named here is in neither: so is what another app shared
+     and waits, which lies in no_backup/shared.
      `state` is made again from the pages. `kept` has older versions: Android's cloud takes 25 MB of an app, and nothing at all above
      that, so they must not push the pages out. For Android 11 the same is in backup_rules.xml.
      To settle before a release: <cross-platform-transfer>, to an iPhone (Android 16 QPR2). It needs the iOS app's identifiers. docs/shell.md -->

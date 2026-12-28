@@ -17,7 +17,7 @@ import androidx.webkit.WebViewFeature
 class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val place: Place, private val hasEngine: Boolean, private val hasPlaces: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
-    private val calls = Call.listed(place, entries.isNotEmpty(), hasEngine, hasPlaces)
+    private val calls = Call.listed(place, entries.isNotEmpty(), hasEngine, hasPlaces, Pdf.isHere)
     /** Another one for each document. */
     val document: Any? get() = page
     private var insets: Insets? = null

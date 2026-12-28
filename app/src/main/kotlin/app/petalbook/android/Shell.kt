@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
@@ -550,7 +551,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         // One at a time: the page stands ready for it until the answer.
         val shown = if (call.pdf == null) null else page.view?.takeIf { Pdf.isHere && !isPrinting } ?: throw Refusal.failed()
         val opens = { result: Result<Intent> -> main {
-            if (shown != null) isPrinting = false
+            if (shown != null) {
+                isPrinting = false
+                shown.setBackgroundColor(look.ground)
+            }
             result.fold({
                 // Fetching takes a while: not over another page, nor over another app.
                 if (bridge.document !== asks || page.isClearing) later.refuse(Refusal.failed())
@@ -560,6 +564,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         } }
         if (shown == null) outgoing.sheet(place, call, opens) else {
             isPrinting = true
+            // What the print layout leaves open, the margins of the paper, shows what is behind the page: white, in the dark too.
+            shown.setBackgroundColor(Color.WHITE)
             outgoing.pdf(shown, call, opens)
         }
         return later

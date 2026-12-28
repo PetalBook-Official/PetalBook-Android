@@ -37,6 +37,12 @@ test('where no text is to stay everything goes', async () => {
   const r = await run('signout.js', { takes: 'ALL', local: { 'pb.draft.u/s/p': '{}', 'pb.capture.u.s': 'a', x: '1' }, session: { a: '1' } })
   assert.deepEqual([r.local, r.session, r.said.length], [[], 0, 1])
 })
+test('what is asked once on a device is not asked again after a sign-out', async () => {
+  for (const takes of ['ALL', 'ALL_BUT_TEXTS', 'IN_PLACE', 'NOTHING']) {
+    const r = await run('signout.js', { takes, local: { 'pb.keep-asked.u': '1', 'pb.onboarding.u': '"done"', 'pb.onboarding': '1', 'pb.signedIn': 'u' } })
+    assert.deepEqual([takes, r.local], [takes, takes === 'NOTHING' ? ['pb.keep-asked.u', 'pb.onboarding', 'pb.onboarding.u'] : ['pb.keep-asked.u', 'pb.onboarding.u']])
+  }
+})
 test('in a page that goes on for somebody else, what was typed and the page itself stay', async () => {
   const r = await run('signout.js', { takes: 'IN_PLACE', local: { 'pb.draft.u/s/p': '{}', x: '1' }, session: { a: '1' } })
   assert.deepEqual([r.local, r.session, r.said], [['pb.draft.u/s/p'], 1, []])

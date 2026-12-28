@@ -32,7 +32,7 @@ class SystemNotices(private val context: Context) : Notices {
     override val isExact get() = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
 
     /** In the language the app has now: the channel of before gets the new name. */
-    private fun name() = manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.reminders), NotificationManager.IMPORTANCE_HIGH).apply {
+    private fun name() = manager.createNotificationChannel(NotificationChannel(CHANNEL, context.words.getString(R.string.reminders), NotificationManager.IMPORTANCE_HIGH).apply {
         lockscreenVisibility = Notification.VISIBILITY_PRIVATE
     })
 
@@ -47,7 +47,7 @@ class SystemNotices(private val context: Context) : Notices {
             .setContentIntent(PendingIntent.getActivity(context, 0, opens, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
             // A locked screen that is to hide what is private says only what it is.
-            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(notice(context.getString(R.string.reminder)).build())
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(notice(context.words.getString(R.string.reminder)).build())
             .build())
     }
 

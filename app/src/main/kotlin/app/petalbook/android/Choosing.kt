@@ -99,7 +99,7 @@ class Choosing(private val activity: Activity, private val look: () -> Look) {
                 if (ready is List<*>) @Suppress("UNCHECKED_CAST") finish((ready as List<Uri>).toTypedArray())
                 else {
                     finish(null)
-                    Toast.makeText(activity, if (ready is NoSpace) R.string.no_space else R.string.not_read, Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, activity.words.getText(if (ready is NoSpace) R.string.no_space else R.string.not_read), Toast.LENGTH_LONG).show()
                 }
             }
         }

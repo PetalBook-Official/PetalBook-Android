@@ -26,7 +26,7 @@ class Card(activity: Activity, look: Look, words: Int, waits: Boolean, action: I
         val said = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             if (waits) addView(ProgressBar(activity).apply { indeterminateTintList = ColorStateList.valueOf(look.accent) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
-            addView(TextView(activity).apply { setText(words); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(look.text) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(TextView(activity).apply { text = activity.words.getText(words); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(look.text) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -58,8 +58,8 @@ fun Context.dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).t
 /** 40 dp to the eye and 48 to the finger. [of]: what it is for, for those who only hear it. */
 fun quietButton(context: Context, look: Look, words: Int, of: String?, act: () -> Unit) = Button(context).apply {
     val dp = context::dp
-    setText(words)
-    if (of != null) contentDescription = "${context.getString(words)}, $of"
+    text = context.words.getText(words)
+    if (of != null) contentDescription = "${context.words.getString(words)}, $of"
     isAllCaps = false
     stateListAnimator = null
     typeface = Typeface.create(Typeface.DEFAULT, 500, false)

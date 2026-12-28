@@ -37,15 +37,15 @@ class Notice(context: Context, look: Look, title: Int, text: Int, action: Int, a
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     private fun line(words: Int, size: Float) = TextView(context).apply {
-        setText(words)
+        text = context.words.getText(words)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
         gravity = Gravity.CENTER
     }
-    private val logo = ImageView(context).apply { contentDescription = context.getString(R.string.app_name) }
+    private val logo = ImageView(context).apply { contentDescription = context.words.getString(R.string.app_name) }
     private val head = line(title, 20f).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; isAccessibilityHeading = true }
     private val words = line(text, 16f).apply { maxWidth = dp(400); setLineSpacing(0f, 1.2f) }
     private val button = Button(context).apply {
-        setText(action)
+        setText(context.words.getText(action))
         isAllCaps = false
         stateListAnimator = null
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)

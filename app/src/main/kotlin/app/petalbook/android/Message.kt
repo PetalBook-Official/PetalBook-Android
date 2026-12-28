@@ -58,7 +58,7 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
         val stands = activity.resources.configuration.fontScale > 1.3f
         val place = place()
         val button = Button(activity).apply {
-            setText(action)
+            text = activity.words.getText(action)
             isAllCaps = false
             stateListAnimator = null
             typeface = Typeface.create(Typeface.DEFAULT, 600, false)
@@ -129,9 +129,10 @@ class Message(private val activity: Activity, private val root: FrameLayout) {
     private fun fitted(words: Int, name: String, paint: TextPaint, width: Int, lines: Int): String {
         fun fits(text: String) = StaticLayout.Builder.obtain(text, 0, text.length, paint, maxOf(1, width)).build().lineCount <= lines
         var room = lines * width
-        var text = activity.getString(words, name)
+        val own = activity.words
+        var text = own.getString(words, name)
         while (!fits(text) && room > 0) {
-            text = activity.getString(words, TextUtils.ellipsize(name, paint, room.toFloat(), TextUtils.TruncateAt.MIDDLE))
+            text = own.getString(words, TextUtils.ellipsize(name, paint, room.toFloat(), TextUtils.TruncateAt.MIDDLE))
             room -= dp(8)
         }
         return text

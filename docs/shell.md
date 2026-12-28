@@ -107,6 +107,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `theme.set`, `theme.colors` | [Light and dark, and the palette](#light-and-dark-and-the-palette) |
 | `app.ready` | Taken, and nothing done with it: there are no updates of the interface yet |
 | `app.shown` | [The start](#the-start) |
+| `language.set` | [The language of the app's words](#the-language-of-the-apps-words) |
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
@@ -137,7 +138,7 @@ names and icons come from Core's `navEntries.json` in the package; an app withou
   is, is not pushed up, and is found neither by a screen reader nor by a key while it is covered.
 - `room` in `nav.bar`: with `false` the page is told of the system's bar alone, with `true` the height of the bar counts
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
-- The names are in the system's language. The web's are in the account's; the two can differ.
+- The names are in [the language of the page's words](#the-language-of-the-apps-words).
 
 It floats over the page, drawn with plain views, in the colors of the web's palette and not the ones of the wallpaper ([below](#light-and-dark-and-the-palette)):
 
@@ -258,6 +259,20 @@ it counts as none (`isKeyboard`), for the app, the page and the web view.
 
 The system gives its curve as a function without a name. `Curve.of` compares it with those that Android uses, and says
 `system` where none fits. `KeyboardMotion` has all of this without a view, and its tests.
+
+## The language of the app's words
+
+The app's own words are in the language of the page's, which the account may set and which can differ from the system's: the page
+says it with `language.set` at every load (Core's `docs/design/apps.md` §7.6), and another language is another load there. That
+holds for the bar's names and their accessibility names, the app's own notices, cards, messages and the list of downloads, and the
+reminders' channel and locked-screen word. They change as the call arrives, without the activity or the page being made anew.
+
+The last tag is kept, one for both places, so that the next start has it before there is a page. Before the first one, and for a
+language the app has no words in, the system's order of languages decides. Every word is read through `Context.words` (`Words`);
+`WordsTest` holds that.
+
+What the system draws stays in the system's language: its question about notices, the sheets for sharing and for files, the web
+view's own dialogs and menus, the app's name under its icon.
 
 ## Light and dark, and the palette
 

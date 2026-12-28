@@ -125,9 +125,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     @SuppressLint("RtlHardcoded") // Counted from the left in every language: the screen's corners and cutouts do not change sides.
     private fun placeOfCapsule() = LayoutParams(0, dp(BarPlace.HEIGHT), Gravity.BOTTOM or Gravity.LEFT)
 
-    /** The names are in the language of the system; the page's is the account's. */
+    /** The names, in the language of the app's words. */
     fun name() {
-        val language = resources.configuration.locales[0].language
+        val language = context.words.getString(R.string.words_language)
         items.forEach { it.label.text = it.entry.title(language) }
         capsule.requestLayout()
         draw()
@@ -370,10 +370,10 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             label.alpha = icon.alpha
             isSelected = active
             if (active != isActive) choose(active)
-            stateDescription = if (dimmed) context.getString(R.string.not_here) else null
+            stateDescription = if (dimmed) context.words.getString(R.string.not_here) else null
             count.visibility = if (unread > 0) VISIBLE else GONE
             count.text = if (unread > 99) "99+" else unread.toString()
-            contentDescription = if (unread > 0) resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
+            contentDescription = if (unread > 0) context.words.resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
             tint()
         }
 

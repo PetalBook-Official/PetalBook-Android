@@ -92,7 +92,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(look.sheet); val r = dp(14).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
             addView(text(18f, look.text).apply {
-                setText(R.string.downloads)
+                text = activity.words.getText(R.string.downloads)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 isAccessibilityHeading = true
                 setPadding(dp(16), 0, dp(16), dp(8))
@@ -141,7 +141,7 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
             setLayout(minOf(activity.window.decorView.width, dp(560)), WRAP_CONTENT)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(Card.DIM)
-            setTitle(activity.getString(R.string.downloads))
+            setTitle(activity.words.getString(R.string.downloads))
             setWindowAnimations(if (Moving.SHEET_COMES.takes(Motion.animates()) != null) R.style.Sheet else R.style.Still)
         }
         fill()
@@ -233,11 +233,11 @@ class DownloadsSheet(private val activity: Activity, private val downloads: Down
     }
 
     private fun words(one: Download): String {
-        fun size(bytes: Long) = Formatter.formatShortFileSize(activity, bytes)
+        fun size(bytes: Long) = Formatter.formatShortFileSize(activity.words, bytes)
         return when (one.state) {
-            Download.State.RUNNING -> if (one.size > 0) activity.getString(R.string.download_of, size(one.got), size(one.size)) else size(one.got)
+            Download.State.RUNNING -> if (one.size > 0) activity.words.getString(R.string.download_of, size(one.got), size(one.size)) else size(one.got)
             Download.State.DONE -> size(one.size)
-            Download.State.FAILED -> activity.getString(words(one.why))
+            Download.State.FAILED -> activity.words.getString(words(one.why))
         }
     }
 

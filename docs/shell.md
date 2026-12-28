@@ -101,7 +101,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 |---|---|
 | `shell.info` | `{app, bridge, os, channel}`, and `engine` where there is one |
 | `copies.list`, `copies.set`, event `copies.changed`, only where there is an engine | [Spaces kept on the device](engine.md) |
-| `share.send` | [Sharing](#sharing) |
+| `share.open` with `share.open.pdf`, `share.list`, `share.done`, event `share.waiting` | [Sharing](#sharing) |
 | `downloads.state`, `downloads.show`, event `downloads.changed` | [Saving files](#saving-files) |
 | `link.openExternal` | http, https and mailto, in the browser or the mail app. Never the app's own address |
 | `theme.set`, `theme.colors` | [Light and dark, and the palette](#light-and-dark-and-the-palette) |
@@ -591,8 +591,37 @@ there in any case; for one that ended in the background, once the app is in fron
 
 ## Sharing
 
-`share.send` `{text?, url?}` opens the system's share sheet, with the address on a line of its own; only http and https. A file is shared from the list of
-downloads. Core's web does not call `share.send` yet.
+The contract is Core's `docs/design/apps.md` §7.11. Nothing of it needs the engine.
+
+**From PetalBook.** `share.open` opens the system's sheet with one of three things, and PetalBook itself is left out of the sheet:
+
+- text or an address, the address on a line of its own; only http and https.
+- files of the pages, and the export of one page. The app fetches them as the page would, with its session, into `cache/sent`: all of them or none, 20 at most, 100 MB
+  together. The other app gets the right to read these and nothing else. The folder is emptied at the next start, after a day, and at a sign-out.
+- the page shown as a PDF, made from its print layout: A4, or US Letter where the region uses it, light also when the app is dark. The answer comes only when the file is
+  whole; else there is no file and the answer is `failed`.
+
+A downloaded file is shared from the list of downloads, as before.
+
+**The PDF uses what Android does not document.** `WebView.createPrintDocumentAdapter` is made for the system's print dialog. To write its pages to a file without the
+dialog, `app/src/main/java/android/print/PdfFile.java` extends the two callbacks of `PrintDocumentAdapter` from within the package `android.print`, as their
+constructors are not public. A later Android may refuse this. The app tries at the start whether the classes can be made, and lists `share.open.pdf` only then; a
+failure later leaves no file and answers `failed`. The documented ways are the print dialog, where the person chooses "Save as PDF" and no sheet follows, or drawing
+the view into a `PdfDocument`, which gives the layout of the screen, not of print.
+
+**To PetalBook.** `.Receive`, a second name of the one window, takes what the system's sheet sends (`ACTION_SEND` and `ACTION_SEND_MULTIPLE`, any type). It is
+**switched off** (`takesShared` in `app/build.gradle.kts`) until the Core of `core.json` has the part of the interface that saves what was received; a build with
+`-Ppetalbook.takesShares=true` has it for the checks.
+
+- What arrives is copied at once, off the main thread, into `no_backup/shared`, which is in no backup. A card with "Cancel" shows when that takes more than half a
+  second.
+- Nothing another app says is believed: sizes are counted while reading, names are cleaned, addresses of files and of the app's own providers are refused. At most 20
+  files, 100 MB each, 250 MB at once, 500 MB and 50 items in all, with 64 MB left free; a stream that says nothing for 30 seconds, or takes more than 10 minutes, is
+  given up.
+- An item is taken once: not again after a turn of the phone, after the system ended the app, or from the recent apps.
+- The page learns of it by `share.waiting`, reads the list with `share.list` and each file from `/device/share/{id}/{n}`, and deletes it with `share.done`.
+- What arrived while somebody was signed in is that person's and hidden from others; a sign-out that clears the device deletes it. What arrived while nobody was goes to
+  the next person who signs in.
 
 ## Other apps
 
@@ -606,5 +635,5 @@ A link to another site opens in the browser, and only after a press; in the same
 
 ## Not here yet
 
-The official server, and with it [the way back from a provider](#over-another-site); passkeys; receiving what other apps share (Core's web has no part for it yet),
+The official server, and with it [the way back from a provider](#over-another-site); passkeys; receiving what other apps share, switched on (Core's web has no part for it yet; [Sharing](#sharing)),
 downloads that go on without the app, notifications of an account, updates of the interface.

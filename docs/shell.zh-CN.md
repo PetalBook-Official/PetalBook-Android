@@ -84,7 +84,7 @@ App 自己做的部分；界面来自 Core。两者之间的约定是 Core
 |---|---|
 | `shell.info` | `{app, bridge, os, channel}`，有引擎时还有 `engine` |
 | `copies.list`、`copies.set`，事件 `copies.changed`，仅在有引擎时 | [保留在设备上的空间](engine.zh-CN.md) |
-| `share.send` | [分享](#分享) |
+| `share.open`（含 `share.open.pdf`）、`share.list`、`share.done`、事件 `share.waiting` | [分享](#分享) |
 | `downloads.state`、`downloads.show`，事件 `downloads.changed` | [保存文件](#保存文件) |
 | `link.openExternal` | 用浏览器或邮件 App 打开 http、https 和 mailto，不能是 App 自己的地址 |
 | `theme.set`、`theme.colors` | [深浅色与配色](#深浅色与配色) |
@@ -496,7 +496,32 @@ App 最先删除[保留在设备上的空间](engine.zh-CN.md#属于谁)；如�
 
 ## 分享
 
-`share.send` `{text?, url?}` 打开系统的分享界面，地址单独占一行，只接受 http 和 https。文件从下载列表中分享。Core 的网页目前还没有调用 `share.send`。
+契约见 Core 的 `docs/design/apps.md` §7.11。分享功能不依赖引擎。
+
+**从 PetalBook 分享出去。** `share.open` 打开系统的分享界面，内容是以下三种之一，分享界面中不列出 PetalBook 自己：
+
+- 文字或地址，地址单独占一行，只接受 http 和 https。
+- 页面里的文件，以及单个页面的导出。App 带着页面的会话、按页面的方式把它们取到 `cache/sent`：要么全部取到，要么一个不留，最多 20 个，合计 100 MB。对方 App
+  只能读取这些文件。该目录在下次启动、一天之后和退出登录时清空。
+- 把当前页面按打印版式生成 PDF：A4 纸，使用 US Letter 的地区用 Letter；App 为深色时仍按浅色排版。文件完整生成后才应答；否则不留文件，应答 `failed`。
+
+已下载的文件仍从下载列表中分享。
+
+**生成 PDF 用到了 Android 未公开的做法。** `WebView.createPrintDocumentAdapter` 是给系统打印对话框用的。要不经对话框把页面写成文件，
+`app/src/main/java/android/print/PdfFile.java` 在 `android.print` 包内继承 `PrintDocumentAdapter` 的两个回调类，因为它们的构造方法不公开。以后的 Android
+版本可能不再允许。App 启动时先试着创建这两个类，成功才列出 `share.open.pdf`；之后如果失败，不留文件并应答 `failed`。有文档的做法只有两种：打开打印对话框，由用户
+选择“另存为 PDF”，之后没有分享界面；或者把视图画进 `PdfDocument`，得到的是屏幕版式而不是打印版式。
+
+**分享给 PetalBook。** `.Receive` 是那唯一窗口的第二个名字，接收系统分享界面发来的内容（`ACTION_SEND` 和 `ACTION_SEND_MULTIPLE`，任意类型）。在 `core.json`
+指定的 Core 具备保存所接收内容的界面之前，它是**关闭的**（`app/build.gradle.kts` 中的 `takesShared`）；用 `-Ppetalbook.takesShares=true` 构建的版本开启它，
+供检查用。
+
+- 收到的内容立即在主线程之外复制到 `no_backup/shared`，这个目录不进任何备份。超过半秒时显示带“取消”按钮的卡片。
+- 不相信对方 App 声称的任何信息：大小在读取时计数，文件名经过清理，拒绝 `file:` 地址和本 App 自己的 provider 地址。一次最多 20 个文件，每个 100 MB，合计
+  250 MB；总共最多 500 MB、50 项，并保留 64 MB 空闲空间；30 秒没有任何数据或超过 10 分钟的读取会放弃。
+- 每项只接收一次：旋转手机、App 被系统结束后、从最近任务返回时都不会再次接收。
+- 页面通过 `share.waiting` 得知有内容，用 `share.list` 读取列表，从 `/device/share/{id}/{n}` 读取每个文件，用 `share.done` 删除。
+- 登录状态下收到的内容属于该用户，对其他人不可见；清除设备数据的退出登录会删除它。无人登录时收到的内容归下一个登录的人。
 
 ## 其他 App
 
@@ -510,4 +535,4 @@ App 最先删除[保留在设备上的空间](engine.zh-CN.md#属于谁)；如�
 
 ## 还没有的部分
 
-官方服务器，以及[从第三方登录返回](#经过其他网站)、通行密钥、接收其他 App 分享来的内容（Core 的网页还没有对应的部分）、App 结束后仍能继续的下载、账户的通知、界面更新。
+官方服务器，以及[从第三方登录返回](#经过其他网站)、通行密钥、启用接收其他 App 分享来的内容（Core 的网页还没有对应的部分，见[分享](#分享)）、App 结束后仍能继续的下载、账户的通知、界面更新。

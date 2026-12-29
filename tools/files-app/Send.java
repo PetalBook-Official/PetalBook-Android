@@ -22,10 +22,10 @@ public class Send extends Activity {
         int size = asked.getIntExtra("size", 1000), count = asked.getIntExtra("count", address == null && way == null ? 0 : 1);
         ArrayList<Uri> files = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            String name = count == 1 ? "报告 2026.bin" : "文件 " + (i + 1) + ".bin";
+            String name = "picture".equals(way) ? "garden.png" : count == 1 ? "报告 2026.bin" : "文件 " + (i + 1) + ".bin";
             files.add(address != null ? Uri.parse(address) : Store.at(way == null ? "good" : way, size + i, name));
         }
-        Intent send = new Intent(files.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(files.isEmpty() ? "text/plain" : "application/octet-stream");
+        Intent send = new Intent(files.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(files.isEmpty() ? "text/plain" : "picture".equals(way) ? "image/png" : "application/octet-stream");
         if (asked.hasExtra("text")) send.putExtra(Intent.EXTRA_TEXT, asked.getStringExtra("text"));
         if (asked.hasExtra("subject")) send.putExtra(Intent.EXTRA_SUBJECT, asked.getStringExtra("subject"));
         if (files.size() == 1) send.putExtra(Intent.EXTRA_STREAM, files.get(0));

@@ -70,12 +70,13 @@ class SignIn(
                 SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("wanted", null) }, kept.getBoolean("discards", false),
                 kept.getBoolean("sweeps", false),
                 kept.getString("forgets", null)?.let { Who(it, kept.getString("forgets-user", null), session = kept.getString("forgets-session", null)) },
+                kept.getLong("since", 0).takeIf { it != 0L },
             )
             // Not `apply`: the app may be ended the next moment.
             @SuppressLint("ApplySharedPref", "UseKtx")
             set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name)
                 .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).putBoolean("sweeps", value.sweeps)
-                .putString("forgets", value.forgets?.key).putString("forgets-user", value.forgets?.user).putString("forgets-session", value.forgets?.session).commit() }
+                .putString("forgets", value.forgets?.key).putString("forgets-user", value.forgets?.user).putString("forgets-session", value.forgets?.session).putLong("since", value.since ?: 0).commit() }
     })
 
     /** The server's id of whoever is signed in. Null: nobody, or it cannot be said. */
@@ -139,8 +140,6 @@ class SignIn(
 
     /** At a start. True: a sign-out was cut off after the session had ended, so clear before anything is opened. */
     fun isLeaving(): Boolean {
-        // Not for a window made anew while the app itself is at it.
-        if (!isAsking) signingOut.goesOn(session())
         if (signingOut.step == SigningOut.Step.CLEARING) return true
         if (signingOut.sees(session(), clock.now()) == SigningOut.Todo.CLEAR) return true
         if (signingOut.step == SigningOut.Step.ASKED) watch()
@@ -191,13 +190,9 @@ class SignIn(
             return then(true)
         }
         leaver.execute {
-            // Cut off before the engine had done it, and what is on no server was given up: nobody would be asked about it again.
-            val discards = signingOut.discards
-            if (discards) keeper?.leave(Engine.Changes.DISCARD)
             // After the account was deleted, or a sign-out that was cut off. Otherwise there is nothing left to do.
             try { app.leave(signingOut.takes == SigningOut.Takes.NOTHING) } catch (_: IOException) {}
             forgets()
-            if (discards) keeper?.left()
             tellServer()
             main {
                 cookies.removeAllCookies {
@@ -214,12 +209,12 @@ class SignIn(
      * out: what comes from then on is not theirs. Noted until it is done, as the app may be ended before.
      */
     private fun forgets() {
-        Arrivals.of(activity).forget(signingOut.forgets ?: return)
+        signingOut.run { Arrivals.of(activity).forget(forgets ?: return, forgetsUntil) }
         signingOut.forgotten()
     }
 
     /** The server has said that an account is no more: nobody can ever ask for what waits of theirs. */
-    private fun forgetsDeleted() { app.deleted()?.let(Arrivals.of(activity)::forget) }
+    private fun forgetsDeleted() { app.deleted()?.let { Arrivals.of(activity).forget(it) } }
 
     // ---- What the page asks for, and never sees
 
@@ -309,8 +304,6 @@ class SignIn(
         saver.window = saves
         // Else [end] does it, once they are out.
         if (signingOut.step != SigningOut.Step.CLEARING) leaver.execute(::forgets)
-        // The app was ended before the engine had said whether something would be lost. It is asked now, and until then the person is signed in.
-        if (!isAsking) signingOut.unanswered?.let { signOut(it, null, ::clearSoon) }
         activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         seen()
     }
@@ -375,20 +368,43 @@ class SignIn(
      * only this device has; it is refused where there are any that the person has not given up.
      */
     fun signOut(keep: Boolean?, changes: Engine.Changes?, page: () -> Unit) =
-        signOut(when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS }, changes, page)
+        signOut(when (keep) { true -> SigningOut.Takes.NOTHING; false -> SigningOut.Takes.ALL; null -> SigningOut.Takes.ALL_BUT_TEXTS }, changes, page = page)
 
-    private fun signOut(takes: SigningOut.Takes, changes: Engine.Changes?, page: () -> Unit): Bridge.Later {
+    /**
+     * The app was ended before the engine had said whether something would be lost. It is asked now, before a page is open in which something could be
+     * written that goes with the rest, and until then the person is signed in. True: [page] waits for it. That it was for everything is noted nowhere: it is
+     * asked as for what they were shown.
+     */
+    fun goesOnLeaving(page: GoingOn.Page): Boolean {
+        val takes = signingOut.unanswered
+        when (goingOn.opens(takes != null, isAsking || leaving != null, page)) {
+            GoingOn.Does.OPENS -> return false
+            GoingOn.Does.WAITS -> {}
+            GoingOn.Does.ASKS -> {
+                isAsking = true
+                signOut(takes!!, if (signingOut.discards) Engine.Changes.DISCARD else null, isResumed = true) {}
+            }
+        }
+        return true
+    }
+
+    /** [isResumed]: a page is held until it is known, perhaps another window's by then. */
+    private fun signOut(takes: SigningOut.Takes, changes: Engine.Changes?, isResumed: Boolean = false, page: () -> Unit): Bridge.Later {
         leaving?.let { return it }
         val later = Bridge.Later()
         leaving = later
         outside.cancel()
+        val at = System.currentTimeMillis()
         // Not after what waits for the server: that may take a while.
         leaver.execute {
             var why: Refusal? = null
+            var isOut = false
             try {
                 app.leaves(true)
                 val tell = app.leaveUnfinished { cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure") }
                 if (tell != null) {
+                    // It ends that sign-in alone, and is not for whoever is there at the next start.
+                    if (isResumed) signingOut.isRefused()
                     telling.execute(tell)
                     work { app.settle() }
                 } else {
@@ -398,18 +414,19 @@ class SignIn(
                     // they are signed in as before. A start of the app asks once more.
                     keeper?.let {
                         isAsking = true
-                        signingOut.wants(takes, changes == Engine.Changes.DISCARD, leaving)
+                        signingOut.wants(takes, changes?.isGivenUp == true, leaving, at)
                         try { it.leave(changes) } catch (e: Refusal) {
                             signingOut.isRefused()
                             throw e
                         }
                     }
                     app.leaves(true)
-                    signingOut.begins(session(), takes, leaving)
+                    signingOut.begins(session(), takes, leaving, at)
                     try { app.leave(takes == SigningOut.Takes.NOTHING) } catch (e: IOException) {
                         signingOut.givesUp()
                         throw e
                     }
+                    isOut = true
                     if (Places.areThere) SystemNotices.reminders(activity).clear(Place.ACCOUNT)
                     forgets()
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
@@ -418,13 +435,15 @@ class SignIn(
                     // any, the next one does as it opens.
                     Handler(Looper.getMainLooper()).post {
                         val there = there
-                        if (there === this) page() else if (there?.signingOut?.step == SigningOut.Step.CLEARING) there.clear()
+                        if (isResumed) goingOn.ends(isOut = true) else if (there === this) page() else if (there?.signingOut?.step == SigningOut.Step.CLEARING) there.clear()
                     }
                 }
             } catch (_: IOException) { why = Refusal.failed() } catch (e: Refusal) { why = e }
             isAsking = false
             keeper?.left()
             app.leaves(false)
+            // Not by [main]: this window may be closed by now, and another one's page waits.
+            if (isResumed && !isOut) Handler(Looper.getMainLooper()).post { goingOn.ends(isOut = false) }
             main {
                 leaving = null
                 why?.let(later::refuse) ?: later.answer(null)
@@ -556,6 +575,7 @@ class SignIn(
         private var there: SignIn? = null
         /** A sign-out is under way in this process, and not one that an earlier one was ended in. */
         @Volatile private var isAsking = false
+        private val goingOn = GoingOn()
         private val late = LateReturn(Origin(BuildConfig.ORIGIN).text, SystemClock::elapsedRealtime)
         /** Whether the app is to come to the front for this address: an open sign-in has asked for it and goes on with it, or none is open. */
         fun comes(address: String) = trips?.takes(address) == true || late.comes(address, trips, one)

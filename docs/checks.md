@@ -13,7 +13,7 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 584, all passed; and 31 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 664, all passed; and 34 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name, permissions that a release does not have. Three checks are off, which only say that something newer exists |
 | Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
 | Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
@@ -608,6 +608,19 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 | Refused | `engine.request` with `GET`, another address or 17 MB: `denied`. A write by `fetch`: 405. A page of 9 MB: 413, from the engine. The page's own call is not in a frame |
 | The day in Kiritimati (UTC+14) and Pago Pago (UTC−11) | A page without a title has the device's day in its name and in `created`. Only in Kiritimati was that another day than in UTC |
 | The server's list of copies | After a sign-out with a network the copy is gone. After one without, it was still listed 15 s after the network was back |
+
+**A sign-out that deletes only what was shown.** With Core `617cd80f`, on Android 17 with WebView 149, the same server and script; the rows above with `discard` and the damaged database are of the Core before it.
+
+| What | Result |
+|---|---|
+| A page not sent, no network, "Sign out", and another page made while the question is there; then "Delete" (`shown`, pressed in the interface) | Nothing is deleted. The question comes again with "The list has changed", and its list has both pages. "Delete" again: the sign-in, no copy is left, and the server has neither. The button that closes the question is there each time |
+| `changes: 'discard'` before anything was shown, and after it | `unsent`, and all is there; then no copy is left |
+| A damaged database | `unsent` with `send`, `export` and `discard`, and nothing is deleted; with `everything: true` no copy is left |
+| The same in the interface (`unknown`) | The question, then "Delete the data on this device and sign out?", then the sign-in |
+| A space deleted on the server with something unsent in it (`gone`) | One question, then the sign-in, and no copy is left. Its list was not unfolded |
+| The app ended after "delete", its note put there by hand (`asked`) | Not as shown: dropped, signed in, the text is there. As shown: brought to its end before a page is open. Both also with three windows opened one after the other, the first asking and the last staying; the refusal once more with a build in which the engine took six seconds |
+
+**Not tested here:** what another app shares while a sign-out goes on (only in `SharedBoxTest` and `SigningOutTest`), and an engine that does not answer (only in `EngineKeeperTest`).
 
 **Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, storage that fails as an archive is written through to it, a keystore that does not answer at a sign-out (only in `EngineKeeperTest`), and Android's own freezing of an app.
 

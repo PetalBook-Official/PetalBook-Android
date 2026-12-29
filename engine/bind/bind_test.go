@@ -355,6 +355,64 @@ func TestWrittenWithoutANetworkExportedAndGivenUp(t *testing.T) {
 	}
 }
 
+// shown does what the page does: the person sees what is unsent of a space, and
+// says "delete".
+func shown(t *testing.T, e *Engine, id string) {
+	t.Helper()
+	of := "/device/api/copies/" + id + "/unsent"
+	_, list := ask(t, e, "GET", of, nil)
+	if status, said := ask(t, e, "POST", of+"/seen", map[string]any{"seen": list["seen"]}); status != 200 {
+		t.Fatalf("%d %v", status, said)
+	}
+}
+
+// What the app says for the person after "delete": as they were shown it, and
+// everything only where nothing could be shown.
+func TestGivenUpAsShown(t *testing.T) {
+	srv, sp, tok := server(t)
+	a, dir := newApp(t), t.TempDir()
+	a.says(`{"token":"` + tok + `"}`)
+	e := openedTo(t, a, dir, srv.URL, "bo", true)
+	is(t, e.Keep(sp.ID), "")
+	until(t, e, "kept", kept)
+	e.InBackground() // or it is sent
+	write := func(text string) {
+		t.Helper()
+		_, now := ask(t, e, "GET", page, nil)
+		if status, said := ask(t, e, "PUT", page, map[string]any{"baseRev": now["rev"], "meta": now["meta"], "body": text}); status != 200 {
+			t.Fatalf("%d %v", status, said)
+		}
+	}
+	write("one\n")
+	is(t, e.SignOut("discard", ""), "unsent") // nothing was shown
+	shown(t, e, sp.ID)
+	write("one and two\n")
+	is(t, e.SignOut("discard", ""), "unsent")
+	is(t, e.SignOut("everything", ""), "unsent") // it can be looked at
+	is(t, e.SignOut("Everything", ""), "failed")
+	if s := state(t, e).Spaces; len(s) != 1 || s[0].Unsent != 1 {
+		t.Errorf("something is gone: %+v", s)
+	}
+	is(t, e.Close(), "")
+	is(t, Forget(dir, srv.URL, "bo", "discard", ""), "unsent")
+
+	// Damaged: no list can be shown.
+	left, err := filepath.Glob(filepath.Join(dir, "*", "local.db*"))
+	if err != nil || len(left) == 0 {
+		t.Fatalf("%v %v", left, err)
+	}
+	for _, f := range left {
+		if err := os.WriteFile(f, bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is(t, Forget(dir, srv.URL, "bo", "discard", ""), "unsent")
+	is(t, Forget(dir, srv.URL, "bo", "everything", ""), "")
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Errorf("%v %v", left, err)
+	}
+}
+
 // A copy whose space the server does not have any more is held, with nothing
 // unsent in it. Without a network a sign-out that would send says only that it
 // cannot, so the app asks once more without a choice.
@@ -377,6 +435,10 @@ func TestHeldAtASignOutWithoutANetwork(t *testing.T) {
 	is(t, e.SignOut("", ""), "unsent")
 	is(t, e.Close(), "")
 	is(t, Forget(dir, srv.URL, "bo", "send", ""), "unsent")
+	is(t, Forget(dir, srv.URL, "bo", "discard", ""), "unsent") // they were not shown it
+	e = openedTo(t, a, dir, srv.URL, "bo", true)
+	shown(t, e, sp.ID)
+	is(t, e.Close(), "")
 	is(t, Forget(dir, srv.URL, "bo", "discard", ""), "")
 	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
 		t.Errorf("%v %v", left, err)

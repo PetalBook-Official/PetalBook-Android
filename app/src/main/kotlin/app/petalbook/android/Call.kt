@@ -117,7 +117,7 @@ sealed interface Call {
             "shell.info", "link.openExternal", "theme.set", "theme.colors", "language.set", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
             "downloads.state", "downloads.show", "share.open", "share.list", "share.done", "menu.choose")
         /** Only where there is an engine. */
-        val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export")
+        val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export", "account.signOut.everything")
         /** Not called: listed where `share.open` takes `pdf`. */
         const val PDF = "share.open.pdf"
         val eventsOfEngine = listOf("copies.changed")
@@ -172,13 +172,7 @@ sealed interface Call {
             "account.signIn" -> SignsIn(flag(payload, "again") == true)
             "account.renew" -> Renew
             "account.reauthenticate" -> GoOutside(AppSignIn.Way(word(payload, "provider") ?: throw Refusal.denied(), tenant = word(payload, "tenant"), isAgain = true))
-            "account.signOut" -> SignOut(flag(payload, "keep"), when (payload["changes"]) {
-                null -> null
-                "send" -> Engine.Changes.SEND
-                "export" -> Engine.Changes.EXPORT
-                "discard" -> Engine.Changes.DISCARD
-                else -> throw Refusal.denied()
-            })
+            "account.signOut" -> SignOut(flag(payload, "keep"), changes(payload["changes"], flag(payload, "everything") == true))
             "copies.list" -> ListCopies
             "copies.set" -> SetCopy(
                 space = space(payload),
@@ -224,6 +218,15 @@ sealed interface Call {
 
         private fun flag(payload: Map<String, Any?>, of: String) = payload[of]?.let { it as? Boolean ?: throw Refusal.denied() }
         private fun word(payload: Map<String, Any?>, of: String) = payload[of]?.let { (it as? String)?.takeIf { word -> word.length in 1..2048 } ?: throw Refusal.denied() }
+
+        /** [all]: `everything`, which is beside `discard` alone. */
+        private fun changes(word: Any?, all: Boolean) = when (word) {
+            null -> null
+            "send" -> Engine.Changes.SEND
+            "export" -> Engine.Changes.EXPORT
+            "discard" -> if (all) Engine.Changes.EVERYTHING else Engine.Changes.DISCARD
+            else -> throw Refusal.denied()
+        }.also { if (all && it != Engine.Changes.EVERYTHING) throw Refusal.denied() }
 
         private fun slide(payload: Map<String, Any?>): Slide? {
             val opens = when (payload["how"]) {

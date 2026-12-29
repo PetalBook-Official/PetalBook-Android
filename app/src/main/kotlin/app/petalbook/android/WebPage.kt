@@ -86,6 +86,10 @@ class WebPage(
             val view = make()
             if (state == null || path != null || view.restoreState(state) == null) view.loadUrl(reopening.address)
         }
+        if (signIn?.goesOnLeaving(GoingOn.Page(
+                clears = { if (!isClosed) { waiting(false); clear() } },
+                opens = { if (!isClosed) { waiting(false); if (view == null) opens() } },
+            )) == true) return waiting(true)
         // One that has cleared all, but perhaps not for good. Under a page that is there already somebody may be signing in.
         if (signIn?.signingOut?.isOpen != true || view != null) return opens()
         signIn.goesOnSweeping { isNobody -> if (isNobody && signIn.signingOut.sweeps) sweepFirst(opens) else opens() }

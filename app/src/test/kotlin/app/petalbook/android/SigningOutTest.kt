@@ -51,37 +51,61 @@ class SigningOutTest {
     }
 
     /** Before the spaces on the device are gone, which may take seconds, and may be refused. */
-    @Test fun aSignOutThatWasOnlyAskedForGoesOnAtTheNextStart() {
+    @Test fun aSignOutThatWasOnlyAskedForIsAskedForAnewAtTheNextStart() {
         out.wants(SigningOut.Takes.ALL, discards = true)
         // Nothing of it yet for the page that is open.
         assertEquals(listOf(Step.NONE, 0, false), listOf(out.step, out.count, out.clearsPage))
         assertEquals(Todo.NOTHING, out.sees(null, 100_000))
         SigningOut(Disk(disk.state)).run {
-            goesOn("a")
-            assertEquals(listOf(Step.CLEARING, 1, SigningOut.Takes.ALL, true), listOf(step, count, takes, discards))
-            assertFalse("its session is the one that ends", isAnother("a"))
-            cleared()
-            assertFalse(discards)
+            // What they gave up is what they were shown: whether that is all there is the engine says, and until then nothing goes.
+            assertEquals(listOf(Step.NONE, 0, false), listOf(step, count, clearsPage))
+            assertEquals(listOf(SigningOut.Takes.ALL, true), listOf(unanswered, discards))
+            isRefused()
+            assertEquals(listOf(null, false), listOf(unanswered, discards))
         }
         // It went on, and there is nothing more to do for the engine.
         out.begins("a", SigningOut.Takes.ALL)
         assertFalse(out.discards)
         out.givesUp()
-        out.goesOn("a")
-        assertEquals(Step.NONE, out.step)
+        assertEquals(listOf(Step.NONE, null), listOf(out.step, out.unanswered))
     }
 
     /** Something may be on this device alone, and the engine had not said so yet. */
     @Test fun oneThatGaveNothingUpIsAskedForAnewAndNotFinished() {
         out.wants(SigningOut.Takes.NOTHING, discards = false)
         SigningOut(Disk(disk.state)).run {
-            goesOn("a")
-            assertEquals(listOf(Step.NONE, 0, false, SigningOut.Takes.NOTHING), listOf(step, count, clearsPage, unanswered))
+            assertEquals(listOf(Step.NONE, 0, false, SigningOut.Takes.NOTHING, false), listOf(step, count, clearsPage, unanswered, discards))
             isRefused()
             assertEquals(null, unanswered)
         }
-        out.wants(SigningOut.Takes.ALL, discards = true)
-        assertEquals(null, out.unanswered)
+    }
+
+    /** What another app shares after the person said "delete" was not among what they gave up. */
+    @Test fun whatIsSharedLaterIsNotForgotten() {
+        val ann = Who("ann")
+        out.wants(SigningOut.Takes.ALL, discards = true, ann, at = 5)
+        SigningOut(Disk(disk.state)).run {
+            wants(SigningOut.Takes.ALL, discards = true, ann, at = 9)
+            begins("a", SigningOut.Takes.ALL, ann, at = 10)
+            assertEquals("as they asked first", listOf(ann, 5L), listOf(forgets, forgetsUntil))
+        }
+        out.isRefused()
+        assertNull(out.forgetsUntil)
+        out.begins("a", SigningOut.Takes.ALL, ann, at = 20)
+        assertEquals(20L, out.forgetsUntil)
+        // With the account all of it goes.
+        out.givesUp()
+        out.asked("a", 0, deletes = true, who = ann)
+        out.sees(null, 1)
+        assertEquals(listOf(ann, null), listOf(out.forgets, out.forgetsUntil))
+    }
+
+    /** The page's own sign-out came first: the one that was asked for is not for whoever signs in next. */
+    @Test fun oneThatWasOnlyAskedForEndsWithTheSession() {
+        out.asked("a", 0)
+        out.wants(SigningOut.Takes.ALL, discards = true, Who("ann"), at = 5)
+        assertEquals(Todo.CLEAR, out.sees(null, 1))
+        SigningOut(Disk(disk.state)).run { assertEquals(listOf(null, false, null, SigningOut.Takes.ALL_BUT_TEXTS), listOf(unanswered, discards, forgets, takes)) }
     }
 
     @Test fun aSignOutThatWasRefusedLeavesAllAsItWas() {
@@ -91,8 +115,6 @@ class SigningOutTest {
         out.wants(SigningOut.Takes.NOTHING, discards = false)
         assertTrue("the one before is not written yet", out.clearsPage)
         out.isRefused()
-        assertEquals(before, disk.state)
-        out.goesOn("b")
         assertEquals(before, disk.state)
     }
 
@@ -283,7 +305,6 @@ class SigningOutTest {
     @Test fun aSignOutThatKeepsNamesNobody() {
         for (takes in listOf(SigningOut.Takes.NOTHING, SigningOut.Takes.ALL_BUT_TEXTS)) {
             out.wants(takes, discards = true, who = ann)
-            out.goesOn("a")
             assertNull(out.forgets)
             out.begins("a", takes, ann)
             assertNull(out.forgets)
@@ -297,7 +318,8 @@ class SigningOutTest {
         out.wants(SigningOut.Takes.ALL, discards = true, who = ann)
         assertNull("it may be refused", out.forgets)
         SigningOut(Disk(disk.state)).run {
-            goesOn("a")
+            assertNull("nor is it known at the next start", forgets)
+            begins("a", unanswered!!, ann)
             assertEquals(ann, forgets)
         }
         out.isRefused()

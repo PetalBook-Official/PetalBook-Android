@@ -157,7 +157,10 @@ checks.held = async () => {
   note('with a network', { list: await list(), said: await out('send'), files: files() })
   away(true); await sleep(8000); const said = await out('send'); await sleep(1000)
   note('without', { said, wanted: wanted(), step: step(), files: files(), persons: persons(), page: (await get(pageOf('ann'))).status })
-  const gone = await out('discard'); await sleep(5000); note('given up', { gone, files: files(), persons: persons(), word: finds('heliotrope of ann') }); away(false)
+  // As the page does where the person says "delete".
+  const unseen = await out('discard'), at = `/device/api/copies/${places.ann.space}/unsent`, { seen } = JSON.parse(await run((at) => fetch(at).then((r) => r.text()), at))
+  const agreed = (await call('engine.request', { method: 'POST', path: at + '/seen', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen }) })).is?.status
+  const gone = await out('discard'); await sleep(5000); note('given up', { unseen, agreed, gone, files: files(), persons: persons(), word: finds('heliotrope of ann') }); away(false)
 }
 for (const name of process.argv.slice(2)) try { await checks[name]() } catch (e) { note(name, { failed: e.message }); shot(`failed-${name}`); break }
 process.exit(0)

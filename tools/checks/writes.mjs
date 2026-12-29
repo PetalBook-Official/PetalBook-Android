@@ -7,8 +7,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { strict as assert } from 'node:assert'
-import { adb, APP } from './lib.mjs'
-import { as, away, join, kill, note, now, open, sh, shot, signIn as enters, sleep, step } from './signin.mjs'
+import { adb, APP, start } from './lib.mjs'
+import { as, away, join, kill, note, noTour, now, open, press as touch, sh, shot, signIn as enters, sleep, step } from './signin.mjs'
 
 const accounts = JSON.parse(readFileSync(process.env.ACCOUNTS, 'utf8'))
 const { ann: { space } } = JSON.parse(readFileSync(process.env.PLACES, 'utf8'))
@@ -76,8 +76,32 @@ const saved = () => {
   } finally { rmSync(to, { recursive: true }) }
 }
 /** A sign-out that is not waited for: the page may be gone, or the system's window over it. */
-const leaves = (changes) => { const said = call('account.signOut', { keep: false, changes }).then((r) => r.code ?? 'ok', () => 'gone'); return { said: (ms = 30_000) => Promise.race([said, sleep(ms).then(() => 'nothing yet')]) } }
+const leaves = (changes, more) => { const said = call('account.signOut', { keep: false, changes, ...more }).then((r) => r.code ?? 'ok', () => 'gone'); return { said: (ms = 30_000) => Promise.race([said, sleep(ms).then(() => 'nothing yet')]) } }
 const out = async () => { await sleep(4000); await join(); return { at: await run(() => location.pathname), signedIn: await signedIn().catch(() => null), files: files(), left: left(), step: step() } }
+/** What the page does as the person says "delete": what they were shown is given up, and nothing else. */
+const agree = async () => {
+  const r = await run(async (at) => {
+    const { seen } = await (await fetch(at)).json(), said = await petalbookShell.call('engine.request', { method: 'POST', path: at + '/seen', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen }) })
+    return said.status
+  }, `/device/api/copies/${space}/unsent`)
+  assert.equal(r, 200)
+}
+/** "Sign out" in the interface. On a device that is new to the page a tour lies over it first, and takes the first touch. */
+const asksToLeave = async () => {
+  await open('/me'); const is = () => run(() => !!document.querySelector('[role=alertdialog],[role=dialog]') || location.pathname === '/login').catch(() => false)
+  for (let n = 0; n < 3; n++) { await noTour().catch(() => {}); await touch('Sign out|Log out'); if (await until('a question', is, 12_000).catch(() => false)) return }
+}
+/** Signs out in the interface, and presses "delete" for each question that it asks. */
+const pressed = async (name) => {
+  const asked = [], dialog = () => run(() => document.querySelector('[role=alertdialog],[role=dialog]')?.innerText.replace(/\s+/g, ' ') ?? null).catch(() => null)
+  await asksToLeave()
+  for (let n = 1; n < 5; n++) {
+    const at = await until('a question, or the sign-in', async () => { await sleep(700); await join().catch(() => {}); if (await run(() => location.pathname === '/login').catch(() => false)) return '/login'; const w = await dialog(); return w && w !== asked.at(-1) && w }, 45_000)
+    if (at === '/login') break
+    await sleep(800); shot(`${name}-${n}`); asked.push(at); await touch('^\\|?(Delete|Delete and sign out|Sign out)$')
+  }
+  return { asked, ...(await out()) }
+}
 const run2 = () => ` ${Date.now() % 100_000}`
 
 const checks = {
@@ -222,8 +246,30 @@ const checks = {
     note('what was left', { name, still, left: left(), files: saved(), offered: seen().some(([t]) => /earlier sign-out/.test(t)) }); forget()
   },
   async discard() {
-    await ready(); const title = 'Given up' + run2(); await goAway(); await create(title, 'only here\n'); const said = await leaves('discard').said(), after = await out()
-    away(false); await sleep(3000); note('given up', { said, ...after, onServer: (await titled(title)).length }); await signIn(); await open(); note('afterwards', { copy: await copy() ?? null })
+    await ready(); const title = 'Given up' + run2(); await goAway(); await create(title, 'only here\n'); const unseen = await leaves('discard').said(); assert.equal(unseen, 'unsent'); assert.ok((await copy()).unsent > 0)
+    await agree(); const said = await leaves('discard').said(), after = await out()
+    away(false); await sleep(3000); note('given up', { unseen, said, ...after, onServer: (await titled(title)).length }); await signIn(); await open(); note('afterwards', { copy: await copy() ?? null })
+  },
+  /** In the interface itself: something is not sent, the network is gone, "Delete" is pressed, and something more was written since the list was shown. */
+  async shown() {
+    await ready(); await isSent(); await goAway(); const n = run2(); await create('Shown' + n, 'only here\n')
+    const words = () => run(() => document.querySelector('[role=alertdialog],[role=dialog]')?.innerText.replace(/\s+/g, ' ') ?? null), asks = (what) => until(what, async () => { const w = await words().catch(() => null); return w?.includes(what) && w }, 30_000)
+    await asksToLeave(); const first = await asks('not sent?'); await touch('View changes'); await sleep(800); shot('writes-shown-1'); const list = await words()
+    await create('Written since' + n, 'only here too\n'); await touch('^\\|?Delete$'); const again = await asks('The list has changed'); await sleep(800); shot('writes-shown-2'); await touch('View changes').catch(() => {}); await sleep(800); shot('writes-shown-3'); const list2 = await words()
+    const stays = { signedIn: !!(await copy()), unsent: (await copy()).unsent, files: files(), wanted: wanted(), step: step() }; assert.ok(stays.signedIn && stays.unsent === 2, JSON.stringify(stays))
+    note('something more since it was shown', { first, list, again, list2, stays }); await touch('^\\|?Delete$'); const after = await out(); shot('writes-shown-4'); away(false); await sleep(5000)
+    note('shown again, and deleted', { ...after, onServer: [(await titled('Shown' + n)).length, (await titled('Written since' + n)).length] }); assert.deepEqual([after.at, after.files], ['/login', 0])
+  },
+  /** In the interface: nobody can say what is not sent, as the database is damaged. Pressed until they are out. */
+  async unknown() {
+    await ready(); await goAway(); await create('Damaged' + run2(), 'only here\n'); kill(); await sleep(500); inApp('for f in no_backup/engine/*/local.db; do echo "not a database, by far" > $f; rm -f $f-wal $f-shm; done')
+    note('what cannot be checked', await pressed('writes-unknown')); away(false)
+  },
+  /** In the interface: the space is deleted on the server while something in it is not sent. The last check, as the space is no more. */
+  async gone() {
+    await ready(); await goAway(); await create('Gone' + run2(), 'only here\n'); cookie = null; const said = await server('DELETE', `/api/admin/spaces/${space}`, {}); assert.ok(said.status < 300, JSON.stringify(said))
+    away(false); await sleep(3000); await open(); await until('held', async () => (await copy())?.state === 'readonly', 60_000).catch(() => {}); const is = await copy()
+    note('a space that is no more', { is, ...(await pressed('writes-gone')) })
   },
   /** Ended after a sign-out was asked for, and before the engine could say that something is unsent. */
   async asked() {
@@ -235,7 +281,15 @@ const checks = {
     // As the app's own file says it when the engine has not answered yet: with something unsent it is dropped, with nothing it is brought to its end.
     const asks = async () => { kill(); await sleep(800); inApp(`sed -i "s#</map>#<string name=\\"wanted\\">ALL</string></map>#" shared_prefs/sign-in.xml`); const before = wanted(); await open(); await sleep(3000); return before }
     const with1 = await asks(); assert.equal((await ask('GET', `/pages/${id}`)).body?.body, 'only here\n'); note('something unsent', { before: with1, now: wanted(), unsent: (await copy()).unsent, signedIn: !!(await copy()) })
-    away(false); await isSent(); const before = await asks(); note('nothing unsent', { before, ...(await out()) })
+    // Given up, and the app ended before the engine had it: only what they were shown goes.
+    const givenUp = async (opens = start) => { kill(); await sleep(800); inApp(`sed -i "s#</map>#<string name=\\"wanted\\">ALL</string></map>#; s#<boolean name=\\"discards\\" value=\\"false\\" />#<boolean name=\\"discards\\" value=\\"true\\" />#" shared_prefs/sign-in.xml`); const before = [wanted(), /discards" value="true"/.test(sh(`run-as ${APP} cat shared_prefs/sign-in.xml`))]; opens(); await sleep(2500); await join(); await sleep(3000); return before }
+    const windows = () => sh(`for i in 1 2 3; do am start -f 0x10008000 -n ${APP}/.MainActivity & sleep 0.15; done; wait`), unseen = await givenUp(); assert.equal((await ask('GET', `/pages/${id}`)).body?.body, 'only here\n'); note('given up, but not as shown', { before: unseen, now: wanted(), unsent: (await copy()).unsent })
+    const twiceUnseen = await givenUp(windows); assert.equal((await ask('GET', `/pages/${id}`)).body?.body, 'only here\n'); note('given up, but not as shown, opened twice', { before: twiceUnseen, now: wanted(), unsent: (await copy()).unsent })
+    await agree(); const seenIt = await givenUp(); note('given up as shown', { before: seenIt, ...(await out()) })
+    // The same, and the app is opened a second time at once: that page is held too, and nothing can be typed in it that goes with the rest.
+    away(false); await ready(); const twice = await create('Twice' + run2(), 'before\n'); await isSent(); await goAway(); await save(twice, 'only here\n'); await agree()
+    const seconds = await givenUp(windows); note('given up as shown, opened twice', { before: seconds, ...(await out()) })
+    away(false); await ready(); await isSent(); const before = await asks(); note('nothing unsent', { before, ...(await out()) })
   },
   /** No room on the device: nothing is said to be saved that is not, and a sign-out loses nothing. */
   async full() {
@@ -250,8 +304,8 @@ const checks = {
   /** An engine that does not open: the sign-out is refused, and who gives everything up can go. */
   async broken() {
     await ready(); kill(); await sleep(500); inApp('for f in no_backup/engine/*/local.db; do echo "not a database, by far" > $f; rm -f $f-wal $f-shm; done'); await open()
-    const read = (await ask('GET', '/pages')).status, send = await leaves('send').said(), files2 = await leaves('export').said(), stays = [await signedIn(), files()], discard = await leaves('discard').said()
-    note('a broken engine', { read, send, export: files2, stays, discard, ...(await out()) })
+    const read = (await ask('GET', '/pages')).status, send = await leaves('send').said(), files2 = await leaves('export').said(), stays = [await signedIn(), files()], discard = await leaves('discard').said(), still = files(), all = await leaves('discard', { everything: true }).said()
+    note('a broken engine', { read, send, export: files2, stays, discard, still, all, ...(await out()) })
   },
   /** The server's list of copies, after a sign-out with a network and one without. */
   async listed() {

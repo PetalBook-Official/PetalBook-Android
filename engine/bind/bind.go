@@ -163,7 +163,7 @@ func (e *Engine) Close() error { return faultOf(e.e.Close(context.Background()))
 // Open of any account, or with Forget.
 var errLeft = errors.New("not all files of the account are deleted yet")
 
-var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "export": copies.ExportFirst, "discard": copies.DiscardThem}
+var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "export": copies.ExportFirst, "discard": copies.DiscardThem, "everything": copies.Everything}
 
 // SignOut deletes what is kept of the account (phone.SignOut), and closes the
 // engine. how is one of ways, and exportTo a new folder for "export". After "left" the account is gone too; after any

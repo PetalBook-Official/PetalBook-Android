@@ -197,6 +197,11 @@ class CallTest {
         assertEquals(Call.SignOut(false, Engine.Changes.SEND), Call.read("account.signOut", mapOf("keep" to false, "changes" to "send"), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.DISCARD), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard"), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.EXPORT), Call.read("account.signOut", mapOf("keep" to false, "changes" to "export"), emptySet()))
+        assertEquals(Call.SignOut(false, Engine.Changes.EVERYTHING), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard", "everything" to true), emptySet()))
+        assertEquals(Call.SignOut(false, Engine.Changes.DISCARD), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard", "everything" to false), emptySet()))
+        // Beside `discard` alone, and it has no word of its own.
+        for (wrong in listOf(mapOf("everything" to true), mapOf("changes" to "send", "everything" to true), mapOf("changes" to "export", "everything" to true), mapOf("changes" to "discard", "everything" to 1), mapOf("changes" to "everything")))
+            assertEquals("$wrong", "denied", (runCatching { Call.read("account.signOut", wrong, emptySet()) }.exceptionOrNull() as? Refusal)?.code)
         // Never taken for one that may lose them.
         for (wrong in listOf("Discard", "", 1)) assertEquals("denied", (runCatching { Call.read("account.signOut", mapOf("changes" to wrong), emptySet()) }.exceptionOrNull() as? Refusal)?.code)
     }
@@ -238,7 +243,7 @@ class CallTest {
         fun all(place: Place) = Call.listed(place, hasBar = true, hasEngine = true, hasPlaces = true) + Call.listedEvents(place, hasEngine = true, hasPlaces = true)
         val gone = all(Place.ACCOUNT) - all(Place.LOCAL).toSet()
         assertEquals(listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
-            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.changed", "copies.changed"), gone)
+            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.signOut.everything", "account.changed", "copies.changed"), gone)
         assertEquals(emptyList<String>(), all(Place.LOCAL) - all(Place.ACCOUNT).toSet())
         for (name in listOf("engine.request", "places.list", "places.open", "nav.bar", "downloads.state", "reminders.set", "reminders.settings", "nav.open")) assertTrue(name, name in all(Place.LOCAL))
     }

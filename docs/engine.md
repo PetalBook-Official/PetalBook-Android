@@ -53,7 +53,7 @@ One engine is open at a time, that of whoever is signed in to the app; its data 
 - **Another person signs in:** the copies of the one before are deleted, before the new engine opens. What of them is on no server stays, unseen, until its owner is back. That is what was not sent, a copy whose space the server does not have any more, which Core holds for 30 days, and files kept beside a copy.
 - **Signing out** deletes the copies first, before the sign-in itself ends, with a network or without. What becomes of what is not sent is [below](#signing-out-with-something-unsent).
 - **The app remembers who has a folder** until all of it is deleted, also where a file could not be deleted at the sign-out: each start, and each change of who is there, tries again.
-- **Ended in the middle of a sign-out,** the app takes it up again at the next start. If the person had given up what is unsent, it goes on at once. If not, the engine is asked once more, without sending: it goes on where nothing is unsent, and is dropped where something is, so the person is still signed in and all is there.
+- **Ended in the middle of a sign-out,** the app takes it up again at the next start, before a page of the account is open (`GoingOn`): a second window or a notice that is tapped waits too. Where the app starts in the place of this device, it is taken up as the account's place is opened. The engine is asked once more, without sending: with `discard` if the person had given up what is unsent, else without a choice. It goes on where nothing would be lost that they were not shown. Otherwise it is dropped: the person is still signed in, and all is there.
 - **Nothing is concluded from not knowing:** a keystore that does not answer, a damaged file, or a person whom the server has not named yet deletes nothing.
 - **The server ends a sign-in:** what it says of the copies (`copies`, `remove`) is kept with the end and passed on to the engine, which alone acts on it. A token that the server does not know says nothing, and nothing is deleted for it.
 
@@ -84,6 +84,7 @@ until the app ends (`LocalKeeper`). It is given no server, token or person, and 
 | `copies.export` `{space}` | What of a space is unsent, saved as files. Nothing is deleted. `canceled` where the person closes the window |
 | `engine.request` `{method, path, headers, body}` | A write below `/device/api/`, answered with `{status, headers, body}` as the engine gave them |
 | `account.signOut.export` | Listed only: `account.signOut` takes `changes: 'export'` |
+| `account.signOut.everything` | Listed only: `account.signOut` takes `everything: true` beside `changes: 'discard'` |
 | event `copies.changed` `{space, state}` | One for each space of which anything changed; `removed` for one that is gone |
 | `shell.info`, `engine` | The commit of Core that the engine is of |
 
@@ -103,9 +104,10 @@ until the app ends (`LocalKeeper`). It is given no server, token or person, and 
 |---|---|
 | none, or `send` | The engine sends what it can. If something is left, `unsent`, and all is as it was. Where nothing can be sent now, the engine says only that (`offline`, `paused`), so the app asks it again without sending |
 | `export` | The files are saved first, then the copies are deleted. Closed without saving: `canceled`, and all is as it was. Nothing is written meanwhile |
-| `discard` | It is given up. This works with an engine that does not open too; what cannot be deleted now is deleted at a later start |
+| `discard` | What the person was shown is given up. If anything else is unsent, `unsent`: nothing is deleted, the engine stays open, the person stays signed in, and the page asks again with the list of now. The app does not try again by itself |
+| `discard` with `everything: true` | From a person who was told that nothing can be shown. Also deletes an account whose database is damaged. For this one call: nothing on the disk says that it was asked for |
 
-An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then. The same holds where the app cannot read who is signed in, as with a keystore that does not answer, and no engine is open: `unsent`, unless nobody has anything on this device. What `discard` leaves behind in that case stays, unseen, as it cannot be said whose it is.
+An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then, and with any word but `unsent` it lets the person out: the app closes the engine and tries once without it, and what cannot be deleted now is tried again at each start. All of these tries are `discard`, so none deletes what the person was not shown; what is left waits, unseen, until they sign in again. The same holds where the app cannot read who is signed in, as with a keystore that does not answer, and no engine is open: `unsent`, unless nobody has anything on this device. What `discard` leaves behind in that case stays, unseen, as it cannot be said whose it is.
 
 - **One archive,** `<space> <day> <time>.zip`, in the system's own window for saving (`ACTION_CREATE_DOCUMENT`), with a folder for each space. Not a folder of the person's choice: Android lets nobody choose Downloads itself for that, and many cloud services do not offer it.
 - **Looked at before anything is deleted:** the app reads the archive back and compares it with what it wrote. If that fails, or the system says that the document could not be written through to where it is kept, the document is deleted and the sign-out refused.

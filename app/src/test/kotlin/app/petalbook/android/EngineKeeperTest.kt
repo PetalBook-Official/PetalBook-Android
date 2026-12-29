@@ -82,9 +82,17 @@ class EngineKeeperTest {
 
     /** A file that cannot be deleted now. */
     private var isStuck = false
+    /** Whose list is not the one that they were shown, and whose database is damaged. */
+    private val unseen = mutableSetOf<String>()
+    private val damaged = mutableSetOf<String>()
+    /** What each was asked with, whether its engine was open or not. */
+    private val ways = mutableListOf<String>()
 
     private fun forgets(person: String, changes: Engine.Changes?) {
-        if ((disk[person] ?: 0) > 0 && changes != Engine.Changes.DISCARD && changes != Engine.Changes.EXPORT) throw Engine.Fault("unsent")
+        ways += "$changes"
+        if (person in damaged && changes != Engine.Changes.EVERYTHING) throw Engine.Fault("unsent")
+        val isGivenUp = changes in setOf(Engine.Changes.DISCARD, Engine.Changes.EXPORT, Engine.Changes.EVERYTHING)
+        if ((disk[person] ?: 0) > 0 && (!isGivenUp || person in unseen)) throw Engine.Fault("unsent")
         if (isStuck) throw Engine.Fault("failed")
         disk -= person
         log += "gone $person"
@@ -94,6 +102,7 @@ class EngineKeeperTest {
     private val maker = object : Engine.Maker {
         override fun open(person: String, isMetered: Boolean, token: (isFresh: Boolean) -> Engine.Token, changed: () -> Unit): Engine {
             assertTrue(engines.all { it.isClosed })
+            if (person in damaged) throw Engine.Fault("failed")
             disk.putIfAbsent(person, 0)
             log += "open $person"
             return FakeEngine(person, token, changed).also { engines += it }
@@ -301,6 +310,66 @@ class EngineKeeperTest {
         keeper.isThere(Who(Who.NOBODY))
         assertEquals(emptyMap<String, Int>(), disk)
         assertEquals(emptySet<String>(), kept.persons + kept.givenUp)
+    }
+
+    /** Something was written since the person saw the list. */
+    @Test fun whatThePersonWasNotShownIsNotDeleted() {
+        signIn("ann")
+        disk["ann"] = 2
+        unseen += "ann"
+        val before = did
+        for (n in 1..2) assertEquals("unsent", leaves(Engine.Changes.DISCARD))
+        assertEquals("asked once for each answer, and nothing by itself", listOf("DISCARD", "DISCARD"), ways)
+        assertEquals("the engine goes on", before to false, did to engines.last().isClosed)
+        assertEquals("ann /device/api/x", reads())
+        assertEquals(mapOf("ann" to 2) to emptySet<String>(), disk to kept.givenUp)
+        // They have seen it now.
+        unseen.clear()
+        assertEquals("ok", leaves(Engine.Changes.DISCARD))
+        assertEquals(emptyMap<String, Int>(), disk)
+    }
+
+    @Test fun noneOfItIsDeletedWithoutAnOpenEngineEither() {
+        kept.persons = setOf("ann")
+        disk["ann"] = 1
+        damaged += "ann"
+        signIn("ann")
+        ways.clear()
+        assertEquals("unsent", leaves(Engine.Changes.DISCARD))
+        assertEquals(listOf("DISCARD"), ways)
+        assertEquals(mapOf("ann" to 1) to emptySet<String>(), disk to kept.givenUp)
+    }
+
+    /** The engine fails, is closed, and only then it is found that something is not as it was shown. */
+    @Test fun anEngineThatFailsIsNotAWayAroundTheQuestion() {
+        signIn("ann")
+        disk["ann"] = 1
+        unseen += "ann"
+        engines.last().fails = "failed"
+        assertEquals("unsent", leaves(Engine.Changes.DISCARD))
+        assertEquals("there is one again", "ann /device/api/x", reads())
+        assertEquals(mapOf("ann" to 1) to emptySet<String>(), disk to kept.givenUp)
+        assertEquals(setOf("ann"), kept.persons)
+    }
+
+    @Test fun everythingIsSaidOnceAndNeverAgain() {
+        kept.persons = setOf("ann")
+        disk["ann"] = 1
+        damaged += "ann"
+        signIn("ann")
+        ways.clear()
+        isStuck = true
+        assertEquals("who gives everything up can always go", "ok", leaves(Engine.Changes.EVERYTHING))
+        assertEquals(listOf("EVERYTHING"), ways.take(1))
+        nobody()
+        keeper.left()
+        assertTrue("$ways", ways.size > 1 && ways.drop(1).all { it == "DISCARD" })
+        assertEquals(mapOf("ann" to 1), disk)
+        // Without the first failure nothing is left.
+        isStuck = false
+        signIn("ann")
+        assertEquals("ok", leaves(Engine.Changes.EVERYTHING))
+        assertEquals(emptyMap<String, Int>(), disk)
     }
 
     private fun writes(): String {

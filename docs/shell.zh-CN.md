@@ -98,6 +98,7 @@ App 自己做的部分；界面来自 Core。两者之间的约定是 Core
 | `reminders.set`、`reminders.settings`，事件 `nav.open`，仅在有两个位置时 | [提醒](#提醒) |
 | 事件 `insets` | [窗口边缘](#窗口边缘) |
 | 事件 `keyboard` | [键盘](#键盘) |
+| 事件 `keyboard.hardware` | [外接键盘](#外接键盘) |
 | `nav.layers`、`nav.back.state`、`nav.page`、`nav.back.done`，事件 `nav.back`、`nav.backing`、`nav.back.gone` | [返回](#返回) |
 
 没有列出 `statusbar.share`：页面一开始就占满整个窗口，系统栏的位置由网页视图告诉页面。也不需要
@@ -222,6 +223,12 @@ App 自己的脚本还用这个通道传几件约定之外的事：`document.sta
 
 系统给出的曲线是一个没有名字的函数。`Curve.of` 把它和 Android 使用的几条曲线比较，都不符合时写 `system`。这些逻辑都在
 `KeyboardMotion` 里，不涉及界面，并有单元测试。
+
+### 外接键盘
+
+接了实体键盘时，屏幕上不会弹出键盘。`keyboard.hardware` 向每个文档发送一次 `{present}`，之后每次变化时再发送。依据是系统自己的
+`Configuration`：带字母的键盘（`KEYBOARD_QWERTY`，音量键、遥控器和耳机不算），并且没有折叠或滑合起来（`hardKeyboardHidden`）。
+在配置变化时读取（不会重新加载页面），App 回到前台时也会再读一次（`DeskKeyboard`）。
 
 ## App 文字的语言
 

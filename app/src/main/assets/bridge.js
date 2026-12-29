@@ -8,6 +8,7 @@
   const handlers = new Map()
   let insets = null
   let keyboard = null
+  let hardware = null
   let last = 0
   // While a sign-in is open the app itself sends the few requests that belong to it, with a secret that the page does not get. A web
   // view does not show it what they carry, so that is handed over here: of these alone, and at no other time. The app looks again.
@@ -40,6 +41,7 @@
   const emit = (name, payload) => {
     if (name === 'insets') insets = payload
     if (name === 'keyboard') keyboard = payload
+    if (name === 'keyboard.hardware') hardware = payload
     for (const handler of [...(handlers.get(name) ?? [])]) handler(payload)
   }
   port.onmessage = ({ data }) => {
@@ -114,6 +116,7 @@
         const { began, ...there } = keyboard
         handler({ ...there, duration: 0 })
       }
+      if (name === 'keyboard.hardware' && hardware) handler(hardware)
       return () => void handlers.get(name).delete(handler)
     },
   }

@@ -64,6 +64,7 @@ With Core `66072cdc` and a debug package made with Gradle, on one emulator: Andr
 | The keyboard's motion, and the bar with it | [Below](#the-keyboards-motion) |
 | Turned, unfolded (841 × 701 dp), a low window (411 × 381 dp), another density, larger text, another language, light and dark | The same page, activity and process each time. Text 1.5 times as large is so in the page too |
 | A keyboard and a mouse plugged in and out (made up by the system's `uinput`) | The same page |
+| What the page hears of a keyboard (`keyboard.hardware`), Android 17 (emulator, its own keyboard taken away) | `false` at the start, then one word for each keyboard plugged in or out (`uinput`), also while the app was away; the last word again after a reload. A device with volume and headset keys only says nothing. The same page and activity |
 | Split screen, the settings below | The same page, 411 × 452 dp |
 | Back from a document, from "Me", from search and from the sheet for a new page | One step each. While the keyboard is up, the first back only puts the keyboard away; the next closes the sheet |
 | Back on home | The app goes to the background, and is on the same page when it is opened again |

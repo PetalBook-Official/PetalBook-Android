@@ -25,8 +25,8 @@ async function run(name, { takes, there = null, local = {}, session = {}, answer
 const answer = (body, ok = true) => ({ ok, json: async () => body })
 
 test('everything goes but text that was not sent', async () => {
-  const unsent = { 'pb.draft.u/s/p': '{"v":1}', 'pb.draft.u/s/q/t': 'not json', 'pb.draft2.u/s/p': '{}', 'pb.source.u/s/p': '{}', 'pb.source.old.u/s/p': '[]', 'pb.capture.u.s': 'a note', 'pb.template-draft.u': '{}', 'pb.todo-out.u': '[{}]', 'pb.note-sent.u.s': '{}' }
-  const rest = { 'pb.draft.u/s/r': '{"v":1,"confirmed":"3"}', 'pb.saved.u/s/p': '1', 'petalbook.lastAccount': '{}', 'pb.signedIn': 'u', 'pb.prefs.mirror': '{}', other: 'x' }
+  const unsent = { 'pb.draft.u/s/p': '{"v":1}', 'pb.draft.u/s/q/t': 'not json', 'pb.draft2.u/s/p': '{}', 'pb.source.u/s/p': '{}', 'pb.source.old.u/s/p': '[]', 'pb.capture.u.s': 'a note', 'pb.template-draft.u': '{}', 'pb.todo-out.u': '[{}]', 'pb.note-sent.u.s': '{}', 'pb.shared.a1': '{}', 'pb.shared.#made': '[]' }
+  const rest = { 'pb.draft.u/s/r': '{"v":1,"confirmed":"3"}', 'pb.saved.u/s/p': '1', 'petalbook.lastAccount': '{}', 'pb.signedIn': 'u', 'pb.prefs.mirror': '{}', 'pb.share-to.u': '{}', other: 'x' }
   const r = await run('signout.js', { local: { ...rest, ...unsent }, session: { a: '1' } })
   assert.deepEqual(r.local, Object.keys(unsent).sort())
   assert.equal(r.session, 0)

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the app may lend to another one: a new photo's place for the camera, and what was copied for the page. Choosing.kt -->
+<!-- What the app may lend to another one: a new photo's place for the camera, and what was copied for the page, and what the
+     system's sheet is to give away. Choosing.kt, Outgoing.kt -->
 <paths>
     <cache-path name="chosen" path="chosen/" />
+    <cache-path name="sent" path="sent/" />
 </paths>

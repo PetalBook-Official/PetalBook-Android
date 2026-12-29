@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
@@ -47,6 +48,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { look }
+    private val arrivals = Arrivals.of(activity)
+    private val outgoing = Outgoing.of(activity)
+    private val arrived = { sayWaiting() }
     private val message = Message(activity, root)
     private var menu: ChoiceMenu? = null
     /** The menu that was last made, which may still be on its way out. */
@@ -135,7 +139,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private val fade = Fade(kept.look)
     private var fades = false
     /** What is opened now is drawn with it; what stands goes over to it. */
-    private val look get() = fade.to
+    val look get() = fade.to
 
     init {
         root.addView(holder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -153,6 +157,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         downloads.begins = { sayDownload(R.string.download_begins, it) }
         downloads.changed = ::downloadsChanged
         downloads.ended = ::downloadEnded
+        arrivals.added = arrived
         paint(look)
         // The window's insets pass on to the web view as they came, the keyboard's too: it tells the page of them. Only what
         // the app keeps free itself is taken out. Of the keyboard the web view counts what is over it, by itself.
@@ -240,6 +245,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             choosing.pageGone()
         }
         questionGone()
+        if (arrivals.added === arrived) arrivals.added = {}
         signIn?.close()
         behind?.close()
         local?.seen(this, false)
@@ -289,6 +295,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         }
         behind?.seen(seen)
         local?.seen(this, seen)
+        if (seen) {
+            sayWaiting()
+            outgoing.sweepOld()
+        }
         // Android may have lost the alarm, as when the app was stopped by hand, or notices be allowed now.
         if (seen) reminders?.look()
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
@@ -437,6 +447,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** Also of a sign-out that the page made itself, or that an earlier start was ended in. */
     private fun signedOut() {
+        outgoing.clear()
         reminders?.clear(Place.ACCOUNT)
         forgetting.signedOut()
     }
@@ -521,11 +532,45 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private fun lend(one: Download, intent: Intent) {
         val file = one.file?.let(Uri::parse)?.takeIf { Saved.name(activity.contentResolver, it) != null } ?: return say(R.string.file_moved)
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).clipData = ClipData.newRawUri(null, file)
-        if (intent.action == Intent.ACTION_SEND) start(Intent.createChooser(intent.setType(one.type).putExtra(Intent.EXTRA_STREAM, file), null))
+        if (intent.action == Intent.ACTION_SEND) start(outgoing.chooser(intent.setType(one.type).putExtra(Intent.EXTRA_STREAM, file)))
         else if (!start(intent.setDataAndType(file, one.type))) say(R.string.no_app)
     }
 
     private fun say(words: Int) = Toast.makeText(activity, activity.words.getText(words), Toast.LENGTH_LONG).show()
+
+    // ---- Sharing
+
+    /** `share.waiting`: a hint, so that the page asks. */
+    private fun sayWaiting() = arrivals.count { if (it > 0 && !isClosed) bridge.send("share.waiting", mapOf("count" to it)) }
+
+    /** `share.open`: once the system's sheet is open. */
+    private fun share(call: Call.ShareOpen): Bridge.Later {
+        if (!isSeen) throw Refusal.denied()
+        val later = Bridge.Later()
+        val asks = bridge.document
+        // One at a time: the page stands ready for it until the answer.
+        val shown = if (call.pdf == null) null else page.view?.takeIf { Pdf.isHere && !isPrinting } ?: throw Refusal.failed()
+        val opens = { result: Result<Intent> -> main {
+            if (shown != null) {
+                isPrinting = false
+                shown.setBackgroundColor(look.ground)
+            }
+            result.fold({
+                // Fetching takes a while: not over another page, nor over another app.
+                if (bridge.document !== asks || page.isClearing) later.refuse(Refusal.failed())
+                else if (!isSeen) later.refuse(Refusal.denied())
+                else if (start(it)) later.answer(null) else later.refuse(Refusal.failed())
+            }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
+        } }
+        if (shown == null) outgoing.sheet(place, call, opens) else {
+            isPrinting = true
+            // What the print layout leaves open, the margins of the paper, shows what is behind the page: white, in the dark too.
+            shown.setBackgroundColor(Color.WHITE)
+            outgoing.pdf(shown, call, opens)
+        }
+        return later
+    }
+    private var isPrinting = false
 
     // ---- The menu of an entry of the bar
 
@@ -689,10 +734,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             }
             Call.AskDownloads -> return DownloadsState.of(downloads.list).also { saidDownloads = it }.toMap()
             Call.ShowDownloads -> if (isSeen) showDownloads() else throw Refusal.denied()
-            is Call.Share -> {
-                if (!isSeen) throw Refusal.denied()
-                val words = listOfNotNull(call.text, call.url).joinToString("\n")
-                if (!start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null))) throw Refusal.failed()
+            is Call.ShareOpen -> return share(call)
+            Call.ShareList -> return Bridge.Later().also { later ->
+                arrivals.list(place) { result -> main { result.fold({ later.answer(mapOf("items" to it)) }, { later.refuse(Refusal.failed()) }) } }
+            }
+            is Call.ShareDone -> return Bridge.Later().also { later ->
+                arrivals.done(call.id) { result -> main { result.fold({ later.answer(null) }, { later.refuse(Refusal.failed()) }) } }
             }
             is Call.Fetch -> files().fetch(call.url, call.name)
             is Call.FileBegins -> return files().begin(call.name, call.type, call.size)

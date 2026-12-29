@@ -252,6 +252,47 @@ The same server and accounts, Android 17 with WebView 149 and Android 11 with We
 | The session ended on the server; then somebody else signs in | The list stays; then it is empty |
 | The message, the list and "Reading the file…", light and dark (dark on Android 17 only); on Android 17 also text at 200%, on its side, unfolded (841 × 701 dp) and with the edit bar | As drawn: nothing is cut off, and the bar, the edit bar and the system's bar stay free |
 
+### Sharing
+
+On emulators: Android 17 (image `android-37.2`, its own web view) and Android 11 with WebView 147, the same on both unless said otherwise. `tools/files-app` was the other
+app (`.Send`). The tables from "To PetalBook" and "From PetalBook" are of the native part alone: Core's web had no part for what is received then, so the calls of the
+bridge were made directly. "The box" is with the page that saves it, on Android 17 with a tall display cutout, against PetalBook's own server on the same computer.
+
+| To PetalBook | Result |
+|---|---|
+| A title, a text and two files; then `share.done` | Listed once, the files whole at `/device/share/…`, a third one 404; deleted with the item |
+| Our own provider, also with a user in the address; a file of ours as `file:`; a provider that does not exist | Not taken, nothing left, a message |
+| A file that breaks off, or ends early | Not taken, nothing left |
+| A size said wrongly or not at all, a name with `../`, no name | Whole, with a cleaned name |
+| 101 MB; a stream without an end; 21 files (Android 17) | Refused, nothing left; 20 taken and one noted as too many |
+| A file that does not come: "Cancel" (Android 17) | Nothing left |
+| Turned, the theme changed, the app's process ended and opened again from the recent apps | Still one item |
+| Back after sharing, with the app closed before and with it running | The app that shared |
+
+| From PetalBook | Result |
+|---|---|
+| `share.open` with a title and an address | The system's sheet, without PetalBook in it |
+| A file of a space; the export of one page as Markdown and HTML; a file that is not there (Android 17, signed in) | Shared whole; `gone` |
+| The page shown as a PDF, 150 lines, the app dark, region US | US Letter, 4 pages, every line, black on white with white margins |
+| A page of a space as a PDF, the app dark (Android 17) | Its print layout, light |
+
+| The box, and saving | Result |
+|---|---|
+| Text with an address, shared while signed out; then signed in | The sign-in page says that it is kept; after the introduction the box opens; saved to the inbox as it was |
+| A link with a title; a picture; three files; twenty files | A link with its title; the picture is shown small in the box; each file is one item of the drop area |
+| A file of 105 MB; the same with a text | Refused with a message, nothing left; the box names it and keeps the text |
+| "Not now", then from the row on Home | Nothing is lost; the box opens again and saves |
+| The app ended after the item was taken; cold start by a share, the process ended, opened from the recent apps | Still one item |
+| The app ended while the drop area had the file, or the server the page, and no answer had come | Looked up at the next start: exactly one copy |
+| Offline (airplane mode), Save; then online | "Waiting for a connection"; sent by itself, once |
+| Turned, and the theme changed | Not taken twice |
+| Sign-out with two items waiting: keep; signed in again; sign-out: delete | Asked, and both named; hidden while signed out, there after the sign-in; then deleted with their journals |
+| The box with a long text, with twenty files, and with the keyboard | Below the cutout (top edge at 394 px or lower, the cutout ends at 126), the buttons above the keyboard; light and dark |
+
+Not tried on a device or emulator: A4, what another person sees (unit tests), the sessions of the page's own, a sign-out or an end of the app
+while something is copied, the preview picture of a link (unit tests), a stream that stalls for 30 seconds (unit tests), the sheet with
+the interface's own dialog, saving into a folder, the place without an account, Android 11 with the box, a phone of any maker.
+
 ### The build for testers
 
 Android 11 with WebView 147. Without an address the build stops. Installed: "PetalBook 测试版", the icon with the band, version `0.1.0-test`; Android refuses `run-as`.

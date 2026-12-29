@@ -22,6 +22,7 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <activity android:name=".Send" android:exported="true" />
         <provider android:name=".Store" android:authorities="app.petalbook.checks.files" android:exported="true" android:grantUriPermissions="true" />
     </application>
 </manifest>

@@ -34,6 +34,8 @@ class MainActivity : Activity() {
         // Not again for a window that comes back, or from the list of recent apps.
         if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = SystemNotices.target(this, intent)
         tapped?.let { Places(this).last = it.first }
+        Arrivals.of(this).window = arriving
+        if (Receiving.isNew(intent.action, intent.flags, state != null)) take(intent)
         place = Places(this).last
         root = FrameLayout(this)
         setContentView(root)
@@ -51,6 +53,14 @@ class MainActivity : Activity() {
         val before = lastNonConfigurationInstance as? Boolean
         if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start() }.also(::cover)
         else start()
+    }
+
+    private val arriving by lazy { Arriving(this) { shell?.look ?: KeptLook(this, place).look } }
+
+    /** Another app shares something with this one. */
+    private fun take(intent: Intent) {
+        // The window takes any intent that names it, so this holds also where the sheets do not offer the app.
+        if (BuildConfig.TAKES_SHARED) Arrivals.of(this).take(intent)
     }
 
     private fun cover(view: View) = addContentView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -78,7 +88,7 @@ class MainActivity : Activity() {
             if (isDestroyed) return@prepare
             // The page begins where the notice leads.
             val to = tapped?.takeIf { it.first == place }?.second?.also { tapped = null }
-            show(to ?: Dev.path(intent))
+            show(to ?: Dev.path(intent).takeUnless { Receiving.isShare(intent.action) })
         }
     }
 
@@ -172,6 +182,8 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Each one that comes to a window that is there is new.
+        if (Receiving.isShare(intent.action)) return take(intent)
         // Coming back from the home screen is no new start.
         Dev.path(intent)?.let { shell?.open(null, it) }
         tapped = SystemNotices.target(this, intent) ?: return
@@ -210,6 +222,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (Arrivals.of(this).window === arriving) Arrivals.of(this).window = null
+        arriving.drop()
         shell?.close()
         shell = null
         super.onDestroy()

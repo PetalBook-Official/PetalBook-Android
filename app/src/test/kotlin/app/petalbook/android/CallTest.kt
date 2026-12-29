@@ -57,12 +57,52 @@ class CallTest {
         assertEquals("denied", refused("back.missed"))
     }
 
-    @Test fun whatIsShared() {
-        assertEquals(Call.Share("a note", "https://a.test/x"), read("share.send", "text" to "a note", "url" to "https://a.test/x"))
-        assertEquals(Call.Share(null, "https://a.test/x"), read("share.send", "text" to " ", "url" to "https://a.test/x"))
-        assertEquals("denied", refused("share.send"))
-        for (wrong in listOf("url" to "javascript:alert(1)", "url" to "file:///data/x", "url" to "content://x", "url" to "https://a b", "url" to 1, "text" to 1, "text" to "x".repeat(50_001)))
-            assertEquals("denied", refused("share.send", wrong))
+    private val at = "at" to mapOf("x" to 1, "y" to 2.5, "width" to 32, "height" to 32)
+    private fun sheet(vararg payload: Pair<String, Any?>) = read("share.open", at, *payload) as Call.ShareOpen
+    private fun notOpened(vararg payload: Pair<String, Any?>) = assertEquals(payload.toList().toString().take(200), "denied", refused("share.open", at, *payload))
+
+    @Test fun whatIsSent() {
+        assertEquals(Call.ShareOpen("T", "a note", "https://a.test/x", emptyList()), sheet("title" to "T", "text" to "a note", "url" to "https://a.test/x"))
+        assertEquals(Call.ShareOpen(null, null, "https://a.test/x", emptyList()), sheet("text" to " ", "url" to "https://a.test/x"))
+        val file = mapOf("path" to "/api/spaces/s/files/a.pdf", "name" to "a.pdf")
+        assertEquals(listOf(SharedOut("/api/spaces/s/files/a.pdf", "a.pdf")), sheet("files" to listOf(file)).files)
+        notOpened()
+        assertEquals("what was pressed has to be said", "denied", refused("share.open", "text" to "x"))
+        for (wrong in listOf("url" to "javascript:alert(1)", "url" to "file:///data/x", "url" to "content://x", "url" to "https://a b", "url" to 1, "text" to 1, "text" to "x".repeat(50_001), "title" to "x".repeat(301), "title" to 1))
+            notOpened("text" to "words", wrong)
+        notOpened("files" to emptyList<Any>())
+        notOpened("files" to List(21) { file })
+        notOpened("files" to listOf(file), "text" to "both")
+        notOpened("files" to listOf(file + ("path" to "/api/session")))
+        notOpened("files" to listOf(file - "name"))
+        notOpened("files" to "a.pdf")
+        assertEquals("the older word is gone", "unsupported", refused("share.send", "text" to "x"))
+    }
+
+    @Test fun aPageIsSentAsAPdfByItselfAndUnderAPlainName() {
+        fun pdf(name: Any?) = arrayOf<Pair<String, Any?>>("pdf" to mapOf("name" to name))
+        assertEquals("会议.pdf", sheet("title" to "T", *pdf("会议.pdf")).pdf)
+        for (wrong in listOf(null, 1, "", ".pdf", "a", "a.PDF.exe", "a/b.pdf", "a\\b.pdf", "a\n.pdf", "长".repeat(66) + ".pdf")) notOpened(*pdf(wrong))
+        notOpened("text" to "both", *pdf("a.pdf"))
+        notOpened("files" to listOf(mapOf("path" to "/api/spaces/s/files/a", "name" to "a")), *pdf("a.pdf"))
+        notOpened("pdf" to "a.pdf")
+        for (place in Place.entries) {
+            assertTrue("share.open.pdf" in Call.listed(place, hasBar = true, hasEngine = false, hasPlaces = false, hasPdf = true))
+            assertTrue("where it cannot be made", "share.open.pdf" !in Call.listed(place, hasBar = true, hasEngine = false, hasPlaces = false))
+        }
+        assertEquals("an ability, not a call", "unsupported", refused("share.open.pdf"))
+    }
+
+    @Test fun whatWaitsIsAskedFor() {
+        assertEquals(Call.ShareList, read("share.list"))
+        assertEquals(Call.ShareDone("0a-1"), read("share.done", "id" to "0a-1"))
+        for (wrong in listOf(null, 1, "", "../x", "A", "x".repeat(65))) assertEquals("denied", refused("share.done", "id" to wrong))
+        for (place in Place.entries) for (engine in listOf(false, true)) {
+            val calls = Call.listed(place, hasBar = true, hasEngine = engine, hasPlaces = engine)
+            assertTrue(calls.containsAll(listOf("share.open", "share.list", "share.done")))
+            assertTrue("share.send" !in calls && "share.targets" !in calls)
+            assertTrue("share.waiting" in Call.listedEvents(place, engine, engine))
+        }
     }
 
     @Test fun filesAreChecked() {

@@ -36,6 +36,16 @@
     <string name="not_saved">The file could not be saved</string>
     <string name="reminders">Reminders</string>
     <string name="reminder">Reminder</string>
+    <string name="shared_unreadable">“%1$s” could not be read from the other app.</string>
+    <string name="shared_too_large">“%1$s” is larger than %2$s and cannot be saved.</string>
+    <plurals name="shared_too_many">
+        <item quantity="one">At most %1$d file can be shared at a time.</item>
+        <item quantity="other">At most %1$d files can be shared at a time.</item>
+    </plurals>
+    <string name="shared_text_too_long">This text is too long to be saved.</string>
+    <string name="shared_device_full">There is not enough space on this device.</string>
+    <string name="shared_outbox_full">Too much is waiting to be saved. Open PetalBook first.</string>
+    <string name="shared_interrupted">The shared content was not saved. Please share it again.</string>
     <plurals name="unread">
         <item quantity="one">%1$s, %2$d unread</item>
         <item quantity="other">%1$s, %2$d unread</item>

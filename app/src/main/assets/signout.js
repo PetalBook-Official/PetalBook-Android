@@ -4,10 +4,10 @@
 // it to its owner alone; it asks before a sign-out only about what it cannot keep.
 (() => {
   // Where the web keeps text that was typed and not sent: a page, its source, a quick note and what it went out with, a template,
-  // what was done to to-dos.
+  // what was done to to-dos, and what was done with what another app shared.
   // A draft that the server has confirmed says so.
   const isUnsent = (key, value) => {
-    if (/^pb\.(source|capture|template-draft|todo-out|note-sent)\./.test(key)) return true
+    if (/^pb\.(source|capture|template-draft|todo-out|note-sent|shared)\./.test(key)) return true
     if (!/^pb\.draft\d*\./.test(key)) return false
     try {
       return typeof JSON.parse(value).confirmed !== 'string'

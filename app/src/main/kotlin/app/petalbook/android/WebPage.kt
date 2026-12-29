@@ -57,7 +57,8 @@ class WebPage(
         elsewhere.sends(method, path, SystemClock.elapsedRealtime())
         signIn?.sends(method, path)
     }, { method, path, headers -> if (place == Place.LOCAL) local?.answer(method, path, headers, ofAccount = false) else signIn?.keeper?.answer(method, path, headers) },
-        { method, path, headers -> local?.answer(method, path, headers, ofAccount = true) })
+        { method, path, headers -> local?.answer(method, path, headers, ofAccount = true) },
+        { id, n -> Arrivals.of(activity).file(id, n) })
     private val reopening = Reopening(origin.text)
     private var waits = false
     private var asked: WebView? = null

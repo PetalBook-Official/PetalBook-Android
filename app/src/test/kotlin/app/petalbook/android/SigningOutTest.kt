@@ -262,4 +262,57 @@ class SigningOutTest {
         out.asked("b", 100_000)
         assertFalse("is not carried over", disk.state.deletes)
     }
+
+    private val ann = Who("d1", "u1")
+
+    @Test fun whoseItemsGoIsKnownUntilTheyAreGone() {
+        out.begins("a", SigningOut.Takes.ALL, ann)
+        // The app is ended here.
+        SigningOut(disk).run {
+            assertEquals(ann, forgets)
+            cleared()
+            assertEquals(ann, forgets)
+            forgotten()
+            assertNull(forgets)
+        }
+        out.begins("a", SigningOut.Takes.ALL, ann)
+        out.givesUp()
+        assertNull("they are still signed in", out.forgets)
+    }
+
+    @Test fun aSignOutThatKeepsNamesNobody() {
+        for (takes in listOf(SigningOut.Takes.NOTHING, SigningOut.Takes.ALL_BUT_TEXTS)) {
+            out.wants(takes, discards = true, who = ann)
+            out.goesOn("a")
+            assertNull(out.forgets)
+            out.begins("a", takes, ann)
+            assertNull(out.forgets)
+        }
+        out.asked("a", 0, deletes = false, who = ann)
+        out.sees(null, 1)
+        assertNull(out.forgets)
+    }
+
+    @Test fun oneThatWasOnlyAskedForNamesThemOnceItGoesOn() {
+        out.wants(SigningOut.Takes.ALL, discards = true, who = ann)
+        assertNull("it may be refused", out.forgets)
+        SigningOut(Disk(disk.state)).run {
+            goesOn("a")
+            assertEquals(ann, forgets)
+        }
+        out.isRefused()
+        assertNull(out.forgets)
+    }
+
+    @Test fun theItemsOfADeletedAccountGo() {
+        out.asked("a", 0, deletes = true, who = ann)
+        assertNull("the server has not said so yet", out.forgets)
+        out.sees(null, 1)
+        assertEquals(ann, out.forgets)
+        out.forgotten()
+        out.asked("a", 0, deletes = true, who = ann)
+        out.sees("a", SigningOut.LONGEST_DELETION)
+        assertFalse(out.heard(isOver = false, why = false))
+        assertNull("it was refused", out.forgets)
+    }
 }

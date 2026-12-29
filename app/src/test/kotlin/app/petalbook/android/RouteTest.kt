@@ -93,4 +93,11 @@ class RouteTest {
         for ((method, path) in listOf("POST" to "/device/local/api/handover/u1", "PUT" to "/device/local/api/handover/", "PUT" to "/device/local/api/handover/a/b", "PUT" to "/device/local/api/handover/a?x", "PUT" to "/device/local/api/spaces/s", "PUT" to "/device/api/handover/u1"))
             assertFalse("$method $path", Route.isHandover(method, path))
     }
+
+    @Test fun aSharedFileIsAskedForByItsItemAndNumberAlone() {
+        assertEquals(Route.Shared("0a-1", 0), Route.of("/device/share/0a-1/0"))
+        assertEquals(Route.Shared("0a-1", 19), Route.of("/device/share/0a-1/19"))
+        for (path in listOf("/device/share/0a-1", "/device/share/0a-1/0/x", "/device/share/0a-1/-1", "/device/share/0a-1/01", "/device/share/../0", "/device/share/A/0", "/device/share//0a-1/0", "/device/share/0a-1/item.json", "/device/share/0a-1/100"))
+            assertEquals(path, Route.Nothing, Route.of(path))
+    }
 }

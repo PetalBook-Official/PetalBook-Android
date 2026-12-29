@@ -115,6 +115,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `reminders.set`, `reminders.settings`, event `nav.open`, only where there are two places | [Reminders](#reminders) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
 | event `keyboard` | [The keyboard](#the-keyboard) |
+| event `keyboard.hardware` | [A keyboard on the desk](#a-keyboard-on-the-desk) |
 | `nav.layers`, `nav.back.state`, `nav.page`, `nav.back.done`, events `nav.back`, `nav.backing`, `nav.back.gone` | [Back](#back) |
 
 `statusbar.share` is not listed: the page has the whole window from the start, and the web view tells it of the system's
@@ -259,6 +260,13 @@ it counts as none (`isKeyboard`), for the app, the page and the web view.
 
 The system gives its curve as a function without a name. `Curve.of` compares it with those that Android uses, and says
 `system` where none fits. `KeyboardMotion` has all of this without a view, and its tests.
+
+### A keyboard on the desk
+
+With one connected, none comes on the screen. `keyboard.hardware` says `{present}` to each document once, and again on each
+change. It is the system's own `Configuration`: a keyboard with letters (`KEYBOARD_QWERTY`, which leaves out volume keys, a
+remote and a headset) that is not folded or slid away (`hardKeyboardHidden`). It is read when the configuration changes, which
+loads no page, and when the app comes to the front (`DeskKeyboard`).
 
 ## The language of the app's words
 

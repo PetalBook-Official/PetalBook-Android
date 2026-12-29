@@ -121,7 +121,7 @@ sealed interface Call {
         /** Not called: listed where `share.open` takes `pdf`. */
         const val PDF = "share.open.pdf"
         val eventsOfEngine = listOf("copies.changed")
-        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "downloads.changed", "account.changed", "app.state", "share.waiting")
+        val events = listOf("nav.select", "insets", "nav.back", "nav.backing", "nav.back.gone", "keyboard", "keyboard.hardware", "downloads.changed", "account.changed", "app.state", "share.waiting")
 
         /** Only where there is more than one place, and then in each. */
         val ofPlaces = listOf("places.list", "places.open", "reminders.set", "reminders.settings")

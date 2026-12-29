@@ -107,6 +107,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     private val motion = KeyboardMotion(Ticker(root)::after) { bridge.send("keyboard", said(it)) }
 
+    private val desk = DeskKeyboard { bridge.send("keyboard.hardware", mapOf("present" to it)) }
+    private fun lookForDeskKeyboard() = activity.resources.configuration.run { desk.look(keyboard, hardKeyboardHidden) }
+
     private fun said(move: KeyboardMove) = listOfNotNull(
         "height" to (move.height / activity.resources.displayMetrics.density).roundToInt(),
         "duration" to move.duration,
@@ -289,6 +292,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         isSeen = seen
         page.isSeen = seen
         bridge.send("app.state", mapOf("active" to seen))
+        // One may have come or gone meanwhile.
+        if (seen) lookForDeskKeyboard()
         signIn?.run {
             keeper?.seen(this, seen)
             if (seen) this.seen() else left()
@@ -330,6 +335,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** The window was turned, split or folded, or the system's look, language or text size changed. The page stays. */
     fun configured() {
+        lookForDeskKeyboard()
         sheet?.close(atOnce = true)
         resized()
         if (scale != scaleNow()) {
@@ -729,6 +735,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             Call.Starts -> {
                 documentStarts()
                 signIn?.documentStarts()
+                desk.documentStarts()
+                lookForDeskKeyboard()
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }

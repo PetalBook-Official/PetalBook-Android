@@ -46,7 +46,7 @@ class SharedBoxTest {
     }
 
     private fun shared(vararg files: SharedBox.Source, text: String? = null) = SharedBox.Shared(text = text, files = files.toList())
-    private fun put(shared: SharedBox.Shared, who: Who? = ann, box: SharedBox = box(), isCanceled: () -> Boolean = { false }) = box.put(shared, who, isCanceled)
+    private fun put(shared: SharedBox.Shared, who: Who? = ann, box: SharedBox = box(), isCanceled: () -> Boolean = { false }) = box.put(shared, box.comes { who }, isCanceled)
     private fun kept(outcome: SharedBox.Outcome) = outcome as SharedBox.Outcome.Kept
     private fun nothing(outcome: SharedBox.Outcome) = (outcome as SharedBox.Outcome.Nothing).why
     private fun items(who: Who? = ann) = box().list(who, claims = false)
@@ -170,7 +170,7 @@ class SharedBoxTest {
         val still = object : InputStream() {
             override fun read(): Int { arrived.countDown(); stuck.await(); throw IOException("ended") }
         }
-        val copying = thread { SharedBox(folder, { free }, codec, small.copy(stall = 60_000, whole = 60_000)) { time++ }.put(shared(file(name = "a"), file(stream = { still })), ann) { false } }
+        val copying = thread { SharedBox(folder, { free }, codec, small.copy(stall = 60_000, whole = 60_000)) { time++ }.run { put(shared(file(name = "a"), file(stream = { still })), comes { ann }) { false } } }
         arrived.await()
         assertTrue(folder.list()!!.single().startsWith("tmp-"))
         assertEquals(emptyList<Any>(), items())
@@ -236,5 +236,114 @@ class SharedBoxTest {
         assertEquals(listOf("nobody", "bob"), items(bob).map { it["text"] })
         box().forget(nobody)
         assertEquals(2, items(bob).size)
+    }
+
+    // ---- Whose it is
+
+    @Test fun twoSessionsOfThePagesOwnAreTwoPersons() {
+        val annsOwn = Who(Who.ownOf("a"))
+        val bobsOwn = Who(Who.ownOf("b"), "u2")
+        val id = kept(put(shared(text = "ann's"), annsOwn)).id
+        assertEquals(emptyList<Any>(), box().list(bobsOwn, claims = true))
+        box().forget(bobsOwn)
+        // The server has said who she is, so another session of hers finds it too.
+        assertEquals(1, items(annsOwn.copy(user = "u1")).size)
+        assertEquals(listOf(id), items(Who(Who.ownOf("c"), "u1")).map { it["id"] })
+        assertEquals("and that one alone, before anybody has asked", 1, items(Who(Who.ownOf("c"))).size)
+    }
+
+    @Test fun onlyWhatThePersonCanSeeCounts() {
+        repeat(3) { kept(put(shared(text = "$it"), ann)) }
+        kept(put(shared(file(900), file(900)), bob))
+        assertEquals("by its size", SharedBox.Why.OUTBOX_FULL, nothing(put(shared(file(900), file(900)), bob)))
+        kept(put(shared(text = "early"), nobody))
+        kept(put(shared(text = "2"), bob))
+        assertEquals("what is nobody's they can clear", SharedBox.Why.OUTBOX_FULL, nothing(put(shared(text = "3"), bob)))
+    }
+
+    @Test fun whoeverTheServerRefusedStillOwnsWhatTheyShare() {
+        val refused = ann.copy(isRefused = true)
+        kept(put(shared(text = "ann's"), refused))
+        assertEquals(emptyList<Any>(), items(refused))
+        assertEquals(emptyList<Any>(), box().list(bob, claims = true))
+        assertEquals(1, items(ann).size)
+        box().forget(refused)
+        assertEquals("their sign-out that deletes holds too", emptyList<Any>(), items(ann))
+    }
+
+    @Test fun whatIsOfSomebodyUnknownIsNobodys() {
+        put(shared(text = "1"), null)
+        put(shared(text = "2"), Who(Who.UNKNOWN))
+        for (one in listOf(ann, bob, nobody, null, Who(Who.UNKNOWN))) {
+            assertEquals("$one", emptyList<Any>(), box().list(one, claims = true))
+            one?.let(box()::forget)
+        }
+        assertEquals(2, folder.list()!!.size)
+    }
+
+    @Test fun whoeverHasTheSameSessionLaterIsTheOneWhoCouldNotBeNamed() {
+        val unnamed = Who(Who.ofSession("s"), session = "s")
+        put(shared(text = "ann's"), unnamed)
+        put(shared(text = "early"), nobody)
+        assertEquals("one without a name claims nothing", 2, box().list(unnamed, claims = true).size)
+        assertEquals(listOf("early"), items(bob.copy(session = "t")).map { it["text"] })
+        assertEquals(2, items(ann.copy(session = "s")).size)
+        assertEquals("from then on by their device", 2, items(ann.copy(session = "s2")).size)
+    }
+
+    // ---- A sign-out while it is copied
+
+    /** What becomes of a copy of Ann's during which [work] is done. */
+    private fun during(owner: Who?, work: (SharedBox) -> Unit): SharedBox.Outcome {
+        val box = box()
+        val slow = object : InputStream() {
+            var given = false
+            override fun read(): Int {
+                if (!given) work(box)
+                return if (given) -1 else 1.also { given = true }
+            }
+            override fun read(b: ByteArray, off: Int, len: Int) = read().let { if (it < 0) it else 1 }
+        }
+        return put(shared(file(stream = { slow })), owner, box)
+    }
+
+    @Test fun aCopyIsNotPutInPlaceAfterItsPersonSignedOutAndGaveUpAll() {
+        assertEquals(SharedBox.Why.INTERRUPTED, nothing(during(ann) { it.forget(ann) }))
+        assertEquals(emptyList<String>(), folder.list()!!.toList())
+        kept(during(ann) { it.forget(bob) })
+        assertEquals(1, items(ann).size)
+        kept(during(nobody) { it.forget(ann) })
+        assertEquals("what is nobody's stays", 1, items(ann).size)
+    }
+
+    @Test fun oneThatWaitsForItsTurnIsOfWhoWasThereAsItCame() {
+        val box = box()
+        val coming = box.comes { ann }
+        box.forget(ann)
+        assertEquals(SharedBox.Why.INTERRUPTED, nothing(box.put(shared(text = "a"), coming) { false }))
+        assertEquals(emptyList<String>(), folder.list()!!.toList())
+    }
+
+    // ---- Cut short by the end of the app
+
+    @Test fun aCopyThatWasCutShortIsToldOnceAndADeletionNever() {
+        assertEquals(false, box().clean())
+        File(folder, "tmp-1").mkdir()
+        assertEquals(true, box().clean())
+        assertEquals(false, box().clean())
+        File(folder, "gone-1").mkdir()
+        assertEquals(emptyList<Any>(), items())
+        assertEquals(false, box().clean())
+        assertEquals(emptyList<String>(), folder.list()!!.toList())
+    }
+
+    @Test fun whatIsBeingDeletedHasANameOfItsOwn() {
+        val id = kept(put(shared(text = "a"))).id
+        // So that nothing in it can be deleted, as if the app were ended in the middle.
+        File(folder, id).setWritable(false)
+        box().done(id, ann)
+        assertEquals(listOf("gone-$id"), folder.list()!!.toList())
+        assertEquals("no copy was cut short", false, box().clean())
+        File(folder, "gone-$id").setWritable(true)
     }
 }

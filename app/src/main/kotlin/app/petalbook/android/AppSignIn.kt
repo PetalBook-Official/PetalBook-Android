@@ -111,6 +111,36 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
     /** Not on the main thread: it reads the credential. */
     fun whoIsThere() = synchronized(account.lock) { who() }
 
+    /**
+     * Who may see what was shared with them. Unlike [whoIsThere] it tells one session of the page's own from another, and somebody whose
+     * credential cannot be read from nobody. Null: a sign-in is not finished, and the page may be anybody's. Not on the main thread.
+     */
+    fun person(): Who? = synchronized(account.lock) { if (isBetween) null else holder(jar.session) }
+
+    /** Whose it is what is shared now. In a sign-in that is not finished: of who was signed in before it, and still is if it is given up. */
+    fun owner(): Who = synchronized(account.lock) { if (isBetween) former?.let(::ownOf) ?: holder(null) else holder(jar.session) }
+
+    /** [session]: the page's, where it is not of a sign-in. */
+    private fun holder(session: String?): Who {
+        if (session != null && session == ownSession()) return ownOf(session)
+        val mark = SigningOut.markOf(session)
+        val unnamed = Who(mark?.let(Who::ofSession) ?: Who.UNKNOWN, session = mark)
+        val held = try { account.held() } catch (_: IOException) { return unnamed }
+        if (held.isLost) return unnamed
+        // Ended by the server, they are still the last who was here: they did not sign out.
+        val isEnded = held.refresh == null
+        if (isEnded && (held.user == null && held.ended == null || held.ended?.reason == DELETED)) return Who(Who.NOBODY)
+        return Who(held.device ?: return unnamed, held.user, turn = account.turn, isRefused = isEnded || refusedIn == account.turn, session = mark)
+    }
+
+    private fun ownOf(session: String) = SigningOut.markOf(session).let { mark -> Who(Who.ownOf(mark), noted?.takeIf { it.mark == mark }?.user, session = mark) }
+
+    /** Whose account is no more, as the server said when it ended their sign-in here. Not on the main thread. */
+    fun deleted(): Who? {
+        val held = try { account.held() } catch (_: IOException) { return null }
+        return if (held.refresh == null && held.ended?.reason == DELETED) Who(held.device ?: Who.UNKNOWN, held.user) else null
+    }
+
     /** Says who is there. Not on the main thread: it reads the credential. */
     fun tellWho() = synchronized(account.lock) { tell(who()) }
 
@@ -267,20 +297,23 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         return account.turn == turn
     }
 
-    private var noted: String? = null
+    /** The page's own session that the server was asked about, and whose it is. */
+    private class Noted(val mark: String?, val user: String?)
+    @Volatile private var noted: Noted? = null
 
     /** Remembers who the page's own session is of, so that what they have stored goes when somebody else signs in to the app. */
     fun noteOwn() {
         val session = ownSession() ?: return
         val mark = SigningOut.markOf(session)
-        if (mark == noted) return
+        if (mark == noted?.mark) return
         try {
             // At once: later the session may be over, and nobody can say it any more.
             account.owned(null)
             val answer = server.send("GET", "/api/session", mapOf("Cookie" to "${Cookie.SESSION}=$session"))
             if (answer.status != 200) return
-            ((answer.json?.get("user") as? Map<*, *>)?.get("id") as? String)?.let(account::owned)
-            noted = mark
+            val user = (answer.json?.get("user") as? Map<*, *>)?.get("id") as? String
+            user?.let(account::owned)
+            noted = Noted(mark, user)
         } catch (_: IOException) {}
     }
 
@@ -557,6 +590,7 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         const val BODY = "PetalBook-Body"
         /** What the page knows an answer of the API by. Any other says nothing to it, and it would not know whether something was made. */
         private const val API = "PetalBook-API"
+        private const val DELETED = "account_deleted"
         private const val HOUR = 3_600_000L
         private const val DAY = 86_400L
 

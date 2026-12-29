@@ -86,4 +86,23 @@ class ReceivingTest {
         val source = File("src/main/kotlin/app/petalbook/android/Arrivals.kt").readText()
         assertTrue("File(context.noBackupFilesDir, \"shared\")" in source)
     }
+
+    @Test fun thePictureOfALinkIsNoFile() {
+        fun files(type: String?, text: Any?, stream: List<String> = emptyList()) = Receiving.addresses(stream, listOf("clip", "clip"), type, text)
+        assertEquals(emptyList<String>(), files("text/plain", "https://a.test"))
+        assertEquals(emptyList<String>(), files("Text/HTML", StringBuilder("x")))
+        assertEquals("too long is a text all the same", emptyList<String>(), files("text/plain", "a".repeat(200_001)))
+        assertEquals(listOf("clip"), files("text/plain", null))
+        assertEquals(listOf("clip"), files("text/plain", " "))
+        assertEquals(listOf("clip"), files("image/png", "a caption"))
+        assertEquals(listOf("clip"), files(null, "a caption"))
+        assertEquals("what is named as a file is one", listOf("a"), files("text/plain", "x", listOf("a", "a")))
+    }
+
+    @Test fun onlyTheLengthOfTheOpenedFileIsHeldAgainstIt() {
+        assertEquals(5L, Receiving.length(5))
+        assertEquals(0L, Receiving.length(0))
+        assertNull("it says none", Receiving.length(-1))
+        assertFalse("a column that is often wrong", "OpenableColumns.SIZE" in main("kotlin/app/petalbook/android/Receiving.kt"))
+    }
 }

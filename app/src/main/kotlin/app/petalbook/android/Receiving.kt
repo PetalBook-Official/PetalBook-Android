@@ -44,6 +44,18 @@ object Receiving {
         return Words(plain?.takeUnless(::isTooLong), rich?.takeUnless(::isTooLong), named, isLong)
     }
 
+    /**
+     * Which addresses are the files that are shared: what the extra names, else the [clipped]. But some browsers put the preview picture
+     * of a link there: beside a [text] that is sent as one, it is no file.
+     */
+    fun <T> addresses(stream: List<T>, clipped: List<T>, type: String?, text: Any?): List<T> {
+        val isText = type?.startsWith("text/", ignoreCase = true) == true && words(text, null, null, null).run { this.text != null || isTooLong }
+        return stream.ifEmpty { if (isText) emptyList() else clipped }.distinct()
+    }
+
+    /** What is held against what came: how long the opened file is said to be. The size that a provider lists is often wrong, and refuses nothing. */
+    fun length(declared: Long) = declared.takeIf { it >= 0 }
+
     /** Reading an extra of another app's may throw: a broken parcel, or a class that is not here. */
     private fun <T> guarded(read: () -> T): T? = try { read() } catch (_: RuntimeException) { null }
 
@@ -54,8 +66,7 @@ object Receiving {
         val stream = extra(Intent.EXTRA_STREAM)
         val clip = guarded { intent.clipData }
         val clipped = (0 until minOf(clip?.itemCount ?: 0, MOST_READ)).mapNotNull { guarded { clip?.getItemAt(it) } }
-        val uris = (if (stream is List<*>) stream.take(MOST_READ) else listOfNotNull(stream)).filterIsInstance<Uri>()
-            .ifEmpty { clipped.mapNotNull { guarded { it.uri } } }.distinct()
+        val uris = addresses((if (stream is List<*>) stream.take(MOST_READ) else listOfNotNull(stream)).filterIsInstance<Uri>(), clipped.mapNotNull { guarded { it.uri } }, guarded { intent.type }, extra(Intent.EXTRA_TEXT))
         val words = words(extra(Intent.EXTRA_TEXT) ?: clipped.firstNotNullOfOrNull { guarded { it.text } }, extra(Intent.EXTRA_HTML_TEXT), extra(Intent.EXTRA_SUBJECT), extra(Intent.EXTRA_TITLE))
         return SharedBox.Shared(words.text, words.html, words.title, uris.map { source(it, resolver, packages, own) }, words.isTooLong)
     }
@@ -68,17 +79,16 @@ object Receiving {
             val owner = authority?.let { packages.resolveContentProvider(it.substringAfterLast('@'), 0)?.packageName }
             if (!isAllowed(uri.scheme, authority, own, owner)) throw IOException("not allowed")
             val signal = CancellationSignal()
-            val (name, size) = guarded {
-                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null, signal)?.use {
+            val name = guarded {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal)?.use {
                     if (!it.moveToFirst()) return@use null
-                    fun at(column: String) = it.getColumnIndex(column).takeIf { at -> at >= 0 && !it.isNull(at) }
-                    at(OpenableColumns.DISPLAY_NAME)?.let(it::getString) to at(OpenableColumns.SIZE)?.let(it::getLong)
+                    it.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { at -> at >= 0 }?.let(it::getString)
                 }
-            } ?: (null to null)
+            }
             val file = resolver.openAssetFileDescriptor(uri, "r", signal) ?: throw IOException("not opened")
             val stream = file.createInputStream()
             return SharedBox.Given(
-                name ?: fallback, guarded { resolver.getType(uri) }, maxOf(size ?: 0, file.declaredLength), stream,
+                name ?: fallback, guarded { resolver.getType(uri) }, length(file.declaredLength), stream,
                 check = { file.parcelFileDescriptor.takeIf { it.canDetectErrors() }?.checkError() },
                 close = { try { stream.close() } finally { file.close() } },
             )

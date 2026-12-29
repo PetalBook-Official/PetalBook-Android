@@ -615,12 +615,16 @@ interface saves what was received; `takesShared` in `app/build.gradle.kts` takes
 - What arrives is copied at once, off the main thread, into `no_backup/shared`, which is in no backup. A card with "Cancel" shows when that takes more than half a
   second.
 - Nothing another app says is believed: sizes are counted while reading, names are cleaned, addresses of files and of the app's own providers are refused. At most 20
-  files, 100 MB each, 250 MB at once, 500 MB and 50 items in all, with 64 MB left free; a stream that says nothing for 30 seconds, or takes more than 10 minutes, is
-  given up.
+  files, 100 MB each, 250 MB at once, 500 MB and 50 items of what the person can see, with 64 MB left free; a stream that says nothing for 30 seconds, or takes more than 10 minutes, is
+  given up. A file is cut off if it is shorter than the opened file is said to be; the size that a provider lists beside the name is not looked at.
+- The addresses in the clip count as files only where no file is named, and not beside a text that is sent as one: some browsers put the preview picture of a link there.
+- A copy that is cut short by the end of the app is deleted at the next start, with one message. A failure that no window was there for is said by the next one.
 - An item is taken once: not again after a turn of the phone, after the system ended the app, or from the recent apps.
 - The page learns of it by `share.waiting`, reads the list with `share.list` and each file from `/device/share/{id}/{n}`, and deletes it with `share.done`.
-- What arrived while somebody was signed in is that person's and hidden from others; a sign-out that clears the device deletes it. What arrived while nobody was goes to
-  the next person who signs in.
+- What arrived while somebody was signed in is that person's and hidden from others, also where the server did not take their credential at that moment. A session of the page's own
+  counts as one person, until the server has said whose it is. Where somebody was there and it cannot be said who, the item stays hidden, until the same session is known by its person.
+- A sign-out with `keep: false` and the deletion of the account delete what is theirs, also what is still being copied; if the app is ended in the middle, the next start
+  does it. Any other sign-out deletes nothing. What arrived while nobody was signed in goes to the next person who signs in.
 
 ## Other apps
 

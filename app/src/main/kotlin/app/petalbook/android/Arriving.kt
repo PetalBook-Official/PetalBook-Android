@@ -36,6 +36,7 @@ class Arriving(private val activity: Activity, private val look: () -> Look) : A
             SharedBox.Why.TEXT_TOO_LONG -> words.getString(R.string.shared_text_too_long)
             SharedBox.Why.TOO_MANY -> words.resources.getQuantityString(R.plurals.shared_too_many, SharedBox.Limits().files, SharedBox.Limits().files)
             SharedBox.Why.UNREADABLE -> if (outcome.name == null) words.getString(R.string.not_read) else words.getString(R.string.shared_unreadable, name)
+            SharedBox.Why.INTERRUPTED -> words.getString(R.string.shared_interrupted)
             SharedBox.Why.EMPTY -> words.getString(R.string.not_read)
         })
     }

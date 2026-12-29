@@ -289,7 +289,8 @@ bridge were made directly. "The box" is with the page that saves it, on Android 
 | Sign-out with two items waiting: keep; signed in again; sign-out: delete | Asked, and both named; hidden while signed out, there after the sign-in; then deleted with their journals |
 | The box with a long text, with twenty files, and with the keyboard | Below the cutout (top edge at 394 px or lower, the cutout ends at 126), the buttons above the keyboard; light and dark |
 
-Not tried on a device or emulator: A4, what another person sees (unit tests), a stream that stalls for 30 seconds (unit tests), the sheet with
+Not tried on a device or emulator: A4, what another person sees (unit tests), the sessions of the page's own, a sign-out or an end of the app
+while something is copied, the preview picture of a link (unit tests), a stream that stalls for 30 seconds (unit tests), the sheet with
 the interface's own dialog, saving into a folder, the place without an account, Android 11 with the box, a phone of any maker.
 
 ### The build for testers

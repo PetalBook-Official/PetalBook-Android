@@ -891,4 +891,89 @@ class AppSignInTest {
         app.tellWho()
         assertEquals(Who.NOBODY, who.last()?.key)
     }
+
+    // ---- Whose what another app shares is
+
+    @Test fun aSessionOfThePagesOwnIsOnePersonsAlone() {
+        jar.session = "ann"
+        app.noteOwn()
+        val ann = app.person()!!
+        assertEquals("u1", ann.user)
+        app.leave(keep = true)
+        jar.session = "bob"
+        val bob = app.person()!!
+        assertNull("nobody has asked yet", bob.user)
+        assertFalse(ann.key == bob.key)
+        server.works("u2")
+        app.noteOwn()
+        assertEquals("u2", app.person()!!.user)
+        assertEquals("the same after a start", bob.key, start().person()!!.key)
+    }
+
+    @Test fun whoeverTheServerRefusedOwnsWhatTheyShare() {
+        signIn()
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused(null) }
+        now += 3_600_000
+        app.renew()
+        assertEquals(listOf("d1", "u1"), app.owner().run { listOf(key, user) })
+        assertFalse(app.person()!!.isPerson)
+        // For good, and they have to sign in again: they did not sign out.
+        app = start()
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("expired") }
+        app.renew()
+        assertNull(refresh)
+        assertEquals(listOf("d1", "u1"), app.owner().run { listOf(key, user) })
+        assertFalse(app.person()!!.isPerson)
+        assertNull(app.deleted())
+        app.leave()
+        jar.session = null
+        assertEquals(Who.NOBODY, app.owner().key)
+    }
+
+    @Test fun anAccountThatIsNoMoreIsNamedForWhatIsLeftOfIt() {
+        signIn()
+        server.off("/oauth/token").on("/oauth/token") { FakeServer.refused("account_deleted") }
+        now += 3_600_000
+        app.renew()
+        assertEquals("also after a start", "u1", start().deleted()?.user)
+        assertEquals(Who.NOBODY, app.owner().key)
+        app.leave()
+        assertNull(app.deleted())
+    }
+
+    @Test fun whereTheKeystoreDoesNotAnswerSomebodyWasThere() {
+        assertEquals(Who.NOBODY, app.owner().key)
+        signIn()
+        val mark = SigningOut.markOf(jar.session)
+        file.isBusy = true
+        assertEquals(Who.ofSession(mark), app.owner().key)
+        jar.session = null
+        assertEquals(Who.UNKNOWN, app.owner().key)
+        assertFalse(app.person()?.isPerson == true)
+        file.isBusy = false
+        jar.session = "page-u1-1"
+        assertEquals(mark, app.owner().session)
+        file.isUseless = true
+        assertEquals(Who.ofSession(mark), app.owner().key)
+    }
+
+    @Test fun inTheMiddleOfASignInItIsOfWhoWasThereBefore() {
+        app.begin(false)
+        login()
+        assertEquals("nobody was", Who.NOBODY, app.owner().key)
+        app.finish()
+        app.begin(false)
+        login()
+        assertEquals("d1", app.owner().key)
+        assertNull("and the page, which may be another's by now, sees nothing of it", app.person())
+    }
+
+    @Test fun inTheMiddleOfASignInOverASessionOfThePagesOwn() {
+        jar.session = "own"
+        val before = app.person()!!.key
+        app.begin(false)
+        login()
+        assertEquals(before, app.owner().key)
+        assertNull(app.person())
+    }
 }

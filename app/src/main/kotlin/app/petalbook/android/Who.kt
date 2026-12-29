@@ -4,11 +4,14 @@ package app.petalbook.android
  * Who is in the window, as far as the app can say. [key]: the device that the server knows the sign-in by, which it gives to one
  * person only; it is there with the sign-in itself, without asking anybody. Or [OWN], or [NOBODY]. [user]: who that is, once the
  * server has said it. [isAlone]: and nobody else can have left anything here. [turn]: another one with each sign-in and sign-out. [isRefused]: the
- * server did not take their credential when it was asked last; it is kept, and may be good again.
+ * server did not take their credential when it was asked last; it is kept, and may be good again. [session]: the mark of the page's
+ * session, only where it is asked for what was shared ([AppSignIn.person]).
  */
-data class Who(val key: String, val user: String? = null, val isAlone: Boolean = false, val turn: Int = 0, val isRefused: Boolean = false) {
+data class Who(val key: String, val user: String? = null, val isAlone: Boolean = false, val turn: Int = 0, val isRefused: Boolean = false, val session: String? = null) {
     /** Somebody is signed in, and the server takes them. */
-    val isPerson get() = key != NOBODY && key != LOCAL && !isRefused
+    val isPerson get() = key != NOBODY && key != LOCAL && key != UNKNOWN && !isRefused
+    /** Somebody is, whether or not the server takes them, and whether or not it can be said who. */
+    val isSomebody get() = key != NOBODY && key != LOCAL
 
     fun has(one: Download) = one.of == key || one.user != null && one.user == user || key == OWN && one.of == null
 
@@ -19,6 +22,12 @@ data class Who(val key: String, val user: String? = null, val isAlone: Boolean =
         const val NOBODY = "?nobody"
         /** The pages of this device, which are of no account: what was saved there is not of whoever signs in, and stays when they sign out. */
         const val LOCAL = "?local"
+        /** Somebody, and there is nothing to know them by. */
+        const val UNKNOWN = "?unknown"
+        /** Whoever has this session of the page's own: the next one may be another person's. */
+        fun ownOf(mark: String?) = "$OWN:$mark"
+        /** Whoever has this session, which the app made for them, while their credential cannot be read. */
+        fun ofSession(mark: String?) = "?session:$mark"
     }
 }
 

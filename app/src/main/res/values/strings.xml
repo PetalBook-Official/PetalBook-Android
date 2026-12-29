@@ -45,6 +45,7 @@
     <string name="shared_text_too_long">This text is too long to be saved.</string>
     <string name="shared_device_full">There is not enough space on this device.</string>
     <string name="shared_outbox_full">Too much is waiting to be saved. Open PetalBook first.</string>
+    <string name="shared_interrupted">The shared content was not saved. Please share it again.</string>
     <plurals name="unread">
         <item quantity="one">%1$s, %2$d unread</item>
         <item quantity="other">%1$s, %2$d unread</item>

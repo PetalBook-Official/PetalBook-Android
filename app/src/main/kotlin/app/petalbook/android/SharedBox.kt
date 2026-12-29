@@ -8,6 +8,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -38,13 +39,17 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
         fun open(): Given
     }
 
-    /** What the other app gives. [length]: what it says, which only tells that less than that is cut off. [check]: throws where it broke off. */
+    /** What the other app gives. [length]: how long the opened stream is said to be, if at all: less than that is cut off. [check]: throws where it broke off. */
     class Given(val name: String?, val type: String?, val length: Long?, val stream: InputStream, val check: () -> Unit = {}, val close: () -> Unit = { stream.close() })
 
     /** [isTooLong]: there was a text that is, and it is not in [text] or [html]. */
     data class Shared(val text: String? = null, val html: String? = null, val title: String? = null, val files: List<Source> = emptyList(), val isTooLong: Boolean = false)
 
-    enum class Why { EMPTY, UNREADABLE, TOO_LARGE, TOO_MANY, TEXT_TOO_LONG, DEVICE_FULL, OUTBOX_FULL }
+    enum class Why {
+        EMPTY, UNREADABLE, TOO_LARGE, TOO_MANY, TEXT_TOO_LONG, DEVICE_FULL, OUTBOX_FULL,
+        /** The app was ended while it was copied, or whose it is signed out and gave up all of theirs. */
+        INTERRUPTED,
+    }
 
     sealed interface Outcome {
         /** [isTooLong]: all but the text. */
@@ -61,12 +66,32 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
 
     // ---- Taking in
 
-    /** [who]: who was there as it came. */
-    fun put(shared: Shared, who: Who?, isCanceled: () -> Boolean): Outcome {
+    /** One that is not in its place yet. */
+    class Coming(who: () -> Who?) {
+        val owner by lazy(who)
+        /** Who has given up all of theirs since it came. */
+        val forgotten = CopyOnWriteArrayList<Who>()
+    }
+    private val coming = CopyOnWriteArrayList<Coming>()
+
+    /** On any thread, at once as something comes. [who]: who was there then, asked for only as it is [put]. Null: somebody, and nobody can say who. */
+    fun comes(who: () -> Who?) = Coming(who).also(coming::add)
+
+    private fun isForgotten(one: Coming) = one.forgotten.isNotEmpty() && one.owner?.takeIf { it.isSomebody }?.let(::by)?.let { by -> one.forgotten.any { isTheirs(by, it) } } == true
+
+    fun put(shared: Shared, coming: Coming, isCanceled: () -> Boolean): Outcome = try {
+        val outcome = take(shared, coming) { isCanceled() || isForgotten(coming) }
+        if (outcome is Outcome.Canceled && !isCanceled()) Outcome.Nothing(Why.INTERRUPTED) else outcome
+    } finally {
+        this.coming -= coming
+    }
+
+    private fun take(shared: Shared, coming: Coming, isCanceled: () -> Boolean): Outcome {
+        val who = coming.owner ?: Who(Who.UNKNOWN)
         val id = UUID.randomUUID().toString()
         val at = File(folder, "$TMP$id")
         return try {
-            val (items, used) = waiting()
+            val (items, used) = waiting(who)
             if (items >= limits.items) return Outcome.Nothing(Why.OUTBOX_FULL)
             if (!at.mkdirs()) return Outcome.Nothing(Why.DEVICE_FULL)
             val kept = mutableListOf<Kept>()
@@ -102,14 +127,17 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
                 text?.let { "text" to it }, html?.let { "html" to it }, shared.title?.let { "title" to it },
                 "files" to kept.map { mapOf("n" to it.n, "name" to it.name, "type" to it.type, "size" to it.size) },
                 refused.takeIf { it.isNotEmpty() }?.let { all -> "refused" to all.map { mapOf("name" to it.name, "why" to it.why.name.lowercase()) } },
-                who?.takeIf { it.isPerson }?.let { "by" to by(it) },
+                who.takeIf { it.isSomebody }?.let { "by" to by(it) },
             ).toMap()
             val bytes = codec.text(item).encodeToByteArray()
             if (free() - bytes.size < limits.freeAfter) return Outcome.Nothing(Why.DEVICE_FULL)
             write(File(at, ITEM), bytes)
             sync(at)
-            if (isCanceled()) throw Stopped(Outcome.Canceled)
-            if (!at.renameTo(File(folder, id))) throw IOException("not renamed")
+            // In one step with [forget], which deletes what is in its place and stops what is not.
+            synchronized(this) {
+                if (isCanceled()) throw Stopped(Outcome.Canceled)
+                if (!at.renameTo(File(folder, id))) throw IOException("not renamed")
+            }
             sync(folder)
             Outcome.Kept(id, shared.isTooLong)
         } catch (e: Stopped) {
@@ -117,7 +145,7 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
         } catch (e: IOException) {
             Outcome.Nothing(Why.DEVICE_FULL)
         } finally {
-            at.deleteRecursively()
+            if (at.exists()) remove(at, id)
         }
     }
 
@@ -205,8 +233,11 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
     private fun ids() = folder.list().orEmpty().filter(::isId)
     private fun item(id: String) = try { codec.map(File(File(folder, id), ITEM).readText()) } catch (_: IOException) { null }
 
-    /** How many, and their bytes. */
-    private fun waiting() = ids().let { all -> all.size to all.sumOf { id -> File(folder, id).listFiles().orEmpty().filter { it.name != ITEM }.sumOf { it.length() } } }
+    /**
+     * How many [who] can see and clear, and their bytes: what is hidden from them must not be in their way. How much there may be of
+     * everybody's says the space that is left free.
+     */
+    private fun waiting(who: Who) = ids().filter { id -> item(id)?.let { isNobodysOr(it, who) } == true }.let { all -> all.size to all.sumOf { id -> File(folder, id).listFiles().orEmpty().filter { it.name != ITEM }.sumOf { it.length() } } }
 
     /**
      * What a page is given while [who] is there, oldest first. [claims]: what came while nobody was is theirs from now on,
@@ -214,11 +245,18 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
      */
     @Synchronized fun list(who: Who?, claims: Boolean): List<Map<String, Any?>> = ids().mapNotNull { id ->
         var item = item(id)?.takeIf { it["id"] == id && isOf(it, who) } ?: return@mapNotNull null
-        if (claims && item["by"] == null && who?.isPerson == true) item = claim(id, item, who)
+        if (who?.isPerson == true && isToBeNamed(item["by"] as? Map<*, *>, who, claims)) item = claim(id, item, who)
         item - "by"
     }.sortedWith(compareBy({ (it["at"] as? Number)?.toLong() ?: 0 }, { it["id"] as String }))
 
     fun count(who: Who?) = list(who, claims = false).size
+
+    /** Whether more can be said by now of whose it is: a session ends, and then only the person's id or their device finds it. */
+    private fun isToBeNamed(by: Map<*, *>?, who: Who, claims: Boolean): Boolean {
+        if (who.key == who.session?.let(Who::ofSession)) return false
+        val key = by?.get("key") as? String ?: return claims
+        return if (key == who.key) by["user"] == null && who.user != null else key.startsWith("?")
+    }
 
     private fun claim(id: String, item: Map<String, Any?>, who: Who): Map<String, Any?> {
         val new = item + ("by" to by(who))
@@ -237,10 +275,18 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
     private fun by(who: Who) = listOfNotNull("key" to who.key, who.user?.let { "user" to it }).toMap()
 
     private fun isOf(item: Map<String, Any?>, who: Who?): Boolean {
-        val by = item["by"] as? Map<*, *> ?: return true
-        if (who == null || !who.isPerson) return false
+        if (item["by"] == null) return true
+        return who?.isPerson == true && isNobodysOr(item, who)
+    }
+
+    /** Also while the server does not take their credential. */
+    private fun isNobodysOr(item: Map<String, Any?>, who: Who) = (item["by"] as? Map<*, *>)?.let { isTheirs(it, who) } != false
+
+    private fun isTheirs(by: Map<*, *>, who: Who): Boolean {
         val user = by["user"] as? String
-        return if (user != null && who.user != null) user == who.user else by["key"] == who.key
+        if (user != null && who.user != null) return user == who.user
+        val key = by["key"]
+        return key != Who.UNKNOWN && (key == who.key || who.session != null && key == Who.ofSession(who.session))
     }
 
     private fun listed(id: String, who: Who?) = isId(id) && item(id)?.let { isOf(it, who) } == true
@@ -254,31 +300,43 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
         if (listed(id, who)) delete(id)
     }
 
-    /** [who] has signed out and keeps nothing: what is theirs goes. What nobody's is stays. */
+    /** [who] has signed out and keeps nothing, or their account is no more: what is theirs goes, and what is still being copied is not kept. What nobody's is stays. */
     @Synchronized fun forget(who: Who) {
-        if (!who.isPerson) return
-        for (id in ids()) if (item(id)?.let { it["by"] != null && isOf(it, who) } == true) delete(id)
+        if (!who.isSomebody) return
+        coming.forEach { it.forgotten += who }
+        for (id in ids()) if (item(id)?.let { it["by"] != null && isNobodysOr(it, who) } == true) delete(id)
     }
 
     /** By another name first, so that half of one is never listed. */
     private fun delete(id: String) {
-        val gone = File(folder, "$TMP$id")
-        File(folder, id).renameTo(gone)
+        remove(File(folder, id), id)
         sync(folder)
+    }
+
+    /** What the app is ended in the middle of deleting is no copy that was cut short. */
+    private fun remove(at: File, id: String) {
+        val gone = File(folder, "$GONE$id")
+        gone.deleteRecursively()
+        at.renameTo(gone)
         gone.deleteRecursively()
     }
 
-    /** At a start of the app, before anything is taken in: what was not put in place never will be. */
-    fun clean() {
-        folder.listFiles().orEmpty().filter { it.name.startsWith(TMP) }.forEach { it.deleteRecursively() }
+    /** At a start of the app, before anything is taken in: what was not put in place never will be. True: there was such a copy, which is said once. */
+    fun clean(): Boolean {
+        val all = folder.list().orEmpty()
+        all.filter { it.startsWith(GONE) }.forEach { File(folder, it).deleteRecursively() }
+        val cut = all.filter { it.startsWith(TMP) }
+        cut.forEach { remove(File(folder, it), it.removePrefix(TMP)) }
+        return cut.isNotEmpty()
     }
 
     companion object {
-        fun isId(text: String) = !text.startsWith(TMP) && ID.matches(text)
+        fun isId(text: String) = !text.startsWith(TMP) && !text.startsWith(GONE) && ID.matches(text)
 
         private val ID = Regex("[a-z0-9-]{1,64}")
         private val TYPE = Regex("[a-z0-9.+-]+/[a-z0-9.+-]+")
         private const val TMP = "tmp-"
+        private const val GONE = "gone-"
         private const val ITEM = "item.json"
         private const val UNNAMED = "file"
         private const val TICK = 25L

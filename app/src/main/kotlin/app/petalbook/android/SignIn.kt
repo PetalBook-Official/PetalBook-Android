@@ -69,11 +69,13 @@ class SignIn(
                 SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("takes", null) } ?: SigningOut.Takes.ALL_BUT_TEXTS,
                 SigningOut.Takes.entries.firstOrNull { it.name == kept.getString("wanted", null) }, kept.getBoolean("discards", false),
                 kept.getBoolean("sweeps", false),
+                kept.getString("forgets", null)?.let { Who(it, kept.getString("forgets-user", null), session = kept.getString("forgets-session", null)) },
             )
             // Not `apply`: the app may be ended the next moment.
             @SuppressLint("ApplySharedPref", "UseKtx")
             set(value) { kept.edit().putString("signing-out", value.step.name).putString("of", value.of).putBoolean("deletes", value.deletes).putInt("count", value.count).putString("takes", value.takes.name)
-                .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).putBoolean("sweeps", value.sweeps).commit() }
+                .putString("wanted", value.wanted?.name).putBoolean("discards", value.discards).putBoolean("sweeps", value.sweeps)
+                .putString("forgets", value.forgets?.key).putString("forgets-user", value.forgets?.user).putString("forgets-session", value.forgets?.session).commit() }
     })
 
     /** The server's id of whoever is signed in. Null: nobody, or it cannot be said. */
@@ -86,7 +88,8 @@ class SignIn(
     /** The page sends this to the server now. Called on threads of the web view, before the request goes. */
     fun sends(method: String, path: String) {
         when (Step.of(method, path)) {
-            Step.OUT, Step.DELETION -> signingOut.asked(session(), clock.now(), Step.of(method, path) == Step.DELETION)
+            Step.OUT -> signingOut.asked(session(), clock.now())
+            Step.DELETION -> signingOut.asked(session(), clock.now(), deletes = true, who = app.person())
             // Else the app makes the session itself, and knows when.
             Step.IN -> if (Step.isNew(path) && app.isPlain) signsIn = true
             null -> return
@@ -184,6 +187,7 @@ class SignIn(
             // here and stays: whoever has the link gets it, and it says nothing of an account.
             namesIn(cookies.getCookie(origin.text)).filter { it != SESSION }.forEach { cookies.setCookie(origin.text, "$it=; Path=/; Max-Age=0; Secure") }
             cookies.flush()
+            leaver.execute(::forgets)
             return then(true)
         }
         leaver.execute {
@@ -192,6 +196,7 @@ class SignIn(
             if (discards) keeper?.leave(Engine.Changes.DISCARD)
             // After the account was deleted, or a sign-out that was cut off. Otherwise there is nothing left to do.
             try { app.leave(signingOut.takes == SigningOut.Takes.NOTHING) } catch (_: IOException) {}
+            forgets()
             if (discards) keeper?.left()
             tellServer()
             main {
@@ -203,6 +208,18 @@ class SignIn(
             }
         }
     }
+
+    /**
+     * What waits of what was shared with whoever has signed out is content of theirs, which they gave up with the rest. After they are
+     * out: what comes from then on is not theirs. Noted until it is done, as the app may be ended before.
+     */
+    private fun forgets() {
+        Arrivals.of(activity).forget(signingOut.forgets ?: return)
+        signingOut.forgotten()
+    }
+
+    /** The server has said that an account is no more: nobody can ever ask for what waits of theirs. */
+    private fun forgetsDeleted() { app.deleted()?.let(Arrivals.of(activity)::forget) }
 
     // ---- What the page asks for, and never sees
 
@@ -281,7 +298,7 @@ class SignIn(
 
     fun begin(again: Boolean) = later { app.begin(again) }
     fun finish() = later { app.finish() }
-    fun renew() = later { mapOf("result" to app.renew()) }
+    fun renew() = later { mapOf("result" to app.renew()).also { forgetsDeleted() } }
 
     /** Before the first page: who left something here, and what the server was not told yet. */
     fun starts() {
@@ -290,6 +307,8 @@ class SignIn(
         there = this
         outside.window = window
         saver.window = saves
+        // Else [end] does it, once they are out.
+        if (signingOut.step != SigningOut.Step.CLEARING) leaver.execute(::forgets)
         // The app was ended before the engine had said whether something would be lost. It is asked now, and until then the person is signed in.
         if (!isAsking) signingOut.unanswered?.let { signOut(it, null, ::clearSoon) }
         activity.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
@@ -317,6 +336,7 @@ class SignIn(
             app.noteOwn()
             app.clearLeftover()
             if (app.renewIfDue()) hearer.changed(null)
+            forgetsDeleted()
         }
         due?.invoke()
         due = clock.after(OFTEN) { seen() }
@@ -373,26 +393,25 @@ class SignIn(
                     work { app.settle() }
                 } else {
                     app.leaves(false)
+                    val leaving = app.person()
                     // Before all else, as it may be refused. It may wait for the server, or for the person who looks for a place for files: until it is done
                     // they are signed in as before. A start of the app asks once more.
                     keeper?.let {
                         isAsking = true
-                        signingOut.wants(takes, changes == Engine.Changes.DISCARD)
+                        signingOut.wants(takes, changes == Engine.Changes.DISCARD, leaving)
                         try { it.leave(changes) } catch (e: Refusal) {
                             signingOut.isRefused()
                             throw e
                         }
                     }
                     app.leaves(true)
-                    val leaving = app.whoIsThere()
-                    signingOut.begins(session(), takes)
+                    signingOut.begins(session(), takes, leaving)
                     try { app.leave(takes == SigningOut.Takes.NOTHING) } catch (e: IOException) {
                         signingOut.givesUp()
                         throw e
                     }
                     if (Places.areThere) SystemNotices.reminders(activity).clear(Place.ACCOUNT)
-                    // What waits of what was shared with them is content of theirs, which they give up with the rest.
-                    if (takes == SigningOut.Takes.ALL && leaving != null) Arrivals.of(activity).forget(leaving)
+                    forgets()
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
                     cookies.flush()
                     // Another window may have taken the place of this one, as while the person looked for a place for files. That one clears then; without
@@ -546,15 +565,11 @@ class SignIn(
         /** Whether somebody is signed in, as `places.list` has it. True also where that cannot be said now. Not on the main thread: it reads the credential. */
         fun isSomebodyThere(context: Context, origin: Origin) = !shared(context, origin).isNobody()
 
-        /** Who is there, for what is of one person only. Null: it cannot be said. Not on the main thread. */
-        fun whoIsThere(context: Context, origin: Origin): Who? {
-            val app = shared(context, origin)
-            val who = app.whoIsThere()
-            if (who?.key != Who.OWN) return who
-            // Of a session of the page's own the server has said the id, if anybody asked it.
-            val id = try { app.account.held().leftover } catch (_: IOException) { null }
-            return who.copy(user = id?.takeUnless { it.startsWith("?") })
-        }
+        /** Who may see what was shared. Null: it cannot be said. Not on the main thread. */
+        fun whoSeesShared(context: Context, origin: Origin) = shared(context, origin).person()
+
+        /** Whose it is what is shared now. Not on the main thread. */
+        fun ownerOfShared(context: Context, origin: Origin) = shared(context, origin).owner()
 
         /** Asks the server, one after the other. */
         private val working = Executors.newSingleThreadExecutor()

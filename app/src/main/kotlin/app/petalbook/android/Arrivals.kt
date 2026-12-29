@@ -7,7 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
 import java.io.File
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,8 +26,9 @@ class Arrivals private constructor(private val context: Context) {
     private val taking = Executors.newSingleThreadExecutor()
     private val asking = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private val untold = Untold()
 
-    init { taking.execute(box::clean) }
+    init { taking.execute { if (box.clean()) main.post { untold.say(SharedBox.Outcome.Nothing(SharedBox.Why.INTERRUPTED)) } } }
 
     /** What the window shows of one that is being read. On the main thread. */
     interface Window {
@@ -33,7 +36,7 @@ class Arrivals private constructor(private val context: Context) {
         fun reading(cancel: () -> Unit): () -> Unit
         fun read(outcome: SharedBox.Outcome)
     }
-    var window: Window? = null
+    var window by untold::window
 
     /** Something was added. */
     var added: () -> Unit = {}
@@ -41,21 +44,25 @@ class Arrivals private constructor(private val context: Context) {
     fun take(intent: Intent) {
         val shared = Receiving.read(intent, context.contentResolver, context.packageManager, context.packageName)
         val isCanceled = AtomicBoolean()
+        // Asked now: somebody else may be there by the time that those before it are copied.
+        val owner = FutureTask { SignIn.ownerOfShared(context, origin) }
+        val coming = box.comes { try { owner.get() } catch (_: ExecutionException) { null } }
+        asking.execute(owner)
         var isOver = false
         var hide: (() -> Unit)? = null
         if (shared.files.isNotEmpty()) main.postDelayed({ if (!isOver) hide = window?.reading { isCanceled.set(true) } }, SOON)
         taking.execute {
-            val outcome = try { box.put(shared, who(), isCanceled::get) } catch (_: RuntimeException) { SharedBox.Outcome.Nothing(SharedBox.Why.UNREADABLE) }
+            val outcome = try { box.put(shared, coming, isCanceled::get) } catch (_: RuntimeException) { SharedBox.Outcome.Nothing(SharedBox.Why.UNREADABLE) }
             main.post {
                 isOver = true
                 hide?.invoke()
-                window?.read(outcome)
+                untold.say(outcome)
                 if (outcome is SharedBox.Outcome.Kept) added()
             }
         }
     }
 
-    private fun who() = SignIn.whoIsThere(context, origin)
+    private fun who() = SignIn.whoSeesShared(context, origin)
 
     /** [done] on the main thread. What cannot be done says [Refusal.failed]. */
     private fun <T> ask(work: () -> T, done: (Result<T>) -> Unit) {
@@ -71,7 +78,7 @@ class Arrivals private constructor(private val context: Context) {
     fun done(id: String, done: (Result<Unit>) -> Unit) = ask({ box.done(id, who()) }, done)
     /** For the web view's threads: `/device/share/{id}/{n}`. */
     fun file(id: String, n: Int) = box.file(id, n, who())
-    /** On any thread but the main one: a sign-out that keeps nothing. */
+    /** On any thread but the main one: a sign-out that keeps nothing, or an account that was deleted. */
     fun forget(who: Who) = box.forget(who)
 
     companion object {

@@ -255,7 +255,8 @@ The same server and accounts, Android 17 with WebView 149 and Android 11 with We
 ### Sharing
 
 On emulators: Android 17 (image `android-37.2`, its own web view) and Android 11 with WebView 147, the same on both unless said otherwise. `tools/files-app` was the other
-app (`.Send`), and the builds had `-Ppetalbook.takesShares=true`. Core's web has no part for what is received yet, so the calls of the bridge were made directly.
+app (`.Send`). The tables from "To PetalBook" and "From PetalBook" are of the native part alone: Core's web had no part for what is received then, so the calls of the
+bridge were made directly. "The box" is with the page that saves it, on Android 17 with a tall display cutout, against PetalBook's own server on the same computer.
 
 | To PetalBook | Result |
 |---|---|
@@ -275,8 +276,21 @@ app (`.Send`), and the builds had `-Ppetalbook.takesShares=true`. Core's web has
 | The page shown as a PDF, 150 lines, the app dark, region US | US Letter, 4 pages, every line, black on white with white margins |
 | A page of a space as a PDF, the app dark (Android 17) | Its print layout, light |
 
-Not tried on a device or emulator: A4, what a sign-out deletes and what another person sees (unit tests), a stream that stalls for 30 seconds (unit tests), the sheet with
-the interface's own dialog, a phone of any maker.
+| The box, and saving | Result |
+|---|---|
+| Text with an address, shared while signed out; then signed in | The sign-in page says that it is kept; after the introduction the box opens; saved to the inbox as it was |
+| A link with a title; a picture; three files; twenty files | A link with its title; the picture is shown small in the box; each file is one item of the drop area |
+| A file of 105 MB; the same with a text | Refused with a message, nothing left; the box names it and keeps the text |
+| "Not now", then from the row on Home | Nothing is lost; the box opens again and saves |
+| The app ended after the item was taken; cold start by a share, the process ended, opened from the recent apps | Still one item |
+| The app ended while the drop area had the file, or the server the page, and no answer had come | Looked up at the next start: exactly one copy |
+| Offline (airplane mode), Save; then online | "Waiting for a connection"; sent by itself, once |
+| Turned, and the theme changed | Not taken twice |
+| Sign-out with two items waiting: keep; signed in again; sign-out: delete | Asked, and both named; hidden while signed out, there after the sign-in; then deleted with their journals |
+| The box with a long text, with twenty files, and with the keyboard | Below the cutout (top edge at 394 px or lower, the cutout ends at 126), the buttons above the keyboard; light and dark |
+
+Not tried on a device or emulator: A4, what another person sees (unit tests), a stream that stalls for 30 seconds (unit tests), the sheet with
+the interface's own dialog, saving into a folder, the place without an account, Android 11 with the box, a phone of any maker.
 
 ### The build for testers
 

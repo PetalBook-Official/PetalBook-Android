@@ -47,12 +47,12 @@
             <!-- No height: a split screen lower than that would cut off the page's end instead of fitting it. -->
             <layout android:minWidth="320dp" />
         </activity>
-        <!-- What other apps share (Receiving.kt). A name of its own, so that the app's own sheet can leave it out. Off until the
-             interface takes what arrives: build.gradle.kts, takesShared. -->
+        <!-- What other apps share (Receiving.kt). A name of its own, so that the app's own sheet can leave it out. There as long
+             as the interface takes what arrives: build.gradle.kts, takesShared. -->
         <activity-alias
             android:name=".Receive"
             android:targetActivity=".MainActivity"
-            android:enabled="${takesShares}"
+            android:enabled="${takesShared}"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

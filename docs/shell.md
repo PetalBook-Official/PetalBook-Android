@@ -537,7 +537,7 @@ It is tried once, for 3 s at most. At a start the start's picture stands over it
 without a network that does not find it says that PetalBook cannot be reached, and has the interface drop what it keeps. So `signout.js` is told whom the app knows to be signed in (`Who.user`), and leaves `pb.signedIn` where it names exactly that person. Where the app cannot say who is there, or the sign-out has not come to `WRITING`, it goes as before.
 
 **Text that no server has** is as the page says in `keep`. `true`: some stays, so the page's `localStorage` is left as it is until somebody else signs in, but for `pb.signedIn`; the page has already taken away what the person gave up. `false`: nothing is left that anybody wants, and all
-goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes, drafts of templates and unsent changes to to-dos stay, and the rest goes: the web shows them to their owner alone.
+goes. Where the page says nothing, and where another person signs in, drafts that the server has not confirmed, their source, quick notes, drafts of templates, unsent changes to to-dos and what was done with shared content stay, and the rest goes: the web shows them to their owner alone.
 
 **A session that ended on the server clears nothing:** the web says why, and the text is there after the next sign-in.
 
@@ -609,9 +609,8 @@ constructors are not public. A later Android may refuse this. The app tries at t
 failure later leaves no file and answers `failed`. The documented ways are the print dialog, where the person chooses "Save as PDF" and no sheet follows, or drawing
 the view into a `PdfDocument`, which gives the layout of the screen, not of print.
 
-**To PetalBook.** `.Receive`, a second name of the one window, takes what the system's sheet sends (`ACTION_SEND` and `ACTION_SEND_MULTIPLE`, any type). It is
-**switched off** (`takesShared` in `app/build.gradle.kts`) until the Core of `core.json` has the part of the interface that saves what was received; a build with
-`-Ppetalbook.takesShares=true` has it for the checks.
+**To PetalBook.** `.Receive`, a second name of the one window, takes what the system's sheet sends (`ACTION_SEND` and `ACTION_SEND_MULTIPLE`, any type). The
+interface saves what was received; `takesShared` in `app/build.gradle.kts` takes the app out of the sheets again, which a Core whose page does not would need.
 
 - What arrives is copied at once, off the main thread, into `no_backup/shared`, which is in no backup. A card with "Cancel" shows when that takes more than half a
   second.
@@ -635,5 +634,5 @@ A link to another site opens in the browser, and only after a press; in the same
 
 ## Not here yet
 
-The official server, and with it [the way back from a provider](#over-another-site); passkeys; receiving what other apps share, switched on (Core's web has no part for it yet; [Sharing](#sharing)),
+The official server, and with it [the way back from a provider](#over-another-site); passkeys,
 downloads that go on without the app, notifications of an account, updates of the interface.

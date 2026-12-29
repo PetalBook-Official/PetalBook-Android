@@ -70,10 +70,10 @@ class ReceivingTest {
     @Test fun theSheetOffersTheAppOnlyUnderItsOwnNameAndOneConstantTakesItAway() {
         val manifest = main("AndroidManifest.xml")
         val alias = Regex("<activity-alias[\\s\\S]*?</activity-alias>").find(manifest)!!.value
-        for (needed in listOf("android:name=\".Receive\"", "android:targetActivity=\".MainActivity\"", "android:enabled=\"\${takesShares}\"", send, "android.intent.action.SEND_MULTIPLE", "android:mimeType=\"*/*\""))
+        for (needed in listOf("android:name=\".Receive\"", "android:targetActivity=\".MainActivity\"", "android:enabled=\"\${takesShared}\"", send, "android.intent.action.SEND_MULTIPLE", "android:mimeType=\"*/*\""))
             assertTrue(needed, needed in alias)
         assertEquals("the window itself takes no share by a filter", 1, Regex("action.SEND\"").findAll(manifest).count())
-        assertTrue(Regex("val takesShared = false").containsMatchIn(File("build.gradle.kts").readText()))
+        assertTrue(Regex("val takesShared = true").containsMatchIn(File("build.gradle.kts").readText()))
     }
 
     /** What waits is content of the person's: in no backup, of no kind. */

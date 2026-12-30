@@ -9,11 +9,11 @@
 ```sh
 scripts/web.sh
 scripts/engine.sh
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleInternal   # 手动安装用
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Google Play 接受的格式
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assemblePlayInternal   # 手动安装用
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundlePlayInternal     # Google Play 接受的格式
 ```
 
-安装包在 `app/build/outputs/apk/internal/app-internal.apk` 和 `app/build/outputs/bundle/internal/app-internal.aab`。
+安装包在 `app/build/outputs/apk/play/internal/app-play-internal.apk` 和 `app/build/outputs/bundle/playInternal/app-play-internal.aab`。
 
 - **没有给出地址时，构建会停止**并说明原因，不会改用 `server.json` 里的地址。
 - **发布版正好相反**：如果电脑上还设着与 `server.json` 不同的地址，构建会停止。
@@ -70,7 +70,7 @@ PETALBOOK_FIREBASE=/path/to/google-services.json ./gradlew …   # 或在 ~/.gra
 
 1. 增大 `app/build.gradle.kts` 里的 `versionCode`：每个数字 Google 只接受一次。
 2. 在 Android Studio 里选“Generate Signed App Bundle”，使用上传密钥，构建类型选 `internal`。**Google Play
-   [不接受](https://developer.android.com/studio/publish/app-signing)用调试密钥签名的包**，而只运行 `bundleInternal` 得到的正是这种包。
+   [不接受](https://developer.android.com/studio/publish/app-signing)用调试密钥签名的包**，而只运行 `bundlePlayInternal` 得到的正是这种包。
 3. 把 AAB 放进“内部测试”轨道，再把链接发给测试者。几分钟后即可安装；首次上传时，临时名称可能会显示最多 48 小时。
 
 `targetSdk` 是 36，符合 Google 自 2026-08-31 起对新 App 的[要求](https://support.google.com/googleplay/android-developer/answer/11926878)。

@@ -34,7 +34,7 @@ Since the web view sends `/api` itself, uploads and answers that go on for long,
 A build for another server is given its address from outside, as the Gradle property `petalbook.origin` or in the environment:
 
 ```sh
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleDebug
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assemblePlayDebug
 ```
 
 https, a host in small letters, and a port if it is not 443; anything else ends the build, which does not print what it was given. **Such an address

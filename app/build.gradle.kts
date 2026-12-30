@@ -1,4 +1,8 @@
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.BuildConfigField
 import groovy.json.JsonSlurper
+import java.net.URI
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -36,6 +40,28 @@ val firebase = providers.gradleProperty("petalbook.firebase").orElse(providers.e
     ).mapValues { (name, value) -> (value as? String)?.takeIf { Regex("[A-Za-z0-9:._-]+").matches(it) } ?: throw GradleException("The file that petalbook.firebase names lacks $name for this app") }
 }
 
+// Where the build of the website finds newer versions of itself, and the keys that sign their list: updates.json, or for a trial an address of
+// this computer, which only debug builds take (docs/updates.md). Nothing at run time can name another. No message repeats an address.
+class Updates(val address: String, val keys: List<String>)
+val trial = providers.gradleProperty("petalbook.updates").orElse(providers.environmentVariable("PETALBOOK_UPDATES")).orNull?.takeIf { it.isNotEmpty() }
+fun updates(text: String, isTrial: Boolean): Updates? {
+    val name = if (isTrial) "petalbook.updates" else "updates.json"
+    val said = try { JsonSlurper().parseText(text) as? Map<*, *> } catch (_: groovy.json.JsonException) { null } ?: throw GradleException("$name is not JSON")
+    if (!isTrial && said["address"] == null) return null
+    val address = said["address"] as? String
+    val url = try { address?.let(::URI) } catch (_: java.net.URISyntaxException) { null }
+    if (address == null || url?.scheme != "https" || url.host == null || url.rawUserInfo != null || url.rawQuery != null || url.rawFragment != null || !Regex("https://[A-Za-z0-9.:\\[\\]/_-]+[A-Za-z0-9\\]]").matches(address))
+        throw GradleException("$name needs an https address without a slash at its end")
+    if ((url.host in listOf("localhost", "127.0.0.1", "[::1]")) != isTrial) throw GradleException(if (isTrial) "$name may name this computer only" else "$name must not name this computer")
+    val keys = (said["keys"] as? List<*>).orEmpty().map { key ->
+        (key as? String)?.takeIf { try { Base64.getDecoder().decode(it).size == 32 } catch (_: IllegalArgumentException) { false } } ?: throw GradleException("$name: a key is the 32 bytes of an Ed25519 public key, in Base64")
+    }
+    if (keys.isEmpty()) throw GradleException("$name has no key")
+    return Updates(address, keys)
+}
+val released = updates(providers.fileContents(rootProject.layout.projectDirectory.file("updates.json")).asText.get(), isTrial = false)
+val tried = trial?.let { updates(it, isTrial = true) }
+
 android {
     namespace = "app.petalbook.android"
     compileSdk = 36
@@ -57,6 +83,15 @@ android {
         manifestPlaceholders["takesShared"] = "$takesShared"
         // Of the address that a provider's sign-in comes back to.
         manifestPlaceholders["host"] = origin.removePrefix("https://").substringBefore(':')
+    }
+
+    // One app, one package name, one version and one signature, for two ways to get it: docs/updates.md.
+    flavorDimensions += "from"
+    productFlavors {
+        // Google Play, which updates it. An app from there may not update itself, nor ask to install anything.
+        create("play") { dimension = "from" }
+        // The website. It updates itself: src/site has all of that, and no other build has any.
+        create("site") { dimension = "from" }
     }
 
     buildTypes {
@@ -127,6 +162,59 @@ androidComponents.onVariants { variant ->
     }
 }
 
+// The build for testers is one, as before: the one that Google Play takes. It has another server, and no list of its own.
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("internal").withFlavor("from" to "site")) { it.enable = false }
+
+androidComponents.onVariants(androidComponents.selector().withFlavor("from" to "site")) { variant ->
+    val local = tried?.takeIf { variant.buildType == "debug" }
+    val from = local ?: released
+    // A folder for each: a candidate finds the next ones, and the release that they led to. A trial names its own.
+    val channel = if ("-rc." in android.defaultConfig.versionName.orEmpty()) "beta" else "stable"
+    variant.buildConfigFields?.put("UPDATES_ADDRESS", BuildConfigField("String", "\"${local?.address ?: from?.let { "${it.address}/$channel" }.orEmpty()}\"", null))
+    variant.buildConfigFields?.put("UPDATES_CHANNEL", BuildConfigField("String", "\"$channel\"", null))
+    variant.buildConfigFields?.put("UPDATES_KEYS", BuildConfigField("String", "\"${from?.keys.orEmpty().joinToString(" ")}\"", null))
+    // Google Play packs an app again for the way to the phone, and a website sends the file as it is.
+    variant.packaging.dex.useLegacyPackaging.set(true)
+}
+
+// What Google Play forbids an app that comes from there, and what the app from the website cannot do without. Asked of each package before it is made.
+abstract class CheckUpdater : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val manifest: RegularFileProperty
+    @get:Input abstract val updatesItself: Property<Boolean>
+    /** The libraries that only the updater uses, as far as the package has them. */
+    @get:Input abstract val libraries: ListProperty<String>
+    @get:OutputFile abstract val done: RegularFileProperty
+
+    @TaskAction fun check() {
+        val text = manifest.get().asFile.readText()
+        val parts = listOf("android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION", "app.petalbook.android.update.UpdateReceiver", "app.petalbook.android.update.UpdateActivity")
+        val found = parts.filter { "\"$it\"" in text } + libraries.get()
+        if (updatesItself.get()) {
+            if (found.size != parts.size + 1) throw GradleException("The build for the website lacks a part of its updater. It has: $found")
+        } else if (found.isNotEmpty() || "INSTALL_PACKAGES" in text || ".update." in text) throw GradleException("The build for Google Play must have nothing of the updater: $found")
+        done.get().asFile.writeText("checked\n")
+    }
+}
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar(Char::uppercase)
+    val check = tasks.register<CheckUpdater>("check${name}Updater") {
+        manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+        updatesItself = variant.flavorName == "site"
+        libraries = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+            val all = mutableSetOf<String>()
+            val open = ArrayDeque(listOf(root))
+            val seen = mutableSetOf(root.id)
+            while (open.isNotEmpty()) for (one in open.removeFirst().dependencies.filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>().map { it.selected }) if (seen.add(one.id)) {
+                open += one
+                one.moduleVersion?.takeIf { it.group == "com.google.crypto.tink" }?.let { all += it.name }
+            }
+            all.sorted()
+        }
+        done = layout.buildDirectory.file("intermediates/check_updater/${variant.name}/done.txt")
+    }
+    tasks.configureEach { if (this.name == "package$name" || this.name == "package${name}Bundle") dependsOn(check) }
+}
+
 // Reminders of to-dos, with their permissions: only in the builds that keep spaces on the device.
 androidComponents.onVariants { if (it.buildType != "release") it.sources.manifests.addStaticManifestFile("src/keeps/AndroidManifest.xml") }
 
@@ -139,6 +227,8 @@ dependencies {
         exclude("com.google.android.datatransport", "transport-runtime")
         exclude("com.google.android.datatransport", "transport-backend-cct")
     }
+    // Checks the signature of the list of updates: Android has Ed25519 from version 13 on, the app begins at 11 (docs/updates.md). What reads keys from JSON is not used.
+    "siteImplementation"("com.google.crypto.tink:tink-android:1.24.0") { exclude("com.google.code.gson") }
     testImplementation("junit:junit:4.13.2")
     // The same as Android has: its own is empty in a test without a device.
     testImplementation("org.json:json:20250517")
@@ -175,7 +265,19 @@ val checkRelease = tasks.register("checkRelease") {
         if (isOther) throw GradleException("A release goes to the address in server.json: take petalbook.origin or PETALBOOK_ORIGIN away, or make the build for testers (docs/test-build.md)")
     }
 }
+// One for the website that could not update itself would stay behind for good on every phone that has it. And a bundle is what Google Play takes.
+val checkSite = tasks.register("checkSite") {
+    val hasUpdates = released != null
+    doLast {
+        if (!hasUpdates) throw GradleException("A release for the website needs the address of its updates and their keys: updates.json (docs/updates.md)")
+    }
+}
+val checkBundle = tasks.register("checkBundle") {
+    doLast { throw GradleException("A bundle is for Google Play, and the build for the website must not go there: take bundlePlayRelease") }
+}
 tasks.configureEach {
-    if (name == "preInternalBuild") dependsOn(checkAddress)
-    if (name == "preReleaseBuild") dependsOn(checkRelease)
+    if (name == "prePlayInternalBuild") dependsOn(checkAddress)
+    if (name == "prePlayReleaseBuild" || name == "preSiteReleaseBuild") dependsOn(checkRelease)
+    if (name == "packageSiteRelease") dependsOn(checkSite)
+    if (name.startsWith("packageSite") && name.endsWith("Bundle")) dependsOn(checkBundle)
 }

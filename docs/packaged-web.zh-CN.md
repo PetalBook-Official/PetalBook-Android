@@ -33,7 +33,7 @@ App 包含 Core 的完整网页界面，没有网络也能打开。
 为其他服务器构建时，从外面给出地址，用 Gradle 属性 `petalbook.origin`，或环境变量：
 
 ```sh
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleDebug
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assemblePlayDebug
 ```
 
 必须是 https、小写的主机名，端口不是 443 时加上端口；其他写法会让构建停止，并且不显示收到的内容。**这样的地址不能写进本仓库的任何文件。**

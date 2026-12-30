@@ -9,14 +9,15 @@
 
 ## 构建
 
-用 Gradle 9.9.4 和 JDK 21，在 Linux 上运行 `./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`，测试版运行 `lintInternal assembleInternal bundleInternal`：
+用 Gradle 9.9.4 和 JDK 21，在 Linux 上运行 `./gradlew testPlayDebugUnitTest testSiteDebugUnitTest lintPlayDebug lintSiteDebug lintPlayRelease lintSiteRelease assembleDebug bundlePlayRelease checkSiteReleaseUpdater`，测试版运行 `lintPlayInternal assemblePlayInternal bundlePlayInternal`：
 
 | 内容 | 结果 |
 |---|---|
-| 单元测试 | 676 个，全部通过；另有页面脚本的 35 个（`node --test tools/unit/*.test.mjs`） |
+| 单元测试 | 给 Google Play 的构建 718 个，官网的构建 756 个，全部通过；另有脚本的 36 个（`node --test tools/unit/*.test.mjs`） |
 | lint，调试版、发布版和测试版 | 没有发现问题。有几处在原位注明理由后略过：从不由布局文件创建的视图、事先已确认功能可用的调用、按名称读取的资源、网页视图中的脚本、Android 13 之前的返回、名称图形的长路径、正式版没有的权限。另有三项只提示“有更新的版本”的检查是关闭的 |
-| 调试版安装包 | 68.2 MB（68,227,223 字节），其中 52 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
-| 发布版 AAB | 7.9 MB（7,904,037 字节），未签名，其中 1.7 MB 是[通知](#账户的通知)中 Google 的部分；里面没有引擎，也没有测试服务器的任何内容 |
+| 调试版安装包 | 68.3 MB（68,259,991 字节），其中 52 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
+| 发布版 AAB | 7.9 MB（7,909,621 字节），未签名，其中 1.7 MB 是[通知](#账户的通知)中 Google 的部分；里面没有引擎，也没有测试服务器的任何内容 |
+| 官网的发布版（APK），用虚构的地址 | 9.0 MB，未签名 |
 | 测试版 | 手动安装的 38.4 MB，bundle 为 17.7 MB，含 arm64 的引擎 |
 | wrapper | 它和 Gradle 的 SHA-256 都与 gradle.org 公布的一致 |
 | 清单里 `webkit-1.18.0.aar` 的校验和改错；清单里缺少 `junit`；Gradle 的校验和改错 | 每次构建都停止，并指出是哪个文件 |
@@ -531,6 +532,29 @@ Android 17，WebView 149，触摸由脚本发出。
 | 系统关闭动画时 | Android 17：列表、菜单、从窗口下边进出的底部栏和颜色都直接出现或消失。提示的录像开始得太晚：**未测试** |
 | 提示、列表或菜单还在时退出登录 | 只有单元测试（`OfPersonTest`、`MotionUseTest`）；在设备上**未测试** |
 | 真实手机 | **未测试** |
+
+## App 自行更新
+
+`tools/checks/updates.mjs`，在模拟器上，用 `site` 的调试版（`versionCode` 为 2、3、4）、本机上的列表和专门生成的密钥（见 [updates.zh-CN.md](updates.zh-CN.md)），以及 Core 的示例数据。Core 目前只在电脑上显示更新，所以查看页面时用的是去掉了这个条件的 Core 副本。
+
+| 试过的内容 | Android 17，WebView 149 | Android 11，WebView 147 |
+|---|---|---|
+| 发现、下载新版本并就绪；重启；给予 Android 的权限；安装 | 不再询问。几秒内 App 自动回到原来的页面 | 给予权限时 Android 结束 App；窗口恢复后，Android 再询问一次。按“安装”后停在**主屏幕**：Android 11 不允许 App 自己打开。手动打开后回到原来的页面 |
+| 再下一个版本 | 完全没有询问 | 没有试 |
+| 断开服务器，在重启前一刻写入文字 | 文字还在，等待发送；登录也还在 | 相同 |
+| 在权限说明处返回；在 Android 询问时按“取消” | 回到原来的页面，文字还在，新版本仍然就绪 | 相同 |
+| 下载到 63 MB 中的 20 MB 时结束 App（`kill -9`） | 下次检查时从那里继续（`Range`） | |
+| 安装包改动一个字节，列表写的就是改动后的包 | Android 无法读取它：拒绝、删除，不再下载 | |
+| 列表签名正确，但安装包由别人签名 | 拒绝、删除，不再下载 | |
+| 列表改动一个字母 | 拒绝，不下载任何内容 | |
+| 已就绪的安装包在磁盘上被改动 | 提示更新未通过验证，未安装 | |
+| 按流量计费的网络 | 只提示，不下载。之后 `update.store` 会下载并提供“安装” | |
+
+只在单元测试中检查过：没有签名的列表、桌面版或另一个通道的列表、编号较小或过大的列表、重定向、比列表所写更长或更短的安装包、磁盘已满、网络中途变为计费、三次安装失败。
+
+构建：在给 Google Play 的 manifest 中加入更新程序的一项权限，构建就停止。官网的发布版没有地址时停止，它的 bundle 总是停止；试用地址不是本机或不是 https 时，所有构建都停止。
+
+**没有测试：** 真实手机；Android 12 至 16；真实的服务器和密钥；安装并更新 `site` 的发布版；Google Play Protect 对安装包的判断；先有 Google Play 的 App 再安装这个包的手机；真正写满的磁盘；重启时仍在进行的下载；屏幕上的中文说明。
 
 ## 引擎
 

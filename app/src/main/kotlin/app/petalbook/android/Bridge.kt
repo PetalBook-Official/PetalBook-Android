@@ -17,7 +17,8 @@ import androidx.webkit.WebViewFeature
 class Bridge(private val context: Context, private val origin: Origin, private val entries: List<NavEntry>, private val place: Place, private val hasEngine: Boolean, private val hasPlaces: Boolean, private val carries: () -> Boolean, private val written: (Written) -> Later, private val answer: (Call) -> Any?) {
     /** The document that is there now; what is sent goes to it alone, never to one that came after or before. */
     private var page: JavaScriptReplyProxy? = null
-    private val calls = Call.listed(place, entries.isNotEmpty(), hasEngine, hasPlaces, Pdf.isHere)
+    private val hasUpdate = AppUpdates.of(context) != null
+    private val calls = Call.listed(place, entries.isNotEmpty(), hasEngine, hasPlaces, Pdf.isHere, AppUpdates.HAS_STORE, hasUpdate)
     /** Another one for each document. */
     val document: Any? get() = page
     private var insets: Insets? = null
@@ -35,7 +36,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         // Before the other, and so before anything of the page.
         signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, signOutScript(takes.name, stays), origins) else null
         val signIns = if (place == Place.LOCAL) emptyList() else Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }
-        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__VERSION__", BuildConfig.VERSION_NAME).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine, hasPlaces))).replace("__SIGN_INS__", quoted(signIns))
+        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__VERSION__", BuildConfig.VERSION_NAME).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine, hasPlaces, hasUpdate))).replace("__SIGN_INS__", quoted(signIns))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
 

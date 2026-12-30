@@ -97,8 +97,14 @@ sealed interface Call {
     data class ExportCopy(val space: String) : Call
     data class Unsent(val count: Int) : Call
 
-    /** `update.store`: the app's own page in its store. It has nothing to say of where that is. */
+    /** `update.store`: the app's own page in its store, or what updates it instead. It has nothing to say of where that is. */
     data object OpenStore : Call
+
+    /** `update.state`, `update.check`, `update.download` and `update.restart`, where the app updates itself. None has anything to say. */
+    data object UpdateState : Call
+    data object UpdateCheck : Call
+    data object UpdateDownload : Call
+    data object UpdateRestart : Call
 
     data object ListPlaces : Call
     /** `places.open`. [path]: of the interface; null is where it was last. */
@@ -141,20 +147,27 @@ sealed interface Call {
         /** Of an account alone, whether or not the phone can: `push.state` says that. */
         val ofPush = listOf("push.state", "push.enable", "notices.keep")
         val eventsOfPush = listOf("notices.changed", "nav.open")
+        /** Only where the app updates itself. There `update.store` leads to that, and to no store. */
+        val ofUpdate = listOf("update.state", "update.check", "update.download", "update.restart")
+        val eventsOfUpdate = listOf("update.changed")
         /** Nobody is signed in to the pages of this device, and none of them is a copy. */
         private fun isOfAccount(name: String) = listOf("account.", "signin.", "copies.", "unsent.", "push.", "notices.").any(name::startsWith)
 
         /** What the page of [place] is told it may call. */
-        fun listed(place: Place, hasBar: Boolean, hasEngine: Boolean, hasPlaces: Boolean, hasPdf: Boolean = false) =
-            ((if (hasBar) names else names - "nav.bar" - "menu.choose") + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList()) + (if (hasPdf) listOf(PDF) else emptyList()) + ofPush).filterNot { place == Place.LOCAL && isOfAccount(it) }
-        fun listedEvents(place: Place, hasEngine: Boolean, hasPlaces: Boolean) = (events + (if (hasEngine) eventsOfEngine else emptyList()) + (if (hasPlaces) eventsOfPlaces else emptyList()) + (if (place == Place.ACCOUNT) eventsOfPush else emptyList())).distinct().filterNot { place == Place.LOCAL && isOfAccount(it) }
+        fun listed(place: Place, hasBar: Boolean, hasEngine: Boolean, hasPlaces: Boolean, hasPdf: Boolean = false, hasStore: Boolean = true, hasUpdate: Boolean = false) =
+            ((if (hasBar) names else names - "nav.bar" - "menu.choose") - (if (hasStore || hasUpdate) emptySet() else setOf("update.store")) + (if (hasUpdate) ofUpdate else emptyList()) + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList()) + (if (hasPdf) listOf(PDF) else emptyList()) + ofPush).filterNot { place == Place.LOCAL && isOfAccount(it) }
+        fun listedEvents(place: Place, hasEngine: Boolean, hasPlaces: Boolean, hasUpdate: Boolean = false) = (events + (if (hasUpdate) eventsOfUpdate else emptyList()) + (if (hasEngine) eventsOfEngine else emptyList()) + (if (hasPlaces) eventsOfPlaces else emptyList()) + (if (place == Place.ACCOUNT) eventsOfPush else emptyList())).distinct().filterNot { place == Place.LOCAL && isOfAccount(it) }
         /** Whether it is of the contract with the page, and not of the app's own script. */
-        fun isOfContract(name: String) = name in names || name in ofEngine || name in ofPlaces || name in ofPush
+        fun isOfContract(name: String) = name in names || name in ofEngine || name in ofPlaces || name in ofPush || name in ofUpdate
 
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
             "shell.info" -> Info
             "update.store" -> OpenStore
+            "update.state" -> UpdateState
+            "update.check" -> UpdateCheck
+            "update.download" -> UpdateDownload
+            "update.restart" -> UpdateRestart
             "app.ready" -> Ready
             "app.shown" -> Shown
             "document.starts" -> Starts

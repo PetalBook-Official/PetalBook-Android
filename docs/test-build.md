@@ -10,11 +10,11 @@ signed with the debug key of the computer, so that it can be installed by hand. 
 ```sh
 scripts/web.sh
 scripts/engine.sh
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleInternal   # to install by hand
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # the form Google Play takes
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assemblePlayInternal   # to install by hand
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundlePlayInternal     # the form Google Play takes
 ```
 
-The packages are `app/build/outputs/apk/internal/app-internal.apk` and `app/build/outputs/bundle/internal/app-internal.aab`.
+The packages are `app/build/outputs/apk/play/internal/app-play-internal.apk` and `app/build/outputs/bundle/playInternal/app-play-internal.aab`.
 
 - **Without an address the build stops** and says so. It never falls back to the one in `server.json`.
 - **A release stops the other way round:** with another address than that of `server.json`, which may still be set on the computer.
@@ -71,7 +71,7 @@ What Google asks for was read on its own pages on 2026-12-24. It changes often: 
 
 1. Raise `versionCode` in `app/build.gradle.kts`: Google takes each number once.
 2. In Android Studio, "Generate Signed App Bundle" with the upload key and the build type `internal`. **Google Play does
-   [not take](https://developer.android.com/studio/publish/app-signing) what is signed with a debug key,** which is what `bundleInternal` alone makes.
+   [not take](https://developer.android.com/studio/publish/app-signing) what is signed with a debug key,** which is what `bundlePlayInternal` alone makes.
 3. Put the bundle into the track "Internal testing" and send the testers the link. It is there within minutes; for the first upload a
    made-up name may show for up to 48 hours.
 

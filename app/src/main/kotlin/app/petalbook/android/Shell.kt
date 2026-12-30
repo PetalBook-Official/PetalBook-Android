@@ -45,6 +45,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     }
     private val bridge = Bridge(activity, origin, entries, place, GoEngine.isHere, Places.areThere, { signIn?.carries == true }, ::write, ::answer)
     private val downloads = Downloads.of(activity)
+    /** Null: this build does not update itself. */
+    private val update = AppUpdates.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { look }
@@ -526,7 +528,6 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** `update.store`: by the app's own name, and by nothing that a page or a server says. In the store's app, or on its pages where that is missing or off. */
     private fun openStore() {
-        if (!isSeen) throw Refusal.denied()
         val of = "details?id=${activity.packageName}"
         if (!start(Intent(Intent.ACTION_VIEW, Uri.parse("market://$of")).setPackage(STORE)) && !start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/$of")))) throw Refusal.failed()
     }
@@ -809,6 +810,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     }
 
     private fun account() = signIn ?: throw Refusal.unsupported()
+    private fun updater() = update ?: throw Refusal.unsupported()
+
+    fun updateChanged() { update?.let { bridge.send("update.changed", it.state) } }
+    fun sayUpdate(words: Int, name: String, action: Int, act: () -> Unit) { if (isSeen) message.show(words, name, action, look, act) }
+
+    /** Where the page is, for the version that comes next. */
+    val path get() = page.path
 
     private fun answer(call: Call): Any? {
         when (call) {
@@ -825,7 +833,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }
-            Call.OpenStore -> openStore()
+            Call.OpenStore -> if (!isSeen || page.isClearing) throw Refusal.denied() else update?.lead(activity) ?: openStore()
+            Call.UpdateState -> return updater().state
+            Call.UpdateCheck -> return Bridge.Later().also { later -> updater().run { check { main { later.answer(state) } } } }
+            Call.UpdateDownload -> return updater().run {
+                download()
+                state
+            }
+            // It takes the page's place at once, so nothing may lie between the press and it.
+            Call.UpdateRestart -> if (!isSeen || !isInFront || page.isClearing || !updater().restart(activity)) throw Refusal.denied()
             Call.AskDownloads -> return DownloadsState.of(downloads.list).also { saidDownloads = it }.toMap()
             Call.ShowDownloads -> if (isSeen) showDownloads() else throw Refusal.denied()
             is Call.ShareOpen -> return share(call)

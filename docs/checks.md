@@ -9,14 +9,15 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 ## The build
 
-`./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`, and for the testers' build `lintInternal assembleInternal bundleInternal`, with Gradle 9.9.4 and JDK 21 on Linux:
+`./gradlew testPlayDebugUnitTest testSiteDebugUnitTest lintPlayDebug lintSiteDebug lintPlayRelease lintSiteRelease assembleDebug bundlePlayRelease checkSiteReleaseUpdater`, and for the testers' build `lintPlayInternal assemblePlayInternal bundlePlayInternal`, with Gradle 9.9.4 and JDK 21 on Linux:
 
 | What | Result |
 |---|---|
-| Unit tests | 676, all passed; and 35 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 718 for the build of Google Play and 756 for the one of the website, all passed; and 36 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name, permissions that a release does not have. Three checks are off, which only say that something newer exists |
-| Debug package | 68.2 MB (68,227,223 bytes), 52 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 7.9 MB (7,904,037 bytes), unsigned, 1.7 MB of it Google's part of the [notices](#notices-of-the-account); neither the engine nor anything of the test server is in it |
+| Debug package | 68.3 MB (68,259,991 bytes), 52 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 7.9 MB (7,909,621 bytes), unsigned, 1.7 MB of it Google's part of the [notices](#notices-of-the-account); neither the engine nor anything of the test server is in it |
+| Release for the website (APK), with a made-up address | 9.0 MB, unsigned |
 | The testers' build | 38.4 MB to install by hand, 17.7 MB as a bundle, with the engine for arm64 |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
@@ -554,6 +555,30 @@ software, so a motion has between 3 and 25 pictures and the times are rough. Tha
 | The same with the system's animations off | Android 17: the list, the menu, the bar over the lower edge and the colors are there or gone at once. The film of the message began too late: **not tested** |
 | A sign-out while the message, the list or the menu is open | In unit tests only (`OfPersonTest`, `MotionUseTest`); **not tested** on a device |
 | A real phone | **Not tested** |
+
+## The app updates itself
+
+`tools/checks/updates.mjs`, on emulators, with debug builds of `site` (`versionCode` 2, 3 and 4), a list on this computer and a key made for it ([updates.md](updates.md)), and Core's sample data. What Core's page shows was looked at with a
+copy of Core in which one condition was taken out, as it shows updates on a computer only.
+
+| Tried | Android 17, WebView 149 | Android 11, WebView 147 |
+|---|---|---|
+| The version is found, fetched and ready; restart; Android's permission is given; installed | Without a further question. The app comes back by itself within a few seconds, on the page where it was | Android ends the app as the permission is given; the window comes back, and Android asks once more. After "Install" the person is **on the home screen**: Android 11 does not let the app open itself. Opened by hand it is on the page where it was |
+| The next version | No question at all | Not tried |
+| Text written a moment before the restart, with the server cut off | There, and still to be sent. The sign-in too | The same |
+| Back instead of the permission; "Cancel" at Android's question | The page as it was, the text there, the version still ready | The same |
+| The app ended (`kill -9`) after 20 of 63 MB | Goes on from there at the next look (`Range`) | |
+| One byte of the package changed, by a list that names the changed one | Android cannot read it: refused, deleted, and not fetched again | |
+| A package signed by somebody else, in a list that is signed rightly | Refused, deleted, not fetched again | |
+| One letter of the list changed | Refused, nothing fetched | |
+| The package that is ready changed on the disk | "The update did not pass verification and was not installed." | |
+| A metered network | Told, nothing fetched. `update.store` then fetches it and offers "Install" | |
+
+In unit tests only: an unsigned list, one of the desktop or of the other channel, one with an older or too large number, redirects, a package longer or shorter than the list says, a full disk, a network that becomes metered, three failed installations.
+
+The builds: the one for Google Play stops when a permission of the updater is put into its manifest. A release for the website stops without an address, a bundle of it always, and a trial address that is not of this computer or not https stops every build.
+
+**Not tested:** a real phone; Android 12 to 16; a real server and a real key; a release of `site` installed and updated; Google Play Protect's opinion of the package; a phone that has the app from Google Play and then this one; a disk that is really full; downloads still under way at the restart; the app's own words in Chinese on the screen.
 
 ## The engine
 

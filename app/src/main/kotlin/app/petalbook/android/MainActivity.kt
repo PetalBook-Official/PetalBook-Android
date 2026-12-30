@@ -8,6 +8,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -33,7 +35,11 @@ class MainActivity : Activity() {
         state?.let { Shell.keep(it, pages) }
         // Not again for a window that comes back, or from the list of recent apps.
         if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = target(intent)
+        // After an update of its own the app goes on where it was, unless Android has kept the page itself.
+        val was = update?.cameFrom()
+        if (state == null && tapped == null) tapped = was
         tapped?.let { Places(this).last = it.first }
+        update?.window = updated
         Arrivals.of(this).window = arriving
         if (Receiving.isNew(intent.action, intent.flags, state != null)) take(intent)
         place = Places(this).last
@@ -53,6 +59,43 @@ class MainActivity : Activity() {
         val before = lastNonConfigurationInstance as? Boolean
         if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start() }.also(::cover)
         else start()
+    }
+
+    // ---- Updates of the app's own
+
+    private val update by lazy { AppUpdates.of(this) }
+    private val main = Handler(Looper.getMainLooper())
+    /** Goes on once the page has gone, which it does as soon as nothing of it is seen. */
+    private var ending: (() -> Unit)? = null
+    /** The page has gone for an update that was then not installed. */
+    private var isAway = false
+
+    private val updated = object : AppUpdate.Window {
+        override fun changed() { shell?.updateChanged() }
+        override fun says(words: Int, name: String, action: Int, act: (Activity) -> Unit) { shell?.sayUpdate(words, name, action) { act(this@MainActivity) } }
+        override fun ends(then: () -> Unit) {
+            ending = then
+            // Android takes its time to say that the window is covered.
+            if (isStarted) main.postDelayed(::endPage, COVERED) else endPage()
+        }
+    }
+
+    /** The web view writes what a page has stored to the disk up to a minute later, and at once when the page goes. */
+    private fun endPage() {
+        val then = ending ?: return
+        ending = null
+        // The page has just heard that it is not seen, and puts away what is typed.
+        main.postDelayed({
+            shell?.takeIf { !isDestroyed }?.let {
+                it.path?.let { path -> update?.goesFrom(place, path) }
+                it.save(pages)
+                it.close()
+                shell = null
+                isAway = true
+                root.removeAllViews()
+            }
+            main.postDelayed(then, WRITTEN)
+        }, HEARD)
     }
 
     private val arriving by lazy { Arriving(this) { shell?.look ?: KeptLook(this, place).look } }
@@ -167,7 +210,11 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         isStarted = true
-        shell?.seen(true)
+        if (isAway) {
+            isAway = false
+            show(null)
+        } else shell?.seen(true)
+        update?.seen(true)
         follow()
     }
 
@@ -221,6 +268,8 @@ class MainActivity : Activity() {
         super.onStop()
         isStarted = false
         shell?.seen(false)
+        update?.seen(false)
+        endPage()
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -233,6 +282,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Arrivals.of(this).window === arriving) Arrivals.of(this).window = null
         arriving.drop()
+        if (update?.window === updated) update?.window = null
+        endPage()
         shell?.close()
         shell = null
         super.onDestroy()
@@ -308,5 +359,12 @@ class MainActivity : Activity() {
     /** As the system does it from Android 12 on: the app goes to the back, and is as it was when it comes to the front. */
     private fun leave() {
         moveTaskToBack(true)
+    }
+
+    private companion object {
+        /** In milliseconds. */
+        const val COVERED = 5_000L
+        const val HEARD = 300L
+        const val WRITTEN = 1_000L
     }
 }

@@ -141,7 +141,8 @@ The object itself says `version`, the app's own, before any script of the page a
 | `app.shown` | [The start](#the-start) |
 | `language.set` | [The language of the app's words](#the-language-of-the-apps-words) |
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
-| `update.store` | [The app's page in the store](#an-app-that-is-too-old) |
+| `update.store` | [The app's page in the store, or its update](#an-app-that-is-too-old) |
+| `update.state`, `update.check`, `update.download`, `update.restart`, event `update.changed`, only in the build of the website | [Updates](updates.md) |
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
@@ -538,7 +539,7 @@ Every request that the app makes says which app it is, `PetalBook-Client: androi
 A server can refuse an app that is too old for it: Core's `docs/api.md`, "An app that is too old". For the app such an answer, 426 with whatever word, means "not now" and nothing else. Nobody is signed out, no text and no copy goes, and what waited is sent once the app is updated.
 A sign-in that is refused so is `refused` with `client_too_old`, or `interface_too_old` where the server says that.
 
-`update.store` opens the app's own page in Google Play, or on Google Play's website where that app is missing or off, by the name of the package alone. It takes no address from the page or from a server, and is `failed` where nothing can open either.
+`update.store` opens the app's own page in Google Play, or on Google Play's website where that app is missing or off, by the name of the package alone. It takes no address from the page or from a server, and is `failed` where nothing can open either. The build of the website never leads there, but to [its own update](updates.md#for-the-page).
 
 ### Signing out
 

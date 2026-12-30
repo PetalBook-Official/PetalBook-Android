@@ -214,6 +214,21 @@ class CallTest {
         for (place in Place.entries) for (hasEngine in listOf(true, false)) assertTrue("update.store" in Call.listed(place, hasBar = false, hasEngine, hasPlaces = hasEngine))
     }
 
+    @Test fun onlyAnAppThatUpdatesItselfHasTheCallsForIt() {
+        val own = listOf("update.state", "update.check", "update.download", "update.restart")
+        for (place in Place.entries) {
+            fun calls(hasStore: Boolean, hasUpdate: Boolean) = Call.listed(place, hasBar = true, hasEngine = false, hasPlaces = false, hasStore = hasStore, hasUpdate = hasUpdate).filter { it.startsWith("update.") }
+            assertEquals("from a store", listOf("update.store"), calls(hasStore = true, hasUpdate = false))
+            assertEquals("from the website", (own + "update.store").toSet(), calls(hasStore = false, hasUpdate = true).toSet())
+            assertEquals("without an address for updates", emptyList<String>(), calls(hasStore = false, hasUpdate = false))
+            assertTrue("update.changed" in Call.listedEvents(place, hasEngine = false, hasPlaces = false, hasUpdate = true))
+            assertTrue("update.changed" !in Call.listedEvents(place, hasEngine = false, hasPlaces = false))
+        }
+        // What is not listed is unknown, and not wrong.
+        assertTrue(own.all(Call::isOfContract))
+        assertEquals(listOf(Call.UpdateState, Call.UpdateCheck, Call.UpdateDownload, Call.UpdateRestart), own.map { Call.read(it, mapOf("url" to "https://b.test"), emptySet()) })
+    }
+
     @Test fun whatThePageWrites() {
         fun read(vararg more: Pair<String, Any?>) = Call.read("engine.request", mapOf("method" to "PUT", "path" to "/device/api/spaces/s", "headers" to mapOf("Content-Type" to "application/json"), "size" to 3) + more, emptySet())
         assertEquals(Call.Writes("PUT", "/device/api/spaces/s", mapOf("Content-Type" to "application/json"), 3), read())

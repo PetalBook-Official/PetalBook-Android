@@ -101,6 +101,9 @@ class WebPage(
     /** Somebody has signed out, and the page is still theirs. */
     val isClearing get() = signIn?.signingOut?.step == SigningOut.Step.CLEARING
 
+    /** With what is asked and the part, of the page that is there now. */
+    val path get() = view?.url?.takeIf { origin.place(it) == Origin.Place.INSIDE }?.let(Uri::parse)?.run { encodedPath + encodedQuery?.let { "?$it" }.orEmpty() + encodedFragment?.let { "#$it" }.orEmpty() }
+
     private fun pathOf(url: String) = Uri.parse(url).path ?: "/"
 
     /** The person has signed out: what the web view has of them goes, and with a new one the history of the page too. */

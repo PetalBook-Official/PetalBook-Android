@@ -121,7 +121,8 @@ App 关闭时，由服务器通过 Google 送达的通知：见 Core 的 `docs/a
 | `app.shown` | [启动](#启动) |
 | `language.set` | [App 文字的语言](#app-文字的语言) |
 | `account.signIn`、`account.renew`、`account.reauthenticate`、`account.signOut`（含 `account.signOut.keep`）、`signin.finish`、`signin.external`，事件 `account.changed` | [登录](#登录) |
-| `update.store` | [App 在商店中的页面](#版本过旧的-app) |
+| `update.store` | [App 在商店中的页面，或它的更新](#版本过旧的-app) |
+| `update.state`、`update.check`、`update.download`、`update.restart`，事件 `update.changed`，只在官网的构建中 | [更新](updates.zh-CN.md) |
 | `unsent.changed` | 接受，但不做任何事：退出登录前由页面自己询问 |
 | `nav.bar`、事件 `nav.select` | [底部栏](#底部栏) |
 | `menu.choose` | [入口的菜单](#入口的菜单) |
@@ -456,7 +457,7 @@ App 发出的每个请求都说明自己是哪个 App：`PetalBook-Client: andro
 服务器可以拒绝对它来说过旧的 App：见 Core 的 `docs/api.md`“An app that is too old”。对 App 来说，这样的回答（426，不论带哪个词）只表示“现在不行”：不会退出登录，不会删除任何文字或副本，等待发送的内容在更新 App 之后发送。
 登录因此被拒绝时，结果是 `refused`，代码为 `client_too_old`；服务器回答 `interface_too_old` 时则为后者。
 
-`update.store` 打开 App 自己在 Google Play 中的页面；没有或停用了 Google Play 时，打开它的网站。只使用软件包名称，不接受页面或服务器给出的地址。两者都打不开时为 `failed`。
+`update.store` 打开 App 自己在 Google Play 中的页面；没有或停用了 Google Play 时，打开它的网站。只使用软件包名称，不接受页面或服务器给出的地址。两者都打不开时为 `failed`。官网的构建不会打开商店，而是进入[它自己的更新](updates.zh-CN.md#给页面的状态)。
 
 ### 退出登录
 

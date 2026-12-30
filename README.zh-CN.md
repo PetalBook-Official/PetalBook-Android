@@ -26,6 +26,7 @@ App 与网页内容之间的约定。写这个 App 之前的测量结果见
 - [`docs/packaged-web.zh-CN.md`](docs/packaged-web.zh-CN.md)：包内的界面，以及哪些请求可以通过
 - [`docs/engine.zh-CN.md`](docs/engine.zh-CN.md)：引擎、它的构建方法，以及 App 围绕它所做的事
 - [`docs/test-build.zh-CN.md`](docs/test-build.zh-CN.md)：测试版的构建，以及 Google Play 需要什么
+- [`docs/updates.zh-CN.md`](docs/updates.zh-CN.md)：官网版 App 怎样自行更新，以及与 Google Play 版的区别
 - [`docs/checks.zh-CN.md`](docs/checks.zh-CN.md)：检查了什么、在什么设备上、怎样重做
 
 ## 系统要求
@@ -39,10 +40,10 @@ Android 11 或更高版本，Android System WebView 140 或更高版本。WebVie
 ```sh
 scripts/web.sh                 # 按 core.json 中的提交构建 Core 的界面
 scripts/engine.sh              # 按同一提交构建 Core 的引擎
-./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew testPlayDebugUnitTest lintPlayDebug assemblePlayDebug
 ```
 
-请先装好 SDK 的 platform 36 和 build tools 36.0.0：构建不会下载 SDK 的任何部分。`./gradlew bundleRelease` 生成给商店用的安装包，不带签名。
+请先装好 SDK 的 platform 36 和 build tools 36.0.0：构建不会下载 SDK 的任何部分。`./gradlew bundlePlayRelease` 生成给商店用的安装包，不带签名。调试版还有官网的构建：`assembleSiteDebug`。
 
 ## 许可
 

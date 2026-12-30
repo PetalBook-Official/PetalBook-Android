@@ -104,6 +104,13 @@ android {
     }
 }
 
+// What a server compares with the lowest one that it talks to, which any other form is below: Core's docs/design/apps.md §7.1.
+androidComponents.onVariants { variant ->
+    for (output in variant.outputs) require(Regex("[0-9]+(\\.[0-9]+){0,3}(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?").matches(output.versionName.get()) && output.versionName.get().length <= 32) {
+        "The version of ${variant.name}: one to four numbers, \"-\" and a word after them if it is no release, and 32 characters at most"
+    }
+}
+
 // Reminders of to-dos, with their permissions: only in the builds that keep spaces on the device.
 androidComponents.onVariants { if (it.buildType != "release") it.sources.manifests.addStaticManifestFile("src/keeps/AndroidManifest.xml") }
 

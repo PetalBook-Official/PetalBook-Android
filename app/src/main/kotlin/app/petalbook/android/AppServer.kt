@@ -33,8 +33,24 @@ interface AppServer {
     }
 }
 
+/** What this app says it is with each request, whichever part of it asks: Core's docs/api.md, "What a client says it is, and request numbers". The engine says it by itself, with the same version. */
+class Client(private val version: String) {
+    val header = "android/$version (os android)"
+
+    /** The page says more of the same app. What names another version, or none, a server might take for an app that is too old. */
+    fun of(said: String) = if (said.startsWith("android/$version ")) said else header
+
+    companion object {
+        const val HEADER = "PetalBook-Client"
+        val ours = Client(BuildConfig.VERSION_NAME)
+
+        /** Whether a server can compare it. The build asks the same of every variant. */
+        fun isVersion(text: String) = text.length <= 32 && Regex("[0-9]+(\\.[0-9]+){0,3}(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?").matches(text)
+    }
+}
+
 /** No cookies but those that are named, nothing kept on the disk, and no redirect followed. */
-class HttpServer(override val origin: String, private val identity: String, private val connect: (URL) -> URLConnection) : AppServer {
+class HttpServer(override val origin: String, private val client: Client, private val connect: (URL) -> URLConnection) : AppServer {
     override fun write(body: Map<String, String>) = Json.text(body)
 
     override fun send(method: String, path: String, headers: Map<String, String>, body: ByteArray?): AppServer.Answer {
@@ -46,8 +62,8 @@ class HttpServer(override val origin: String, private val identity: String, priv
             // The credential would go along to wherever it leads.
             connection.instanceFollowRedirects = false
             connection.useCaches = false
-            connection.setRequestProperty("PetalBook-Client", identity)
-            for ((name, value) in headers) connection.setRequestProperty(name, value)
+            for ((name, value) in headers) if (!name.equals(Client.HEADER, ignoreCase = true)) connection.setRequestProperty(name, value)
+            connection.setRequestProperty(Client.HEADER, headers.entries.firstOrNull { it.key.equals(Client.HEADER, ignoreCase = true) }?.let { client.of(it.value) } ?: client.header)
             if (body != null) {
                 connection.doOutput = true
                 // Its length is known, so it is not sent a second time by itself.

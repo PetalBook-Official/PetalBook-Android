@@ -13,11 +13,11 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 | What | Result |
 |---|---|
-| Unit tests | 664, all passed; and 34 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 676, all passed; and 35 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name, permissions that a release does not have. Three checks are off, which only say that something newer exists |
-| Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
-| The testers' build | 32.4 MB to install by hand, 15.3 MB as a bundle, with the engine for arm64 |
+| Debug package | 62.9 MB (62,896,719 bytes), 52 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 6.2 MB (6,209,616 bytes), unsigned; neither the engine nor anything of the test server is in it |
+| The testers' build | 34.0 MB to install by hand, 16.0 MB as a bundle, with the engine for arm64 |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -627,20 +627,23 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 
 ### An update of the app
 
-The debug package of `490c1c9`, with Core `1fb3f5d6`, and over it that with Core `4dae2b3a`, the commit in `core.json`. Android 17 (API 37.2), WebView 149, on an emulator and a busy computer, with PetalBook's own server and made-up data. `tools/checks/upgrade.mjs`; the writes and the calls were made in the page by their names. For the later version the number in both `local.db` was made one larger by hand.
+The debug package of `490c1c9`, with Core `1fb3f5d6`, and over it that with Core `4dae2b3a`. Android 17 (API 37.2), WebView 149, on an emulator and a busy computer, with PetalBook's own server and made-up data. The rows of a later version are with Core `f42bf472`, the commit in `core.json`. `tools/checks/upgrade.mjs`; the writes and the calls were made in the page by their names. For the later version the number in both `local.db` was made one larger by hand.
 
 | What | Result |
 |---|---|
 | Three pages made and one changed without a network, and two pages of this device; the new package installed over the old one, still without a network | `local.db` is converted from 6 to 7 in both places. All six pages have their text, and four changes are unsent |
 | The network back | All four are on the server with their text, and nothing is unsent |
 | A later version, with something unsent: the app started | The message, over home. Closed, it does not come back with the app from the home screen. Whoever was signed in still is, and the server's pages are there |
-| Then `places.open` of the pages of this device | `failed`, the message, and the page stays |
+| Then `places.open` of the pages of this device | `newer`, and the page stays. The app shows no message of its own; the page has the words |
 | Started where the pages of this device were seen last | The account's place, with the message, and it is the place that is noted from then on |
-| `account.signOut` without `changes`, with `send` and with `discard` | `unsent` each time |
+| `account.signOut` without `changes`, with `send`, `export` and `discard`, and with `discard` and `everything: true` | `newer` each time, and whoever is signed in still is |
+| Then with `changes: 'leave'` | The sign-in is over, and all files stay |
 | The files of both places, by their sums, after each of these rows | The same bytes. Only an empty log beside a database, of no bytes, was gone |
-| The number put back, as if the app was updated | All is there, and what was unsent is sent |
+| The number put back, as if the app was updated | All is there. After signing in again, what was unsent is sent, once |
 
-**Not tested:** a sign-out with `everything: true`, a sign-in at a provider with the window made anew meanwhile, a real phone, Android 11, the message in Chinese on the screen, a package whose Core has a later version of its own, a full disk during the update, and the app ended while it converts.
+`update.store`, called on the same emulator, whose store is only a stub: the browser came up for the page of Google Play.
+
+**Not tested:** `update.store` with a store that works, the answer 426 from a server (only in the unit tests), a sign-in at a provider with the window made anew meanwhile, a real phone, Android 11, the message in Chinese on the screen, a package whose Core has a later version of its own, a full disk during the update, and the app ended while it converts.
 
 ### Without an account
 

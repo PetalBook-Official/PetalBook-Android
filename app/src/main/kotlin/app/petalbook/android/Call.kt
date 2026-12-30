@@ -20,6 +20,8 @@ class Refusal(val code: String) : Exception(code) {
         fun unsent() = Refusal("unsent")
         /** `copies.set`: the device has no room for the copy. */
         fun diskFull() = Refusal("disk_full")
+        /** A newer version of the app made what is here, and only that one may touch it. */
+        fun newer() = Refusal(Newer.WORD)
         /** The person chose nothing. */
         fun canceled() = Refusal("canceled")
     }
@@ -95,6 +97,9 @@ sealed interface Call {
     data class ExportCopy(val space: String) : Call
     data class Unsent(val count: Int) : Call
 
+    /** `update.store`: the app's own page in its store. It has nothing to say of where that is. */
+    data object OpenStore : Call
+
     data object ListPlaces : Call
     /** `places.open`. [path]: of the interface; null is where it was last. */
     data class OpenPlace(val place: Place, val path: String?) : Call
@@ -115,9 +120,9 @@ sealed interface Call {
         /** What the page is told it may call. */
         val names = listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
             "shell.info", "link.openExternal", "theme.set", "theme.colors", "language.set", "app.ready", "app.shown", "nav.bar", "nav.layers", "nav.back.state", "nav.page", "nav.back.done",
-            "downloads.state", "downloads.show", "share.open", "share.list", "share.done", "menu.choose")
+            "downloads.state", "downloads.show", "share.open", "share.list", "share.done", "menu.choose", "update.store")
         /** Only where there is an engine. */
-        val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export", "account.signOut.everything")
+        val ofEngine = listOf("copies.list", "copies.set", "copies.export", "engine.request", "account.signOut.export", "account.signOut.everything", "account.signOut.leave")
         /** Not called: listed where `share.open` takes `pdf`. */
         const val PDF = "share.open.pdf"
         val eventsOfEngine = listOf("copies.changed")
@@ -139,6 +144,7 @@ sealed interface Call {
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
             "shell.info" -> Info
+            "update.store" -> OpenStore
             "app.ready" -> Ready
             "app.shown" -> Shown
             "document.starts" -> Starts
@@ -224,6 +230,7 @@ sealed interface Call {
             null -> null
             "send" -> Engine.Changes.SEND
             "export" -> Engine.Changes.EXPORT
+            "leave" -> Engine.Changes.LEAVE
             "discard" -> if (all) Engine.Changes.EVERYTHING else Engine.Changes.DISCARD
             else -> throw Refusal.denied()
         }.also { if (all && it != Engine.Changes.EVERYTHING) throw Refusal.denied() }

@@ -35,7 +35,7 @@ class Bridge(private val context: Context, private val origin: Origin, private v
         // Before the other, and so before anything of the page.
         signOut = if (clears) WebViewCompat.addDocumentStartJavaScript(view, signOutScript(takes.name, stays), origins) else null
         val signIns = if (place == Place.LOCAL) emptyList() else Route.signIns.flatMap { (method, paths) -> paths.map { "$method $it" } }
-        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine, hasPlaces))).replace("__SIGN_INS__", quoted(signIns))
+        val script = script("bridge.js").replace("__PLACE__", place.id).replace("__VERSION__", BuildConfig.VERSION_NAME).replace("__CALLS__", quoted(calls)).replace("__EVENTS__", quoted(Call.listedEvents(place, hasEngine, hasPlaces))).replace("__SIGN_INS__", quoted(signIns))
         WebViewCompat.addDocumentStartJavaScript(view, script, origins)
     }
 

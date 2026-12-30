@@ -94,7 +94,7 @@ class LocalKeeperTest {
         assertEquals("open", did().first())
     }
 
-    @Test fun `what a newer version of the app made is not tried again, and is said each time the person asks for it`() {
+    @Test fun `what a newer version of the app made is not tried again, and is said where the app starts in it`() {
         isUsed = true
         fails = "newer"
         var said = 0
@@ -109,7 +109,8 @@ class LocalKeeperTest {
         keeper.open { opens = it }
         settled()
         assertEquals("newer", (opens!!.exceptionOrNull() as Engine.Fault).word)
-        assertEquals(listOf(2, true), listOf(said, keeper.newer.take()))
+        // The page that asked for them says it.
+        assertEquals(listOf(1, false), listOf(said, keeper.newer.take()))
         assertEquals(1, tries)
         assertEquals(true, keeper.isNewer)
     }

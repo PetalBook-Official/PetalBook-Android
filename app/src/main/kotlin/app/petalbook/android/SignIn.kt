@@ -414,7 +414,8 @@ class SignIn(
                     // they are signed in as before. A start of the app asks once more.
                     keeper?.let {
                         isAsking = true
-                        signingOut.wants(takes, changes?.isGivenUp == true, leaving, at)
+                        // Nothing is noted where all is to stay: should the app be ended now, they are signed in as before.
+                        if (changes != Engine.Changes.LEAVE) signingOut.wants(takes, changes?.isGivenUp == true, leaving, at)
                         try { it.leave(changes) } catch (e: Refusal) {
                             signingOut.isRefused()
                             throw e
@@ -601,7 +602,7 @@ class SignIn(
             val context = context.applicationContext
             val cookies = CookieManager.getInstance()
             val kept = context.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
-            val server = HttpServer(origin.text, "android/${BuildConfig.VERSION_NAME} (os android)") { Dev.connect(context, it) }
+            val server = HttpServer(origin.text, Client.ours) { Dev.connect(context, it) }
             val jar = object : Jar {
                 override val session get() = sessionIn(cookies.getCookie(origin.text))
                 override fun set(cookie: String) = cookies.setCookie(origin.text, cookie)

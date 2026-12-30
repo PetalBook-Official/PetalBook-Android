@@ -151,6 +151,7 @@ class Downloads private constructor(private val context: Context) {
             connection.useCaches = false
             // Packed, nobody could say whether all of it came.
             connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty(Client.HEADER, Client.ours.header)
             val cookies = CookieManager.getInstance().getCookie(url)
             // It may have waited for others. After the cookies: who has them is said before they are there.
             val may = FutureTask { owned.mayStart(job.id) }

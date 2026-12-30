@@ -601,6 +601,8 @@ class AppSignIn(private val server: AppServer, val account: Account, private val
         fun failed(code: String?): Map<String, Any?> = listOfNotNull("result" to "failed", code?.let { "code" to it }).toMap()
 
         /** Only a refusal that will stay one has a code. */
-        private fun codeOf(answer: AppServer.Answer) = answer.error.takeIf { answer.status in 400..499 && answer.status != 429 }
+        private fun codeOf(answer: AppServer.Answer) = if (answer.status == 426) tooOld(answer.error) else answer.error.takeIf { answer.status in 400..499 && answer.status != 429 }
+        /** Core's docs/api.md, "An app that is too old": a word that is not known yet means the app too. */
+        private fun tooOld(code: String?) = if (code == "interface_too_old") code else "client_too_old"
     }
 }

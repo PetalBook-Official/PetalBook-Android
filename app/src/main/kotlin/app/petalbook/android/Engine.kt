@@ -81,6 +81,8 @@ interface Engine {
         DISCARD,
         /** From a person who was told that nothing can be shown: also an account that will never open again. For that one call, and never noted. */
         EVERYTHING,
+        /** Everything stays as it is, for the next sign-in of the same account: of what [a newer version][Newer] made nothing goes. The engine is not asked, and knows no word for it. */
+        LEAVE,
         ;
         /** The person has said "delete". */
         val isGivenUp get() = this == DISCARD || this == EVERYTHING

@@ -291,7 +291,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     /** While it is there, or the files are being saved. */
     private var left: Card? = null
 
-    /** What is on this device was made by a newer version of the app: of the account only to its own page, and of the pages of this device to both. */
+    /** What is on this device was made by a newer version of the app, and no page says so: of the account only over its own page, and of the pages of this device over both. */
     private val newer get() = listOfNotNull(signIn?.keeper?.newer, local?.newer)
     private val heardNewer = { main(::sayNewer) }
     private var saidNewer: Card? = null
@@ -514,6 +514,13 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
+    /** `update.store`: by the app's own name, and by nothing that a page or a server says. In the store's app, or on its pages where that is missing or off. */
+    private fun openStore() {
+        if (!isSeen) throw Refusal.denied()
+        val of = "details?id=${activity.packageName}"
+        if (!start(Intent(Intent.ACTION_VIEW, Uri.parse("market://$of")).setPackage(STORE)) && !start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/$of")))) throw Refusal.failed()
+    }
+
     /** False: there is no app for it, or one that does not let itself be opened from here. */
     private fun start(intent: Intent) = try {
         activity.startActivity(intent)
@@ -687,7 +694,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     }
 
     /** `places.open`: the pages of this device have to open before the window leaves the account's. */
-    private fun open(call: Call.OpenPlace): Any? {
+    private fun open(call: Call.OpenPlace, ofNotice: Boolean = false): Any? {
         if (call.place == place) return null
         // What a sign-out has still to take away goes with the page that is there.
         if (!isSeen || isGoing || page.isClearing) throw Refusal.failed()
@@ -704,8 +711,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
                 goes(call.place, call.path)
             }) {
                 isGoing = false
-                later.refuse(Refusal.failed())
-                sayNewer()
+                val isNewer = (it as? Engine.Fault)?.word == Newer.WORD
+                // The page has the words for it, but it has not asked for a notice that was tapped.
+                if (isNewer && ofNotice) local.newer.found()
+                later.refuse(if (isNewer) Refusal.newer() else Refusal.failed())
             }
         } } ?: throw Refusal.unsupported()
         return later
@@ -747,7 +756,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** A notice was tapped: its to-do's place, at its page. A page that is up goes there by itself. */
     fun follow(to: Place, path: String) {
-        if (to != place) try { open(Call.OpenPlace(to, path)) } catch (_: Refusal) {}
+        if (to != place) try { open(Call.OpenPlace(to, path), ofNotice = true) } catch (_: Refusal) {}
         else if (page.isClearing) return
         else if (isThere && page.view != null) bridge.send("nav.open", mapOf("path" to path))
         else page.open(null, path)
@@ -769,6 +778,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }
+            Call.OpenStore -> openStore()
             Call.AskDownloads -> return DownloadsState.of(downloads.list).also { saidDownloads = it }.toMap()
             Call.ShowDownloads -> if (isSeen) showDownloads() else throw Refusal.denied()
             is Call.ShareOpen -> return share(call)
@@ -1010,6 +1020,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     companion object {
         /** Also over a window that is made anew. */
         private var lastBack = 0
+        /** The app of the store. No other gets to say that it is one. */
+        private const val STORE = "com.android.vending"
         /** In what the system keeps of the window. */
         private fun key(place: Place) = if (place == Place.LOCAL) "page-local" else "page"
         /** Takes over what [from] has of the pages, of both places. */

@@ -127,9 +127,10 @@ const checks = {
     assert.ok(!seen().some(([t]) => WORDS.test(t)))
     const signedIn = await run(async () => (await (await fetch('/api/session')).json()).user?.name)
     sh('input keyevent HOME'); await sleep(1500); start(); await sleep(4000); const again = seen().some(([t]) => WORDS.test(t))
-    // The pages of this device, asked for: the page stays.
-    const refused = await call('places.open', { id: 'local' }); await says(); shot('newer-asked'); await closes(); same()
-    assert.deepEqual([signedIn, again, refused.code, await place()], [accounts.ann.name ?? signedIn, false, 'failed', 'account'])
+    // The pages of this device, asked for: the page stays, and has the words for it itself.
+    const refused = await call('places.open', { id: 'local' }); await sleep(3000); shot('newer-asked'); same()
+    const isSaid = seen().some(([t]) => WORDS.test(t))
+    assert.deepEqual([signedIn, again, refused.code, isSaid, await place()], [accounts.ann.name ?? signedIn, false, 'newer', false, 'account'])
     note('newer', { versions, signedIn, again, refused: refused.code, at: await place() })
   },
   /** The app was in the pages of this device when it was last seen. */
@@ -142,13 +143,19 @@ const checks = {
     assert.deepEqual([at, kept], ['account', 'account'])
     note('startsThere', { at, kept })
   },
-  /** The person signs out: nothing goes that they were not shown. */
+  /** The person signs out: whatever they agree to nothing goes, and they are let out only to leave it all here. */
   async leaves() {
-    const was = sums('no_backup/engine'), said = []
-    for (const changes of [undefined, 'send', 'discard']) said.push([changes ?? 'none', (await call('account.signOut', { keep: false, ...(changes && { changes }) })).code ?? 'ok'])
+    const was = sums('no_backup/engine'), said = [], out = async (more) => (await call('account.signOut', { keep: false, ...more })).code ?? 'ok'
+    for (const more of [{}, { changes: 'send' }, { changes: 'export' }, { changes: 'discard' }, { changes: 'discard', everything: true }]) said.push([Object.values(more).join(' '), await out(more)])
+    assert.ok(said.every(([, word]) => word === 'newer'), JSON.stringify(said))
     assert.equal(sums('no_backup/engine'), was)
-    assert.ok(said.every(([, word]) => word === 'unsent'))
-    await noTour().catch(() => {}); note('leaves', { said, at: await run(() => location.pathname) })
+    // The page may go before it hears the answer.
+    await Promise.race([out({ changes: 'leave' }), sleep(8000)])
+    await open(); shot('newer-left')
+    assert.equal(sums('no_backup/engine'), was)
+    const user = await run(async () => (await (await fetch('/api/session')).json()).user)
+    assert.equal(user, null)
+    note('leaves', { said, at: await run(() => location.pathname) })
   },
   /** As after the update that it asks for: the app knows the version again. */
   async updated() {
@@ -157,8 +164,11 @@ const checks = {
     away(false); await open(); if (await place() === 'account') await goTo('local')
     assert.deepEqual(await ofDevice(its), device)
     assert.equal(await goTo('account'), 'ok')
+    // Who has signed out in between, and signs in again, finds what was left.
+    if (!(await run(async () => !!(await (await fetch('/api/session')).json()).user))) { await signIn(); await open() }
     await until('all is sent', async () => (await copy())?.unsent === 0, 120_000)
-    const { body } = await server(`/api${account}/pages?limit=200`)
+    const { status, body } = await server(`/api${account}/pages?limit=200`)
+    assert.equal(status, 200, JSON.stringify(body))
     assert.equal(body.items.filter((p) => p.title === waits).length, 1)
     note('updated', { unsent: 0, ofDevice: device.pages.length })
   },

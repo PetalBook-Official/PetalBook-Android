@@ -71,10 +71,13 @@ until the app ends (`LocalKeeper`). It is given no server, token or person, and 
 ## Made by a newer version of the app
 
 An engine converts what an older version of the app has left as it opens. What a newer one has made it leaves as it is, and says `newer`: Core's `docs/design/apps.md`, "Files of another version of the app".
-The app then says "A newer version of the app saved what is on this device. Update the app to open it.", over the page and with nothing but "Close" (`Newer`, `Shell.sayNewer`). It tries nothing again, since another version of the app is another process, and deletes nothing by itself.
+It tries nothing again, since another version of the app is another process, and deletes nothing, whatever was agreed to. "A newer version of the app saved what is on this device. Update the app to open it." is said over the page, with nothing but "Close", only where no page can say it (`Newer`, `Shell.sayNewer`).
 
-- **Of the account:** once at each start. The page goes on with the server, without what is kept here. Signing out asks as with a [damaged database](#signing-out-with-something-unsent): `discard` is `unsent`, and only `everything: true`, from a person who was told that nothing can be shown, deletes it.
-- **Of the pages of this device:** each time somebody asks for them. `places.open` is `failed`, and the page stays. An app that starts there goes to the account's place, which is the only one that can show something, and starts there from then on. After the update the pages are there when they are asked for. An account's page is told nothing: it finds no pages of this device.
+- **Of the account:** once at each start. The page goes on with the server, without what is kept here.
+- **Signing out** is refused with `newer`, for every `changes`, `everything: true` as well, and also where an account opens but one unsent change in it is of a newer version. The page then offers `changes: 'leave'`: the sign-in ends as always, the engine is closed and not asked, and its folder stays. Whoever signs in with that account after the update has it again. Until then nothing here remembers that it was to be deleted.
+- **A sign-out that an earlier start had begun** and that gets `newer` now is not tried again: what was noted goes, and the folder stays.
+- **Of the pages of this device:** `places.open` is refused with `newer`, and the page that asked says so. The app says it where nobody asked by the page: a notice that was tapped, and an app that starts there. That one goes to the account's place, which is the only one that can show something, and starts there from then on. After the update the pages are there when they are asked for. An account's page is told nothing by itself: it finds no pages of this device.
+- **One page of a newer format** is read and never written. The app itself opens no page's file: all of it goes through the engine, which answers a write with 409. `engine/bind/format_test.go` asks for that with Core's own cases (`engine/page/testdata/formats.json`), once the Core of `core.json` has them.
 
 ## With the app's life and the network
 
@@ -93,6 +96,7 @@ The app then says "A newer version of the app saved what is on this device. Upda
 | `engine.request` `{method, path, headers, body}` | A write below `/device/api/`, answered with `{status, headers, body}` as the engine gave them |
 | `account.signOut.export` | Listed only: `account.signOut` takes `changes: 'export'` |
 | `account.signOut.everything` | Listed only: `account.signOut` takes `everything: true` beside `changes: 'discard'` |
+| `account.signOut.leave` | Listed only: `account.signOut` takes `changes: 'leave'` |
 | event `copies.changed` `{space, state}` | One for each space of which anything changed; `removed` for one that is gone |
 | `shell.info`, `engine` | The commit of Core that the engine is of |
 
@@ -113,9 +117,10 @@ The app then says "A newer version of the app saved what is on this device. Upda
 | none, or `send` | The engine sends what it can. If something is left, `unsent`, and all is as it was. Where nothing can be sent now, the engine says only that (`offline`, `paused`), so the app asks it again without sending |
 | `export` | The files are saved first, then the copies are deleted. Closed without saving: `canceled`, and all is as it was. Nothing is written meanwhile |
 | `discard` | What the person was shown is given up. If anything else is unsent, `unsent`: nothing is deleted, the engine stays open, the person stays signed in, and the page asks again with the list of now. The app does not try again by itself |
-| `discard` with `everything: true` | From a person who was told that nothing can be shown. Also deletes an account whose database is damaged or [of a newer version of the app](#made-by-a-newer-version-of-the-app). For this one call: nothing on the disk says that it was asked for |
+| `discard` with `everything: true` | From a person who was told that nothing can be shown. Also deletes an account whose database is damaged, but none [of a newer version of the app](#made-by-a-newer-version-of-the-app). For this one call: nothing on the disk says that it was asked for |
+| `leave` | All of it stays on the device, for whoever signs in with the account again. The page offers it only after `newer` |
 
-An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then, and with any word but `unsent` it lets the person out: the app closes the engine and tries once without it, and what cannot be deleted now is tried again at each start. All of these tries are `discard`, so none deletes what the person was not shown; what is left waits, unseen, until they sign in again. The same holds where the app cannot read who is signed in, as with a keystore that does not answer, and no engine is open: `unsent`, unless nobody has anything on this device. What `discard` leaves behind in that case stays, unseen, as it cannot be said whose it is.
+An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then, and with any word but `unsent` and `newer` it lets the person out: the app closes the engine and tries once without it, and what cannot be deleted now is tried again at each start. All of these tries are `discard`, so none deletes what the person was not shown; what is left waits, unseen, until they sign in again. The same holds where the app cannot read who is signed in, as with a keystore that does not answer, and no engine is open: `unsent`, unless nobody has anything on this device. What `discard` leaves behind in that case stays, unseen, as it cannot be said whose it is.
 
 - **One archive,** `<space> <day> <time>.zip`, in the system's own window for saving (`ACTION_CREATE_DOCUMENT`), with a folder for each space. Not a folder of the person's choice: Android lets nobody choose Downloads itself for that, and many cloud services do not offer it.
 - **Looked at before anything is deleted:** the app reads the archive back and compares it with what it wrote. If that fails, or the system says that the document could not be written through to where it is kept, the document is deleted and the sign-out refused.

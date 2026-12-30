@@ -67,7 +67,7 @@ and the web view can keep two storages apart (`Places.areThere`); without them t
 - **In the pages of this device** nothing is asked of a server: `/api` is answered with 404 by the app itself. No call of an account, a sign-in or a copy is listed there, and one that is made all the same is `unsupported`.
 - **The account goes on.** Whoever is signed in stays so, and their engine sends what waits, with the app in front (`SignIn.Behind`). What a sign-out that was cut off has still to clear in the web view waits until the account's place is opened.
 - **From one to the other** (`MainActivity.goTo`): the window as it is on the screen stays over everything (`PlaceCover`) while the other page opens under it, and fades in 200 ms once that has said `app.shown`, or after ten seconds.
-  If the pages of this device do not open, the call says `failed` and the page stays.
+  If the pages of this device do not open, the call says `failed`, or `newer` where [a newer version of the app](engine.md#made-by-a-newer-version-of-the-app) made them, and the page stays.
 - **Where each one was** is kept with the window, as Android keeps it: a place that is opened again is where it was, with its history. The app starts in the one that was shown last, but in the account's if [a newer version of the app](engine.md#made-by-a-newer-version-of-the-app) made the pages of this device.
 - Light, dark and the palette are each place's own, and so is the list of [downloads](#saving-files): what was saved from the pages of this device stays there after a sign-out, and no account sees it.
 - Back does in both what [it does](#back). It does not lead from one to the other.
@@ -97,6 +97,8 @@ The page hands over the whole list of its place (`reminders.set`, Core's `docs/d
 message channel (`addWebMessageListener`), which is open to the app's one address only. `Bridge` checks address and main
 frame again, and `Call` checks every payload before anything is done with it.
 
+The object itself says `version`, the app's own, before any script of the page asks: one to four numbers with an optional word after them (`0.1.0-test`), 32 characters at most, the same as `app` in `shell.info`. The build stops at any other form.
+
 | Listed | What it does here |
 |---|---|
 | `shell.info` | `{app, bridge, os, channel}`, and `engine` where there is one |
@@ -109,6 +111,7 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `app.shown` | [The start](#the-start) |
 | `language.set` | [The language of the app's words](#the-language-of-the-apps-words) |
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
+| `update.store` | [The app's page in the store](#an-app-that-is-too-old) |
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
@@ -497,10 +500,19 @@ app's own. As long as there are both, the page's session is left alone, and a si
 If they, or somebody else, begin another sign-in and leave it, they are signed in as before. The app remembers that session in memory only: if Android ends the app in the middle of the other sign-in, they have to sign in again, and the server
 keeps the session until it expires. Unsent text stays.
 
+### An app that is too old
+
+Every request that the app makes says which app it is, `PetalBook-Client: android/<version> (os android)` (`Client`): of a sign-in, of its renewal, for a file, and by the engine, which adds its own version. What the page says in a request that [the app sends for it](#what-the-page-asks-the-server-meanwhile) stays where it names the same version.
+
+A server can refuse an app that is too old for it: Core's `docs/api.md`, "An app that is too old". For the app such an answer, 426 with whatever word, means "not now" and nothing else. Nobody is signed out, no text and no copy goes, and what waited is sent once the app is updated.
+A sign-in that is refused so is `refused` with `client_too_old`, or `interface_too_old` where the server says that.
+
+`update.store` opens the app's own page in Google Play, or on Google Play's website where that app is missing or off, by the name of the package alone. It takes no address from the page or from a server, and is `failed` where nothing can open either.
+
 ### Signing out
 
 The page asks its own questions first, about text that was not sent among them, and nothing is cleared before it has the answer: a person who cancels loses nothing. Then it calls `account.signOut`.
-First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app takes it up again before a page of the account is open, [without losing what is unsent](engine.md#signing-out-with-something-unsent).
+First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app takes it up again before a page of the account is open, [without losing what is unsent](engine.md#signing-out-with-something-unsent). `changes: 'leave'` is not noted, as it deletes nothing there: an app that is ended before it is out is still signed in.
 The app is signed out at once, **with a network or without:** the refresh token stays in the encrypted file only to be revoked, and goes when the server has heard of it. That is tried at once, at each start and when a network comes. In a sign-in that is not finished it ends that
 alone; who was signed in before stays so. Signing out in the very moment in which a sign-in is completed ends that sign-in.
 

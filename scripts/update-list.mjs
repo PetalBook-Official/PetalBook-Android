@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Makes and signs the list of releases for the build of the website (docs/updates.md), where the key is kept:
 //   node scripts/update-list.mjs key --key updates-key.pem
+//   node scripts/update-list.mjs code --version 1.2.0-rc.1
 //   node scripts/update-list.mjs add --key … --files app/build/outputs/apk/site/release [--list <the current updates.json>] [--channel beta] --out <folder>
 //   node scripts/update-list.mjs withdraw --key … --version 1.1.0 --list … --out <folder>
 // While the key is changed, --key is given twice: the new one, and the one that the apps in use know.
@@ -15,6 +16,14 @@ import { parseArgs } from 'node:util'
 const MOST_SERIAL = 1_000_000
 const signedBytes = (text) => Buffer.from(`petalbook-android-updates-v1\n${text}`, 'utf8')
 export const publicHalf = (key) => Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url').toString('base64')
+
+/** `versionCode`, as app/build.gradle.kts makes it of a version: a release comes after all of its candidates. */
+export function codeOf(version) {
+  channelOf(version)
+  const [major, minor, patch, candidate = 99] = version.split(/[.-]rc\.|\./).map(Number)
+  if (major > 2099 || minor > 99 || patch > 99 || (version.includes('-') && candidate > 98)) throw new Error('the version is too large for the version codes of Android: the second and third number stay below 100, a candidate below 99')
+  return (major * 10_000 + minor * 100 + patch) * 100 + candidate
+}
 
 /** The channel of a version, whose list its app reads: `beta` for a candidate. */
 export const channelOf = (version) => {
@@ -52,13 +61,16 @@ export function packageIn(folder) {
   return { version: versionName, code: versionCode, data: readFileSync(join(folder, outputFile)) }
 }
 
-export function withRelease(list, { version, code, data }, system, channel = channelOf(version), date = new Date().toISOString().slice(0, 10)) {
+/** The lowest Android the app runs on, as its build has it. */
+export const lowestSystem = () => Number(/minSdk = (\d+)/.exec(readFileSync(new URL('../app/build.gradle.kts', import.meta.url), 'utf8'))[1])
+
+export function withRelease(list, { version, code, data, arch }, system, channel = channelOf(version), date = new Date().toISOString().slice(0, 10)) {
   const before = list?.releases ?? []
   if (channel === 'stable' && channelOf(version) !== 'stable') throw new Error('a candidate is not offered to everybody')
   if (list && list.channel !== channel) throw new Error(`the list is the one of ${list.channel}`)
   if (before.some((r) => r.code >= code || r.version === version)) throw new Error('the list has this version already, or a later one: raise versionCode and versionName')
   const name = `PetalBook-${version}-android.apk`
-  const one = { os: 'android', name, size: data.length, sha512: createHash('sha512').update(data).digest('hex'), system }
+  const one = { os: 'android', name, size: data.length, sha512: createHash('sha512').update(data).digest('hex'), system, ...(arch ? { arch } : {}) }
   return { list: { v: 1, channel, serial: (list?.serial ?? 0) + 1, releases: [{ version, code, date, packages: [one] }, ...before] }, name }
 }
 
@@ -74,6 +86,7 @@ function main() {
     options: { key: { type: 'string', multiple: true }, channel: { type: 'string' }, version: { type: 'string' }, files: { type: 'string' }, list: { type: 'string' }, out: { type: 'string' } },
   })
   const need = (name) => values[name] ?? (() => { throw new Error(`--${name} is missing`) })()
+  if (positionals[0] === 'code') return console.log(codeOf(need('version')))
   const keys = need('key').map((file) => createPrivateKey(readFileSync(file)))
   const own = keys.map(publicHalf)
   if (positionals[0] === 'key') return console.log(own.join('\n'))
@@ -83,9 +96,7 @@ function main() {
   if (positionals[0] === 'add') {
     if (!old) console.error('No --list: this begins at number 1 and without earlier releases. An app that has seen another list refuses it.')
     const made = packageIn(need('files'))
-    // The lowest Android the app runs on, as its build has it.
-    const system = Number(/minSdk = (\d+)/.exec(readFileSync(new URL('../app/build.gradle.kts', import.meta.url), 'utf8'))[1])
-    const added = withRelease(old, made, system, values.channel)
+    const added = withRelease(old, made, lowestSystem(), values.channel)
     list = added.list
     mkdirSync(out, { recursive: true })
     writeFileSync(join(out, added.name), made.data)

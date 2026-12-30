@@ -115,10 +115,8 @@ there is a version. `update.restart` is `denied` when none is ready, or when the
 ## Before a release
 
 1. Decide the address and write it to `updates.json` of this repository. The server must serve the `updates.json` of each folder uncached, and should answer `Range`.
-2. Make a key where it will stay, never on a build server, and keep a copy apart: `openssl genpkey -algorithm ed25519 -out updates-key.pem`. Without it no installed app can be updated again. It is not the desktop's.
-   `node scripts/update-list.mjs key --key updates-key.pem` prints the public half for `updates.json`.
+2. Make two keys, one for every day and a spare one that stays offline, never on a build server: `openssl genpkey -algorithm ed25519 -out updates-key.pem`. Without one of them no installed app can be updated again. It is not the desktop's.
+   `node scripts/update-list.mjs key --key updates-key.pem` prints the public half; both go into `updates.json`.
 3. The app's own signing key is the same for both builds: Google Play has to use the owner's ([test-build.md](test-build.md#google-plays-internal-testing)). **An APK that was signed otherwise can never be updated,** only removed, with what was not sent.
-4. For each release raise `versionCode` and `versionName`, then `./gradlew assembleSiteRelease`, and sign it: Gradle leaves it unsigned. `apksigner verify --print-certs` shows by whom it is signed.
-5. `node scripts/update-list.mjs add --key updates-key.pem --files <folder with the signed APK and output-metadata.json> --list <the current updates.json> --out <folder>`. Without `--list` a new list is begun, which is right only for the very first of a channel. `--channel beta` offers a release to the testers too.
-   Upload the package first, the list last. `withdraw --version 1.1.0`, without `--files`, takes a release out.
-6. Go through [the checks](checks.md#the-app-updates-itself).
+4. The rest happens by a tag: [release.md](release.md). `scripts/update-list.mjs` can also make and change a list by hand, for a trial.
+5. Go through [the checks](checks.md#the-app-updates-itself).

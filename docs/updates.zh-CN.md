@@ -102,10 +102,8 @@ Google Play 不允许来自商店的 App 自行更新，也不允许为此申请
 ## 发布之前
 
 1. 确定地址并写入本仓库的 `updates.json`。服务器上两个文件夹各自的 `updates.json` 都不能被缓存，服务器最好支持 `Range`。
-2. 在密钥将来存放的地方生成密钥，不要在构建服务器上生成，并另存一份：`openssl genpkey -algorithm ed25519 -out updates-key.pem`。丢失后，已安装的 App 都无法再更新。它与桌面版的密钥不是同一个。
-   `node scripts/update-list.mjs key --key updates-key.pem` 输出写入 `updates.json` 的公钥。
+2. 生成两个密钥，一个日常使用，一个离线备用，不要在构建服务器上生成：`openssl genpkey -algorithm ed25519 -out updates-key.pem`。两个都丢失后，已安装的 App 都无法再更新。它与桌面版的密钥不是同一个。
+   `node scripts/update-list.mjs key --key updates-key.pem` 输出公钥；两个公钥都写入 `updates.json`。
 3. 两种构建使用同一个 App 签名密钥：Google Play 要改用负责人的密钥（见 [test-build.zh-CN.md](test-build.zh-CN.md#google-play-的内部测试)）。**用别的密钥签名的 APK 永远无法更新**，只能删除，未发送的内容也会随之丢失。
-4. 每次发布都提高 `versionCode` 和 `versionName`，运行 `./gradlew assembleSiteRelease`，然后签名：Gradle 生成的包没有签名。`apksigner verify --print-certs` 显示签名者。
-5. `node scripts/update-list.mjs add --key updates-key.pem --files <含已签名 APK 和 output-metadata.json 的文件夹> --list <当前的 updates.json> --out <文件夹>`。不写 `--list` 会新建列表，只适用于每个通道的第一次。`--channel beta` 把正式版也提供给测试者。
-   先上传安装包，最后上传列表。`withdraw --version 1.1.0`（不写 `--files`）撤下一个版本。
-6. 完成[各项检查](checks.zh-CN.md#app-自行更新)。
+4. 其余由标签完成：见 [release.zh-CN.md](release.zh-CN.md)。试验时也可以用 `scripts/update-list.mjs` 手动生成和修改列表。
+5. 完成[各项检查](checks.zh-CN.md#app-自行更新)。

@@ -26,6 +26,7 @@ App 与网页内容之间的约定。写这个 App 之前的测量结果见
 - [`docs/packaged-web.zh-CN.md`](docs/packaged-web.zh-CN.md)：包内的界面，以及哪些请求可以通过
 - [`docs/engine.zh-CN.md`](docs/engine.zh-CN.md)：引擎、它的构建方法，以及 App 围绕它所做的事
 - [`docs/test-build.zh-CN.md`](docs/test-build.zh-CN.md)：测试版的构建，以及 Google Play 需要什么
+- [`docs/release.zh-CN.md`](docs/release.zh-CN.md)：怎样把一个版本发布到 Google Play 和官网
 - [`docs/updates.zh-CN.md`](docs/updates.zh-CN.md)：官网版 App 怎样自行更新，以及与 Google Play 版的区别
 - [`docs/checks.zh-CN.md`](docs/checks.zh-CN.md)：检查了什么、在什么设备上、怎样重做
 

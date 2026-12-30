@@ -30,6 +30,7 @@ contract between an app and the web content. What was measured before this app w
 - [`docs/packaged-web.md`](docs/packaged-web.md): the interface in the package, and what the carrier lets through
 - [`docs/engine.md`](docs/engine.md): the engine, how it is built and what the app does around it
 - [`docs/test-build.md`](docs/test-build.md): the build for testers, and what Google Play needs for it
+- [`docs/release.md`](docs/release.md): how a version goes out, to Google Play and to the website
 - [`docs/updates.md`](docs/updates.md): how the app from the website updates itself, and how it differs from the one in Google Play
 - [`docs/checks.md`](docs/checks.md): what was checked, on what, and how to do it again
 

@@ -24,6 +24,18 @@ fun isOrigin(text: String): Boolean {
 }
 require(isOrigin(origin)) { "${if (given == null) "server.json" else "The address given to the build"}: https, a host in small letters, a port if it is not 443, and nothing more" }
 
+// The version of a release, from its tag (docs/release.md): 1.2.0, or 1.2.0-rc.1 for a candidate, which is the build for testers. Its number follows
+// from it, so that both packages have the same, and a run that is repeated has it again: 1.2.0-rc.1 is 1020001, and 1.2.0 comes after all of its candidates.
+val version = providers.gradleProperty("petalbook.version").orElse(providers.environmentVariable("PETALBOOK_VERSION")).orNull?.takeIf { it.isNotEmpty() }
+val versionNumber = version?.let {
+    val parts = Regex("(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]?)\\.(0|[1-9][0-9]?)(?:-rc\\.([1-9][0-9]?))?").matchEntire(it)?.groupValues?.drop(1) ?: throw GradleException("petalbook.version is of the form 1.2.0 or 1.2.0-rc.1, the second and third number below 100")
+    val (major, minor, patch) = parts.map { part -> part.toIntOrNull() ?: 99 }
+    val candidate = parts[3].toIntOrNull() ?: 99
+    if (major > 2099 || parts[3] == "99") throw GradleException("petalbook.version is too large for Android's version codes")
+    (major * 10_000 + minor * 100 + patch) * 100 + candidate
+}
+val isCandidate = version != null && "-rc." in version
+
 // Whether the system's sheets offer the app. The page of the Core that core.json names takes what arrives (its
 // docs/design/apps.md §7.11): with another Core, whose page did not, it would have to be off.
 val takesShared = true
@@ -73,6 +85,10 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.1.0"
+        if (version != null) {
+            versionCode = versionNumber
+            versionName = version
+        }
         buildConfigField("String", "ORIGIN", "\"$origin\"")
         buildConfigField("boolean", "OFFICIAL", "${origin == official}")
         // Core's engine, by its commit, and whether this build keeps spaces on the device with it: no release does yet.
@@ -104,8 +120,9 @@ android {
         create("internal") {
             initWith(getByName("release"))
             // So that it can be installed by hand. Google Play takes no such signature: the owner signs what is uploaded.
-            signingConfig = signingConfigs.getByName("debug")
-            versionNameSuffix = "-test"
+            // A candidate leaves the build unsigned, as a release does.
+            signingConfig = if (version == null) signingConfigs.getByName("debug") else null
+            if (version == null) versionNameSuffix = "-test"
             buildConfigField("boolean", "OFFICIAL", "false")
             buildConfigField("boolean", "KEEPS_SPACES", "true")
             ndk { abiFilters += "arm64-v8a" }
@@ -162,8 +179,8 @@ androidComponents.onVariants { variant ->
     }
 }
 
-// The build for testers is one, as before: the one that Google Play takes. It has another server, and no list of its own.
-androidComponents.beforeVariants(androidComponents.selector().withBuildType("internal").withFlavor("from" to "site")) { it.enable = false }
+// By hand the build for testers is one, the one that Google Play takes. A candidate comes from the website too.
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("internal").withFlavor("from" to "site")) { it.enable = isCandidate }
 
 androidComponents.onVariants(androidComponents.selector().withFlavor("from" to "site")) { variant ->
     val local = tried?.takeIf { variant.buildType == "debug" }
@@ -254,14 +271,19 @@ tasks.configureEach {
 // Testers get a build for the server that was meant, or none: never one that goes to the built-in address unnoticed.
 val checkAddress = tasks.register("checkAddress") {
     val isGiven = given != null
+    val isStable = version != null && !isCandidate
     doLast {
+        if (isStable) throw GradleException("A release is no build for testers: take the variants with Release")
         if (!isGiven) throw GradleException("The build for testers needs the address of its server: -Ppetalbook.origin=https://… or PETALBOOK_ORIGIN (docs/test-build.md)")
     }
 }
 // And a release goes to the official one alone, whatever is still set on the computer that makes it.
 val checkRelease = tasks.register("checkRelease") {
     val isOther = given != null && given != official
+    val (isTestersOnly, hasNone) = isCandidate to (version != null && origin.endsWith(".test"))
     doLast {
+        if (isTestersOnly) throw GradleException("A candidate is the build for testers: take the variants with Internal")
+        if (hasNone) throw GradleException("server.json has no official address yet: there can be candidates only")
         if (isOther) throw GradleException("A release goes to the address in server.json: take petalbook.origin or PETALBOOK_ORIGIN away, or make the build for testers (docs/test-build.md)")
     }
 }
@@ -276,8 +298,33 @@ val checkBundle = tasks.register("checkBundle") {
     doLast { throw GradleException("A bundle is for Google Play, and the build for the website must not go there: take bundlePlayRelease") }
 }
 tasks.configureEach {
-    if (name == "prePlayInternalBuild") dependsOn(checkAddress)
+    if (name == "prePlayInternalBuild" || name == "preSiteInternalBuild") dependsOn(checkAddress)
     if (name == "prePlayReleaseBuild" || name == "preSiteReleaseBuild") dependsOn(checkRelease)
-    if (name == "packageSiteRelease") dependsOn(checkSite)
+    if (name == "packageSiteRelease" || name == "packageSiteInternal") dependsOn(checkSite)
     if (name.startsWith("packageSite") && name.endsWith("Bundle")) dependsOn(checkBundle)
+}
+
+// The app's own reader of the list, for the workflow that signs one (docs/release.md): what it refuses is not published. Classes of the release, on an ordinary Java.
+val reader = configurations.create("reader") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    reader("com.google.crypto.tink:tink-android:1.24.0")
+    reader("org.json:json:20250517")
+    reader("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+}
+interface Zips { @get:Inject val files: ArchiveOperations }
+androidComponents.onVariants(androidComponents.selector().withFlavor("from" to "site")) { variant ->
+    val zips = objects.newInstance<Zips>().files
+    val name = variant.name.replaceFirstChar(Char::uppercase)
+    tasks.register<Jar>("read${name}List") {
+        archiveFileName = "update-reader.jar"
+        destinationDirectory = layout.buildDirectory.dir("reader/${variant.name}")
+        from(tasks.named("compile${name}Kotlin").map { it.outputs.files }) { include("app/petalbook/android/Json*.class", "app/petalbook/android/update/UpdateList*.class", "app/petalbook/android/update/Offer*.class", "app/petalbook/android/update/Refused*.class") }
+        from(reader.elements.map { all -> all.map { zips.zipTree(it) } }) { exclude("META-INF/**", "**/module-info.class") }
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+    }
 }

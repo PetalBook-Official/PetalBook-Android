@@ -11,6 +11,7 @@ class LocalKeeperTest {
     private val log = mutableListOf<String>()
     private var isUsed = false
     private var fails: String? = null
+    private var tries = 0
     private val engine = object : LocalEngine {
         override fun answer(method: String, path: String, headers: Map<String, String>, body: ByteArray?): Engine.Answer {
             fails?.let { throw Engine.Fault(it) }
@@ -23,6 +24,7 @@ class LocalKeeperTest {
     private val maker = object : LocalEngine.Maker {
         override val isUsed get() = this@LocalKeeperTest.isUsed
         override fun open(): LocalEngine {
+            tries++
             fails?.let { throw Engine.Fault(it) }
             log += "open"
             this@LocalKeeperTest.isUsed = true
@@ -90,6 +92,26 @@ class LocalKeeperTest {
         fails = null
         assertEquals(200, reads(ofAccount = false))
         assertEquals("open", did().first())
+    }
+
+    @Test fun `what a newer version of the app made is not tried again, and is said each time the person asks for it`() {
+        isUsed = true
+        fails = "newer"
+        var said = 0
+        keeper.newer.hearer = { said++ }
+        // An account's page only looks whether there is something.
+        assertNull(reads(ofAccount = true))
+        assertEquals(listOf(0, false), listOf(said, keeper.newer.take()))
+        repeat(3) { assertNull(reads(ofAccount = false)) }
+        assertEquals("failed", writes(ofAccount = false))
+        assertEquals(listOf(1, true, false), listOf(said, keeper.newer.take(), keeper.newer.take()))
+        var opens: Result<Unit>? = null
+        keeper.open { opens = it }
+        settled()
+        assertEquals("newer", (opens!!.exceptionOrNull() as Engine.Fault).word)
+        assertEquals(listOf(2, true), listOf(said, keeper.newer.take()))
+        assertEquals(1, tries)
+        assertEquals(true, keeper.isNewer)
     }
 
     @Test fun `a request that fails is no answer, and the next one is`() {

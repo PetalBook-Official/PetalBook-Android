@@ -19,6 +19,7 @@ import (
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/phone"
+	"petalbook.app/core/client/phone/wire"
 )
 
 // App is the app's side. Its methods are called from any thread.
@@ -89,6 +90,9 @@ func word(err error) string {
 		return "unsent"
 	case errors.Is(err, copies.ErrNoCopy):
 		return "no_copy"
+	// Core's own error for it is not to be had from outside. Before a full disk, which would pass.
+	case wire.FaultOf(context.Background(), err).Word == "newer":
+		return "newer"
 	case errors.Is(err, copies.ErrDiskFull):
 		return "disk_full"
 	case errors.As(err, new(*copies.Ended)):

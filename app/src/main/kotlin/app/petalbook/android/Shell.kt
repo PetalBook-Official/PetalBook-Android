@@ -227,6 +227,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         // First: it may have to bring a sign-out to its end.
         page.open(state?.getBundle(key(place)), path)
         signIn?.starts()
+        newer.forEach { it.hearer = heardNewer }
         behind?.starts()
     }
     /** Beside what [state] has of the other place. */
@@ -237,6 +238,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         unsupported?.dismiss()
         sheet?.close(atOnce = true)
         left?.dismiss()
+        saidNewer?.dismiss()
+        newer.forEach { if (it.hearer === heardNewer) it.hearer = null }
         dropMenu()
         message.drop()
         notices.drop()
@@ -260,6 +263,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         this.isInFront = isInFront
         signIn?.inFront(isInFront)
         offerLeft()
+        sayNewer()
     }
     private var isInFront = false
 
@@ -286,6 +290,29 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     }
     /** While it is there, or the files are being saved. */
     private var left: Card? = null
+
+    /** What is on this device was made by a newer version of the app: of the account only to its own page, and of the pages of this device to both. */
+    private val newer get() = listOfNotNull(signIn?.keeper?.newer, local?.newer)
+    private val heardNewer = { main(::sayNewer) }
+    private var saidNewer: Card? = null
+
+    /** Says so. There is nothing to press for it but "Close": only an update of the app helps, and the server's pages go on without what is here. */
+    private fun sayNewer() {
+        if (place == Place.LOCAL) {
+            // Nothing can be shown here, and the page has no way out of it. The other place opens as always, and says it.
+            if (local?.isNewer != true || isGoing || !isSeen) return
+            isGoing = true
+            return goes(Place.ACCOUNT, null)
+        }
+        if (!isInFront || start?.isUp == true || isGoing || saidNewer != null) return
+        // Of each, so that it is not said a second time.
+        if (newer.count { it.take() } == 0) return
+        saidNewer = Card(activity, look, R.string.saved_by_newer, waits = false, R.string.close) {
+            saidNewer = null
+            // The same of the other place, that came while this was read.
+            newer.forEach { it.take() }
+        }.apply { show() }
+    }
 
     /** The app is in front, or no longer. */
     fun seen(seen: Boolean) {
@@ -413,6 +440,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         if (start?.isUp == true) return
         camera.shootLater()
         offerLeft()
+        sayNewer()
     }
 
     /** What the page has painted is not on the screen yet: the web view says when it is in its next picture. */
@@ -677,6 +705,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             }) {
                 isGoing = false
                 later.refuse(Refusal.failed())
+                sayNewer()
             }
         } } ?: throw Refusal.unsupported()
         return later

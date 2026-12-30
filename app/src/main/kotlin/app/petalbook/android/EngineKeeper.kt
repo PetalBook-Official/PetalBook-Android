@@ -44,6 +44,9 @@ class EngineKeeper(
         var givenUp: Set<String>
     }
 
+    /** What is kept of whoever is signed in cannot be opened before the app is updated. */
+    val newer = Newer()
+
     /** To the page: `copies.changed`. */
     @Volatile var hearer: ((space: String, state: String) -> Unit)? = null
 
@@ -65,6 +68,8 @@ class EngineKeeper(
 
     // On `steps` alone.
     private var turn = 0
+    /** Whose files a newer version of the app made. They are not tried again: another version of the app is another process. */
+    private var isNewer: String? = null
 
     // ---- Whose it is
 
@@ -91,6 +96,10 @@ class EngineKeeper(
         // Who that is the server has not said yet, or it cannot be read: nothing is concluded from that.
         if (held.isLost || held.refresh != null && held.user == null) return
         val wanted = held.user
+        if (wanted != isNewer) {
+            isNewer = null
+            newer.take()
+        }
         val (old, whose) = synchronized(lock) { engine to person }
         if (old != null && whose == wanted) {
             if (turn != now && held.refresh != null) old.signedInAgain()
@@ -106,7 +115,7 @@ class EngineKeeper(
                 }
             }
             turn = now
-            if (wanted != null) open(wanted)
+            if (wanted != null && isNewer == null) open(wanted)
         }
         for (other in kept.persons - setOfNotNull(wanted)) forget(other)
     }
@@ -137,7 +146,7 @@ class EngineKeeper(
         }
         // First: what is there of them must not be forgotten when the app is ended now.
         kept.persons += wanted
-        tried("the engine does not open") {
+        val word = tried("the engine does not open") {
             var given: String? = null
             val new = maker.open(wanted, synchronized(lock) { isMetered }, { isFresh ->
                 val answer = FutureTask { people.token(wanted, given.takeIf { isFresh }) }
@@ -151,6 +160,10 @@ class EngineKeeper(
                 new.metered(isMetered)
                 if (inFront.isEmpty()) new.inBackground()
             }
+        }
+        if (word == Newer.WORD) {
+            isNewer = wanted
+            newer.found()
         }
         changed()
     }
@@ -357,7 +370,11 @@ class EngineKeeper(
         if (word == null || word == LEFT) {
             if (mine != null) gone()
             // Else still remembered, so that the rest goes with the next look at who is there.
-            if (word == null) kept.persons -= user
+            if (word == null) {
+                kept.persons -= user
+                // Those files are gone: should the person stay after all, they get new ones.
+                isNewer = null
+            }
             if (rest != null) {
                 exports.drop(rest, saved!!)
                 exports.keepLeft(rest, names)

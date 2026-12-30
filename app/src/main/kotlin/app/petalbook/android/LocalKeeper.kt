@@ -39,14 +39,28 @@ class LocalKeeper(
 
     val isUsed get() = maker.isUsed
 
+    /** The pages of this device cannot be opened before the app is updated: for whoever asks for them, and no account's page does. */
+    val newer = Newer()
+    /** They are not tried again: another version of the app is another process. */
+    @Volatile var isNewer = false
+        private set
+
     /** Makes the pages of this device where there are none yet. */
-    fun open(done: (Result<Unit>) -> Unit) = steps.execute { done(runCatching { opened() }.map {}) }
+    fun open(done: (Result<Unit>) -> Unit) = steps.execute { done(runCatching { asked() }.map {}) }
 
     // On `steps`. One that did not open is tried again the next time.
     private fun opened(): LocalEngine = synchronized(lock) { engine } ?: try {
+        if (isNewer) throw Engine.Fault(Newer.WORD)
         maker.open().also { synchronized(lock) { engine = it } }
     } catch (e: Engine.Fault) {
-        report("the pages of this device do not open", e.word)
+        if (!isNewer) report("the pages of this device do not open", e.word)
+        isNewer = e.word == Newer.WORD
+        throw e
+    }
+
+    /** [opened], for the person. */
+    private fun asked() = try { opened() } catch (e: Engine.Fault) {
+        if (isNewer) newer.found()
         throw e
     }
 
@@ -58,7 +72,7 @@ class LocalKeeper(
 
     /** [ofAccount]: the page of the account's place asks. It gets nothing before the person has used the other one, and then what was typed there last too. */
     private fun ready(ofAccount: Boolean): LocalEngine? {
-        if (!ofAccount) return synchronized(lock) { engine } ?: step(::opened)
+        if (!ofAccount) return synchronized(lock) { engine } ?: step(::asked)
         // After what folds, if that is under way.
         return step {
             if (!maker.isUsed) null else synchronized(lock) { engine } ?: opened().also { foldNow() }

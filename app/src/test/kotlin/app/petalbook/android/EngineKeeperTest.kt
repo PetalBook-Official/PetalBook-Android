@@ -85,6 +85,9 @@ class EngineKeeperTest {
     /** Whose list is not the one that they were shown, and whose database is damaged. */
     private val unseen = mutableSetOf<String>()
     private val damaged = mutableSetOf<String>()
+    /** What is wrong with it is that a newer version of the app made it. */
+    private var isNewer = false
+    private val tries = mutableListOf<String>()
     /** What each was asked with, whether its engine was open or not. */
     private val ways = mutableListOf<String>()
 
@@ -102,7 +105,8 @@ class EngineKeeperTest {
     private val maker = object : Engine.Maker {
         override fun open(person: String, isMetered: Boolean, token: (isFresh: Boolean) -> Engine.Token, changed: () -> Unit): Engine {
             assertTrue(engines.all { it.isClosed })
-            if (person in damaged) throw Engine.Fault("failed")
+            tries += person
+            if (person in damaged) throw Engine.Fault(if (isNewer) "newer" else "failed")
             disk.putIfAbsent(person, 0)
             log += "open $person"
             return FakeEngine(person, token, changed).also { engines += it }
@@ -209,6 +213,50 @@ class EngineKeeperTest {
         keeper = start()
         keeper.isThere(Who(Who.NOBODY))
         assertEquals(emptyMap<String, Int>(), disk)
+    }
+
+    @Test fun `what a newer version of the app made is said once, is not tried again, and stays`() {
+        disk["ann"] = 2
+        damaged += "ann"
+        isNewer = true
+        var said = 0
+        keeper.newer.hearer = { said++ }
+        signIn("ann")
+        assertEquals(listOf(1, true, false), listOf(said, keeper.newer.take(), keeper.newer.take()))
+        assertNull(reads())
+        repeat(3) { keeper.isThere(Who("d-ann", "ann", turn = turns)) }
+        signIn("ann")
+        assertEquals(listOf("ann"), tries)
+        assertEquals(1, said)
+        // Whoever comes instead has an engine, and nothing of hers goes for it.
+        signIn("bob")
+        assertEquals("bob /device/api/x", reads())
+        assertEquals(2, disk["ann"])
+        assertEquals(setOf("ann", "bob"), kept.persons)
+        // It is hers again, and she has not been told since.
+        signIn("ann")
+        assertEquals(listOf(2, true), listOf(said, keeper.newer.take()))
+        assertEquals(2, disk["ann"])
+    }
+
+    @Test fun `whoever gave up what a newer version made, and stays signed in after all, has an engine again`() {
+        disk["ann"] = 2
+        damaged += "ann"
+        isNewer = true
+        signIn("ann")
+        keeper.leave(Engine.Changes.EVERYTHING)
+        assertNull(disk["ann"])
+        damaged -= "ann"
+        keeper.left()
+        assertEquals("ann /device/api/x", reads())
+    }
+
+    @Test fun `an engine that does not open for another reason is no newer version`() {
+        damaged += "ann"
+        signIn("ann")
+        keeper.isThere(Who("d-ann", "ann", turn = turns))
+        assertEquals(listOf("ann", "ann"), tries)
+        assertEquals(false, keeper.newer.take())
     }
 
     @Test fun nothingIsConcludedWhileItCannotBeSaidWhoIsThere() {

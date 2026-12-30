@@ -68,7 +68,7 @@ and the web view can keep two storages apart (`Places.areThere`); without them t
 - **The account goes on.** Whoever is signed in stays so, and their engine sends what waits, with the app in front (`SignIn.Behind`). What a sign-out that was cut off has still to clear in the web view waits until the account's place is opened.
 - **From one to the other** (`MainActivity.goTo`): the window as it is on the screen stays over everything (`PlaceCover`) while the other page opens under it, and fades in 200 ms once that has said `app.shown`, or after ten seconds.
   If the pages of this device do not open, the call says `failed` and the page stays.
-- **Where each one was** is kept with the window, as Android keeps it: a place that is opened again is where it was, with its history. The app starts in the one that was shown last.
+- **Where each one was** is kept with the window, as Android keeps it: a place that is opened again is where it was, with its history. The app starts in the one that was shown last, but in the account's if [a newer version of the app](engine.md#made-by-a-newer-version-of-the-app) made the pages of this device.
 - Light, dark and the palette are each place's own, and so is the list of [downloads](#saving-files): what was saved from the pages of this device stays there after a sign-out, and no account sees it.
 - Back does in both what [it does](#back). It does not lead from one to the other.
 

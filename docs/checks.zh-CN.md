@@ -602,6 +602,23 @@ Android 17（API 37.2），WebView 149；标有 * 的各行也在 Android 11、W
 
 **没有试过**：真实手机、Android 11、保存到云服务、写压缩包时结束 App、写压缩包时空间不足、写入压缩包时存储出错、退出时密钥库没有响应（只在 `EngineKeeperTest` 中），以及 Android 自己对 App 的冻结。
 
+### 更新 App
+
+先安装 `490c1c9` 的调试包（Core `1fb3f5d6`），再覆盖安装使用 Core `4dae2b3a`（`core.json` 中的提交）的调试包。Android 17（API 37.2）、WebView 149，在一台繁忙电脑的模拟器上，使用 PetalBook 自己的服务器和虚构的数据。脚本是 `tools/checks/upgrade.mjs`；写入和调用都在页面中按名称进行。更新版本的情况，是手动把两个 `local.db` 中的版本号加一。
+
+| 内容 | 结果 |
+|---|---|
+| 没有网络时新建三页、修改一页，并在此设备上写两页；仍然没有网络，用新包覆盖安装 | 两个位置的 `local.db` 都从 6 转换为 7。六页的文字都在，四处更改未发送 |
+| 恢复网络 | 四处更改连同文字都在服务器上，没有未发送的内容 |
+| 更新版本的文件，其中有未发送的内容：启动 App | 首页上方出现说明。关闭后，从主屏幕回到 App 时不再出现。登录的人仍然登录，服务器的页面都在 |
+| 接着用 `places.open` 打开此设备上的页面 | `failed`，出现说明，页面不变 |
+| 上次显示的是此设备上的页面时启动 | 进入账户的位置并出现说明，以后也记为这个位置 |
+| `account.signOut`，不带 `changes`、带 `send`、带 `discard` | 每次都是 `unsent` |
+| 以上每一行之后，两个位置的文件的校验和 | 字节都相同。只少了数据库旁边一个 0 字节的空日志 |
+| 把版本号改回去，相当于更新了 App | 内容都在，未发送的都发出了 |
+
+**没有测试：** 带 `everything: true` 退出登录、在登录提供方登录期间窗口被重新创建、真实手机、Android 11、屏幕上的中文说明、Core 自己带有更高版本的包、更新时磁盘已满，以及转换过程中 App 被结束。
+
 ### 不使用账户
 
 试用时合并了 Core 的三个分支，即 `5737117c` 及其后的提交：此设备上的页面所用的引擎，以及界面的对应部分。使用调试版，以及带虚构数据的 PetalBook 服务器。
@@ -763,7 +780,7 @@ OUT=<仓库以外的文件夹> node tools/checks/first.mjs phone
 ```
 
 检查登录时，使用 PetalBook 自己的服务器：accounts 模式，`--public-url` 是 `server.json` 中的地址；`REAL=1 node tools/dev-server/server.mjs …`，然后运行
-`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…` 和 `writes.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
+`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…`、`writes.mjs <检查>…` 和 `upgrade.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
 
 `first.mjs` 会登录，其余的接着它做：`changes.mjs`、`plugged.mjs`、`back.mjs`、`finger.mjs`、`held.mjs`、`starts.mjs`、`lost.mjs`、`slow.mjs`、`start.mjs`、`refused.mjs`、`safe.mjs`、`windows.mjs`、
 `split.sh`、`sizes.mjs <检查>…`，以及录制视频的 `palette.mjs`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。

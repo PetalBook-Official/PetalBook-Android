@@ -105,7 +105,14 @@ sealed interface Call {
     data class OpenPlace(val place: Place, val path: String?) : Call
 
     /** `reminders.set`. [asks]: the person has just set a time, so the system's question may come. */
-    data class SetReminders(val items: List<Reminder>, val asks: Boolean) : Call
+    data class SetReminders(val items: List<Reminder>, val asks: Boolean, val asOf: String? = null) : Call
+    /** `push.state` */
+    data object PushState : Call
+    /** `push.enable`: the person has pressed a button that says so. */
+    data object EnablePush : Call
+    /** `notices.keep`. [unread]: the ids of all that is. */
+    data class KeepNotices(val unread: Set<String>) : Call
+
     /** `reminders.settings`. [ofTimes]: Android's page for alarms at the minute, and not the one for notices. */
     data class ReminderSettings(val ofTimes: Boolean) : Call
 
@@ -131,15 +138,18 @@ sealed interface Call {
         /** Only where there is more than one place, and then in each. */
         val ofPlaces = listOf("places.list", "places.open", "reminders.set", "reminders.settings")
         val eventsOfPlaces = listOf("nav.open")
+        /** Of an account alone, whether or not the phone can: `push.state` says that. */
+        val ofPush = listOf("push.state", "push.enable", "notices.keep")
+        val eventsOfPush = listOf("notices.changed", "nav.open")
         /** Nobody is signed in to the pages of this device, and none of them is a copy. */
-        private fun isOfAccount(name: String) = listOf("account.", "signin.", "copies.", "unsent.").any(name::startsWith)
+        private fun isOfAccount(name: String) = listOf("account.", "signin.", "copies.", "unsent.", "push.", "notices.").any(name::startsWith)
 
         /** What the page of [place] is told it may call. */
         fun listed(place: Place, hasBar: Boolean, hasEngine: Boolean, hasPlaces: Boolean, hasPdf: Boolean = false) =
-            ((if (hasBar) names else names - "nav.bar" - "menu.choose") + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList()) + (if (hasPdf) listOf(PDF) else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
-        fun listedEvents(place: Place, hasEngine: Boolean, hasPlaces: Boolean) = (events + (if (hasEngine) eventsOfEngine else emptyList()) + (if (hasPlaces) eventsOfPlaces else emptyList())).filterNot { place == Place.LOCAL && isOfAccount(it) }
+            ((if (hasBar) names else names - "nav.bar" - "menu.choose") + (if (hasEngine) ofEngine else emptyList()) + (if (hasPlaces) ofPlaces else emptyList()) + (if (hasPdf) listOf(PDF) else emptyList()) + ofPush).filterNot { place == Place.LOCAL && isOfAccount(it) }
+        fun listedEvents(place: Place, hasEngine: Boolean, hasPlaces: Boolean) = (events + (if (hasEngine) eventsOfEngine else emptyList()) + (if (hasPlaces) eventsOfPlaces else emptyList()) + (if (place == Place.ACCOUNT) eventsOfPush else emptyList())).distinct().filterNot { place == Place.LOCAL && isOfAccount(it) }
         /** Whether it is of the contract with the page, and not of the app's own script. */
-        fun isOfContract(name: String) = name in names || name in ofEngine || name in ofPlaces
+        fun isOfContract(name: String) = name in names || name in ofEngine || name in ofPlaces || name in ofPush
 
         /** [entries]: the ids of the bar's entries. */
         fun read(name: String, payload: Map<String, Any?>, entries: Set<String>): Call = when (name) {
@@ -193,7 +203,10 @@ sealed interface Call {
             "unsent.changed" -> Unsent((payload["count"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied())
             "places.list" -> ListPlaces
             "places.open" -> OpenPlace(Place.of(payload["id"]) ?: throw Refusal.denied(), payload["path"]?.let { (it as? String)?.takeIf(::isAddress) ?: throw Refusal.denied() })
-            "reminders.set" -> SetReminders(Reminder.read(payload["items"]), flag(payload, "ask") == true)
+            "reminders.set" -> SetReminders(Reminder.read(payload["items"]), flag(payload, "ask") == true, Reminder.asOf(payload["asOf"]))
+            "push.state" -> PushState
+            "push.enable" -> EnablePush
+            "notices.keep" -> KeepNotices((payload["unread"] as? List<*>)?.takeIf { it.size <= MOST_UNREAD }?.map { id -> (id as? String)?.takeIf { it.length <= MOST } ?: throw Refusal.denied() }?.toSet() ?: throw Refusal.denied())
             "reminders.settings" -> ReminderSettings(ofTimes = when (payload["of"]) {
                 "notices" -> false
                 "exact" -> true
@@ -265,6 +278,7 @@ sealed interface Call {
         }
 
         private const val MOST = 200
+        private const val MOST_UNREAD = 1000
         private const val MOST_PATH = 8 * 1024
 
         /** The engine takes half of it, and says so itself of what is a little longer. */

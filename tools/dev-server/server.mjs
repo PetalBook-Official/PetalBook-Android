@@ -74,6 +74,13 @@ const site = createSecure(keys, async (req, res) => {
     if (json) holds.delete(at)
     return res.writeHead(status, { 'content-type': 'application/json', 'petalbook-api': '1' }).end(json ?? '{"error":"not_found"}')
   }
+  // For tools/checks/push.mjs: what the app says of its address is taken, and written down.
+  if (process.env.PUSHES && at === '/api/app/push') {
+    let body = ''
+    for await (const part of req) body += part
+    appendFileSync(process.env.PUSHES, JSON.stringify({ method: req.method, body: body ? JSON.parse(body) : null }) + '\n', { mode: 0o600 })
+    return res.writeHead(204).end()
+  }
   const to = req.url.startsWith('/api/check/redirect?') && new URL(req.url, 'https://x').searchParams.get('to')
   if (to) return res.writeHead(307, { location: to }).end()
   if (req.url.startsWith('/api/check/file?')) return void give(req, res)

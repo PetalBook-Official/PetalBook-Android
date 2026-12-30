@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only of the builds that keep spaces on the device: reminders of to-dos. A release has neither the calls for them nor their permissions. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Off until the person allows it, from Android 14 on. Without it reminders come late, and the page says so. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Android forgets every alarm when it starts. -->

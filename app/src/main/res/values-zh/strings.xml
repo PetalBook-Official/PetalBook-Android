@@ -35,7 +35,15 @@
     <string name="save_files">保存为文件</string>
     <string name="not_saved">无法保存该文件</string>
     <string name="reminders">提醒</string>
-    <string name="reminder">提醒</string>
+    <string name="reminder">待办提醒</string>
+    <string name="push_shares">分享与邀请</string>
+    <string name="push_shares_public">新的分享或邀请</string>
+    <string name="push_account">账号与安全</string>
+    <string name="push_account_public">账号与安全通知</string>
+    <string name="push_announcements">紧急公告</string>
+    <string name="push_announcements_public">紧急公告</string>
+    <string name="push_results">其他通知</string>
+    <string name="push_results_public">新通知</string>
     <string name="shared_unreadable">无法从其他应用读取「%1$s」。</string>
     <string name="shared_too_large">「%1$s」超过 %2$s，无法保存。</string>
     <plurals name="shared_too_many">

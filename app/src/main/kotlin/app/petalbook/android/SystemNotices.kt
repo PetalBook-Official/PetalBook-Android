@@ -23,8 +23,11 @@ class SystemNotices(private val context: Context) : Notices {
     private val alarms = context.getSystemService(AlarmManager::class.java)
     private val kept = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
-    override fun standing() = Standing.of(
-        isAllowed = manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE,
+    override fun standing() = ofApp().let { if (it == Standing.ON && manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) Standing.OFF else it }
+
+    /** Of all notices of the app, whatever is said of one channel. */
+    fun ofApp() = Standing.of(
+        isAllowed = manager.areNotificationsEnabled(),
         // Before Android 13 there is no question, and notices are on until somebody turns them off.
         isAnswered = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || kept.getBoolean(ANSWERED, false),
     )
@@ -32,11 +35,8 @@ class SystemNotices(private val context: Context) : Notices {
     override val isExact get() = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
 
     /** In the language the app has now: the channel of before gets the new name. */
-    private fun name() = manager.createNotificationChannel(NotificationChannel(CHANNEL, context.words.getString(R.string.reminders), NotificationManager.IMPORTANCE_HIGH).apply {
-        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-    })
+    fun name() = manager.createNotificationChannel(channel(CHANNEL, context.words.getString(R.string.reminders), NotificationManager.IMPORTANCE_HIGH))
 
-    @SuppressLint("NotificationPermission") // Named only in the builds that keep spaces: src/keeps.
     override fun post(one: Due) {
         name()
         fun notice(title: String) = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.notice).setColor(context.getColor(R.color.start)).setContentTitle(title)
@@ -69,7 +69,7 @@ class SystemNotices(private val context: Context) : Notices {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, second)
     }
 
-    @SuppressLint("ScheduleExactAlarm", "MissingPermission") // As above.
+    @SuppressLint("ScheduleExactAlarm", "MissingPermission") // Named only in the builds that keep spaces: src/keeps.
     private fun setExact(at: Long, wakes: PendingIntent): Boolean {
         if (!isExact) return false
         // It may be taken back this very moment.
@@ -87,7 +87,11 @@ class SystemNotices(private val context: Context) : Notices {
     }
 
     companion object {
-        private const val CHANNEL = "reminders"
+        const val CHANNEL = "reminders"
+
+        /** One of the app's. Android puts the person's choice in the place of what an app says of the locked screen (docs/shell.md); it is said all the same, as a channel cannot be changed once it is there. */
+        fun channel(id: String, name: String, importance: Int) = NotificationChannel(id, name, importance).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE }
+
         private const val ANSWERED = "answered"
         private const val WINDOW = 10 * Due.MINUTE
         private const val OPENS = "app.petalbook.android.REMINDER"
@@ -107,7 +111,7 @@ class SystemNotices(private val context: Context) : Notices {
 
         /** The one for the whole app, with a window or without. */
         @Synchronized fun reminders(context: Context): Reminders = one ?: context.applicationContext.let {
-            Reminders(File(it.noBackupFilesDir, "reminders"), SystemNotices(it), Executors.newSingleThreadExecutor(), System::currentTimeMillis)
+            Reminders(File(it.noBackupFilesDir, "reminders"), SystemNotices(it), Executors.newSingleThreadExecutor(), System::currentTimeMillis, { SystemPush.of(it).until }) { SystemPush.of(it).look() }
         }.also { one = it }
 
         /** Where a tapped notice leads. Another app can start the window too, but knows none of these keys. */

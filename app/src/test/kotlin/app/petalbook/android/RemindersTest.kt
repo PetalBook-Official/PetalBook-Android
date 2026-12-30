@@ -72,13 +72,16 @@ class RemindersTest {
     }
     private val system = System()
     private val files by lazy { File(folder.root, "reminders") }
-    private fun reminders() = Reminders(files, system, steps) { now }
+    private fun reminders() = Reminders(files, system, steps, { now }, { until }) { told++ }
     private val reminders by lazy(::reminders)
+    /** From when on the server reminds. */
+    private var until: Long? = null
+    private var told = 0
     private fun settled() { steps.submit {}.get() }
 
     private fun Reminders.gets(place: Place, vararg list: Reminder, ask: Boolean = false): Any? {
         var said: Result<Reminders.Answer>? = null
-        set(place, list.toList(), if (ask) ({ done ->
+        set(place, list.toList(), null, if (ask) ({ done ->
             system.asked++
             system.standing = system.says
             done()
@@ -233,12 +236,12 @@ class RemindersTest {
         lateinit var done: () -> Unit
         val stands = java.util.concurrent.CountDownLatch(1)
         val said = java.util.Collections.synchronizedList(mutableListOf<String>())
-        reminders.set(Place.LOCAL, listOf(one("a", 1)), { then ->
+        reminders.set(Place.LOCAL, listOf(one("a", 1)), null, { then ->
             done = then
             stands.countDown()
         }) { said += "a ${it.getOrThrow().notices}" }
         stands.await()
-        reminders.set(Place.LOCAL, listOf(one("a", 1), one("b", 5)), null) { said += "b ${it.getOrThrow().notices}" }
+        reminders.set(Place.LOCAL, listOf(one("a", 1), one("b", 5)), null, null) { said += "b ${it.getOrThrow().notices}" }
         // Its time comes, and it is not given up for it.
         now = start + minute
         var isOver = false
@@ -295,5 +298,64 @@ class RemindersTest {
         assertEquals(Standing.ON, Standing.of(isAllowed = true, isAnswered = false))
         assertEquals(Standing.OFF, Standing.of(isAllowed = false, isAnswered = true))
         assertEquals(Standing.UNASKED, Standing.of(isAllowed = false, isAnswered = false))
+    }
+
+    // ---- With the server's own reminders of the account
+
+    private fun handOver(asOf: String?, vararg list: Reminder) {
+        reminders.set(Place.ACCOUNT, list.toList(), asOf, null) { it.getOrThrow() }
+        settled()
+    }
+
+    @Test fun theServerIsToldWhatThePhoneRemindsOf() {
+        assertNull(reminders.reminds())
+        handOver("2027-01-15T08:00:00.123Z", one("a", 10), one("b", 20))
+        assertEquals(Reminders.Reminds("2027-01-15T08:00:00.123Z", null), reminders().reminds())
+        assertEquals(1, told)
+        // As many as a page hands over: there may be more.
+        handOver("2027-01-15T08:01:00Z", *Array(100) { one("t$it", it + 1L) })
+        assertEquals(Reminders.Reminds("2027-01-15T08:01:00Z", start + 100 * minute), reminders.reminds())
+        // A list without a time says nothing, and that of this device is nobody's business.
+        handOver(null, one("a", 10))
+        assertNull(reminders.reminds())
+        val before = told
+        reminders.gets(Place.LOCAL, one("x", 1))
+        assertEquals(before, told)
+        handOver("2027-01-15T08:02:00Z", one("a", 10))
+        reminders.clear(Place.ACCOUNT)
+        assertNull(reminders.reminds())
+    }
+
+    @Test fun whatTheServerRemindsOfThePhoneDoesNot() {
+        until = start + 20 * minute
+        handOver("2027-01-15T08:00:00Z", one("a", 10), one("b", 20), one("c", 30))
+        reminders.gets(Place.LOCAL, one("x", 25))
+        at(10)
+        assertEquals(listOf("account.a"), posted())
+        assertEquals("not the account's at 20", start + 25 * minute, system.alarm)
+        at(30)
+        assertEquals(listOf("local.x"), posted())
+        assertNull(system.alarm)
+        // There is room for all of them now, and what the server has said is not said once more.
+        until = null
+        handOver("2027-01-15T08:30:00Z", one("a", 10), one("b", 20), one("c", 30), one("d", 40))
+        at(40)
+        assertEquals(listOf("account.d"), posted())
+    }
+
+    @Test fun aToDoThatTheServerSaysIsOneNotice() {
+        handOver("2027-01-15T08:00:00Z", one("a", 10), one("b-1x", 10), one("a-2y", 70), one("c", 10))
+        reminders.gets(Place.LOCAL, one("a", 10, "of this device"))
+        // The alarm is late, and the server was first.
+        now = start + 10 * minute
+        reminders.isSaid { it == "a" }
+        settled()
+        assertEquals("the other ones come", listOf("account.b-1x", "account.c", "local.a"), posted())
+        // The phone was first.
+        reminders.isSaid { it == "b" }
+        settled()
+        assertEquals(setOf("a", "c"), system.shown.map { it.split('.')[2] }.toSet())
+        at(70)
+        assertEquals("another time of it is another reminder", listOf("account.a-2y"), posted())
     }
 }

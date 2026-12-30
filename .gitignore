@@ -8,6 +8,8 @@ local.properties
 *.jks
 *.keystore
 *.p12
+# The ids of a Firebase project: public, but of whoever builds.
+google-services.json
 # Core's interface, made by scripts/web.sh.
 vendor/
 # The test server of one machine, made by scripts/dev-server.sh.

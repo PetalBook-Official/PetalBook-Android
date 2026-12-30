@@ -15,9 +15,9 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 |---|---|
 | Unit tests | 676, all passed; and 35 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name, permissions that a release does not have. Three checks are off, which only say that something newer exists |
-| Debug package | 62.9 MB (62,896,719 bytes), 52 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 6.2 MB (6,209,616 bytes), unsigned; neither the engine nor anything of the test server is in it |
-| The testers' build | 34.0 MB to install by hand, 16.0 MB as a bundle, with the engine for arm64 |
+| Debug package | 68.2 MB (68,227,223 bytes), 52 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 7.9 MB (7,904,037 bytes), unsigned, 1.7 MB of it Google's part of the [notices](#notices-of-the-account); neither the engine nor anything of the test server is in it |
+| The testers' build | 38.4 MB to install by hand, 17.7 MB as a bundle, with the engine for arm64 |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -692,9 +692,35 @@ The debug package with Core `82cda07d`, `6344266c` and `a7b1029c` merged for the
 | `account.signOut` | The account's list, its notice and its alarm are gone; those of this device are there. Tried with nobody signed in |
 | Notices allowed again after some came due | Those do not come; the next ones do |
 | The phone's language changed, the app not opened | The channel has the new name |
-| A locked screen that hides what is private | "Reminder", without the title |
+| A locked screen that hides what is private | The public sentence, without the title. It said "Reminder" then, and says "To-do reminder" now |
 
 **Not tested:** a real phone, and what makers add to save battery; a whole night in Doze; Android 12 to 16; more than two reminders at once.
+
+### Notices of the account
+
+`tools/checks/push.mjs`, on Android 17 (API 37.2), with the interface and the engine of Core `928e9857`, PetalBook's own server with made-up data, and no Google: the debug package had a made-up address, the proxy in front of the server answered `/api/app/push`
+and kept what it got, and the messages were sealed on the computer for the key that the app had sent. The last three rows are of other packages, as they say.
+
+| What | Result |
+|---|---|
+| Signed in, notices never asked for | `unasked`, and the server has heard nothing |
+| `push.enable`, "Allow" | One question. `on`; the address, the key (65 bytes) and the secret (16 bytes) are with the server |
+| A message with the app in front | No notice; the page got `notices.changed` |
+| All five groups with the app closed | Who and what, in the channel of the group; two of one space in one stack |
+| A message that nobody can open; one whose details are of another notice | The sentence of the group |
+| Locked, as the phone is at first | **The contents show.** Android gives each channel `lockscreenVisibility` "no override", whatever the app has said |
+| Locked, where the person hides what is private | The sentence alone; the contents once it is unlocked |
+| Read on another device; `notices.keep` with nothing unread | Those notices go, the others stay; all go |
+| Tapped with the app in the background, and with it ended | `/notifications/{id}`: one `nav.open`; the app opens there. Another app that starts `.FromNotice` is refused |
+| A message with the app ended | The notice comes, without a window |
+| A to-do that the phone has said already, from the server too | One notice |
+| A sign-out without a network | The notices and the keys are gone, with the network still off; what comes after is not shown |
+| Signed in again | Another address and another key. What was sealed for the one before shows its sentence alone |
+| No ids of a Firebase project in the package | `unavailable`, no question for it and nothing sent. The settings say that this device cannot receive notifications while PetalBook is closed |
+| Made-up ids, in airplane mode, the message handed to the receiver of Google's library | The library starts, and the notice comes |
+| The same with the testers' build, which is shrunk as a release is | The same |
+
+**Not tested:** Google itself, so no real address, delivery or new address; a phone without Google's services; the server's own `/api/app/push`; 100 reminders and more; a real phone, and what makers add to save battery.
 
 ### The interface and the app together, without an account
 
@@ -807,7 +833,7 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…`, `writes.mjs <check>…` and `upgrade.mjs <check>…` are for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
+`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…`, `writes.mjs <check>…` and `upgrade.mjs <check>…` are for the [engine](engine.md). `push.mjs <check>…` needs `<string name="dev_push_address" translatable="false">made-up</string>` in `dev/res/values`, and `PUSHES`, a file, for the script and for `server.mjs`, which then answers `/api/app/push` itself and writes down each request. For files `tools/files-app/build.sh` makes the app that gives them, and
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,

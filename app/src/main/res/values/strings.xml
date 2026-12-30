@@ -37,7 +37,16 @@
     <string name="save_files">Save as files</string>
     <string name="not_saved">The file could not be saved</string>
     <string name="reminders">Reminders</string>
-    <string name="reminder">Reminder</string>
+    <!-- What a locked screen says of a notice, word for word as Core's client/push has it: `reminder`, and those that end in `public`. The others name the channels. -->
+    <string name="reminder">To-do reminder</string>
+    <string name="push_shares">Shares and invitations</string>
+    <string name="push_shares_public">New share or invitation</string>
+    <string name="push_account">Account and security</string>
+    <string name="push_account_public">Account and security notice</string>
+    <string name="push_announcements">Urgent announcements</string>
+    <string name="push_announcements_public">Urgent announcement</string>
+    <string name="push_results">Other notifications</string>
+    <string name="push_results_public">New notification</string>
     <string name="shared_unreadable">“%1$s” could not be read from the other app.</string>
     <string name="shared_too_large">“%1$s” is larger than %2$s and cannot be saved.</string>
     <plurals name="shared_too_many">

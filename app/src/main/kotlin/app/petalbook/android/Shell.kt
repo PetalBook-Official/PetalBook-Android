@@ -67,6 +67,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private val page: WebPage = WebPage(activity, origin, bridge, place, signIn, local, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, { if (signIn != null) forgetting.isAt(it) }, ::signedOut, Ticker(root)::after) { retry.pictured() }
     /** Of both places. Null: as [local]. */
     private val reminders = if (local == null) null else SystemNotices.reminders(activity)
+    /** The account's notices, of whichever place the window is. */
+    private val pushes = SystemPush.of(activity)
+    private val hearsNotices = { if (signIn != null) main { bridge.send("notices.changed", emptyMap()) } }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -251,6 +254,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             choosing.pageGone()
         }
         questionGone()
+        if (pushes.front === hearsNotices) pushes.front = null
         if (arrivals.added === arrived) arrivals.added = {}
         signIn?.close()
         behind?.close()
@@ -333,6 +337,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         }
         // Android may have lost the alarm, as when the app was stopped by hand, or notices be allowed now.
         if (seen) reminders?.look()
+        // What the server says while the app is in front the page shows.
+        if (seen) pushes.front = hearsNotices else if (pushes.front === hearsNotices) pushes.front = null
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
         if (seen) {
@@ -732,7 +738,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         if (page.isClearing) throw Refusal.denied()
         val later = Bridge.Later()
         // Nobody can answer a question that they do not see.
-        reminders.set(place, call.items, if (call.asks && isSeen) ::ask else null) { result -> main {
+        reminders.set(place, call.items, call.asOf, if (call.asks && isSeen) ::ask else null) { result -> main {
             result.fold({ later.answer(mapOf("notices" to it.notices.name.lowercase(), "exact" to it.isExact)) }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
         } }
         return later
@@ -740,15 +746,40 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     private fun ask(gone: () -> Unit) = activity.runOnUiThread {
         if (isClosed || !isSeen || Build.VERSION.SDK_INT < 33) return@runOnUiThread gone()
-        asks = gone
+        asks += gone
+        // The one question stands already, for whichever of the two asked first.
+        if (asks.size > 1) return@runOnUiThread
         activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), SystemNotices.QUESTION)
     }
 
-    /** The system's question about notices stands. */
-    private var asks: (() -> Unit)? = null
+    /** Who waits for the system's question about notices, which stands. */
+    private var asks = emptyList<() -> Unit>()
     fun questionGone() {
-        asks?.invoke()
-        asks = null
+        val waiting = asks
+        asks = emptyList()
+        waiting.forEach { it() }
+        // Allowed for a reminder it is allowed for the account's notices too.
+        if (waiting.isNotEmpty()) pushes.look()
+    }
+
+    /** `push.enable` */
+    private fun enablePush(): Bridge.Later {
+        if (signIn == null) throw Refusal.unsupported()
+        if (!isSeen || page.isClearing) throw Refusal.denied()
+        val later = Bridge.Later()
+        var isSaid = false
+        val says = {
+            if (!isSaid) later.answer(mapOf("state" to pushes.state()))
+            isSaid = true
+        }
+        if (!pushes.isPossible) return later.also { says() }
+        val goesOn = {
+            // The server may take its time. What it says later the page hears with the next `push.state`.
+            root.postDelayed({ main(says) }, ENABLES)
+            pushes.enable { main(says) }
+        }
+        if (SystemNotices(activity).ofApp() == Standing.UNASKED) ask(goesOn) else goesOn()
+        return later
     }
 
     /** The page has said that it has something to show, and so listens. */
@@ -819,6 +850,15 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             Call.ListPlaces -> return places()
             is Call.OpenPlace -> return open(call)
             is Call.SetReminders -> return remind(call)
+            Call.PushState -> {
+                account()
+                return mapOf("state" to pushes.state())
+            }
+            Call.EnablePush -> return enablePush()
+            is Call.KeepNotices -> {
+                account()
+                pushes.keep(call.unread)
+            }
             is Call.ReminderSettings -> {
                 if (!isSeen) throw Refusal.denied()
                 if (!start(SystemNotices.settings(activity, call.ofTimes) ?: throw Refusal.denied())) throw Refusal.failed()
@@ -920,8 +960,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         message.hide()
         sheet?.close(atOnce = true)
         if (notices.shown != null) sayFailed(retry::redrawn)
-        // The channel of the notices gets its new name.
+        // The channels of the notices get their new names.
         reminders?.look()
+        pushes.look()
     }
 
     // ---- Light and dark, and the colors of the palette
@@ -1031,6 +1072,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         private val asking = Executors.newSingleThreadExecutor()
         /** The web's bar over the keyboard, in dp. */
         private const val EDITING = 56
+        /** So long the page waits for the server that is to take the address. */
+        private const val ENABLES = 10_000L
         private const val PICTURES = 4
         /** In dp. */
         private const val WAIT_MARK = 32

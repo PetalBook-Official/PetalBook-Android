@@ -79,7 +79,7 @@ none of it. After a restore, a page is as old as it was (`PagesBackup`): Android
 ## Reminders
 
 The page hands over the whole list of its place (`reminders.set`, Core's `docs/design/apps.md` §7.2), and the app shows the notices, also when it does not run: `Reminders` has the rules, `SystemNotices` Android's part,
-`ReminderReceiver` hears the alarm. The calls are listed in both places, and only where there are [two](#two-places). A release has none of it, nor the permissions: they are in `src/keeps/AndroidManifest.xml`.
+`ReminderReceiver` hears the alarm. The calls are listed in both places, and only where there are [two](#two-places). A release has none of it, nor the permission for the alarm: that is in `src/keeps/AndroidManifest.xml`.
 
 - **The lists** are in `no_backup/reminders`, a file for each place, and one with what was said (`said`). A sign-out deletes the account's list, and nothing of an account touches the other.
 - **One alarm** stands for the next one of both places. What is due when it comes is shown, and the next is set. The same title at the same minute in both places is one notice. None comes twice, also after the clock was set back.
@@ -88,8 +88,38 @@ The page hands over the whole list of its place (`reminders.set`, Core's `docs/d
 - **Set anew** after a start of the phone, an update of the app, a change of the clock, the time zone or the language, when alarms are allowed, and each time the app comes to the front. That last one is all there is after a "Force stop", which takes every alarm away. What was missed meanwhile comes then.
 - **Not shown:** what was due while notices were off, and a time that had passed by more than a minute when it was first in the list.
 - **The system's question** comes only with `ask`, and only if it was never answered. One that was wiped away is not answered (`unasked`); after a "Don't allow" the app does not ask again.
-- **The notice** has the to-do's title and the name of its space. A locked screen that hides what is private says "Reminder" alone. The channel, "Reminders", has the app's language, and a new name when that changes.
+- **The notice** has the to-do's title and the name of its space. A locked screen that hides what is private says "To-do reminder" alone ([more](#what-a-locked-screen-shows)). The channel, "Reminders", has the app's language, and a new name when that changes.
 - **A tap** opens the to-do's place at its page: by `nav.open` where the page is up and has said `app.shown`, else by loading it. The notice names the to-do by its key alone, and the app looks up the address in its list, so that another app that starts the window leads nowhere.
+
+- **With the server's notices** no to-do comes twice: what the phone [leaves to the server](#who-reminds) it does not say itself.
+
+## Notices of the account
+
+What the server has Google bring to a closed app: Core's `docs/api.md`, "Push", and `docs/design/apps.md` §7.2. `Pushing` has the rules, `PushKeys` opens what is sealed, `Pushed` reads a message, `SystemPush` is Android's and Google's part, and
+`PushService` gets the messages. Everything is listed in the account's place alone, in a release too.
+
+- **Where it is possible:** the build has the public ids of a Firebase project ([the build for testers](test-build.md#notices-for-a-closed-app)), the phone has Google's services, and the server has a key for them. Else `push.state` says
+  `unavailable`: nothing is asked, no error is shown, and reminders go on.
+- **Google hears nothing** before notices are allowed and somebody is signed in. The library does not start with the app, and what measures or reports is left out of it (`build.gradle.kts`, `AndroidManifest.xml`). What Google sees of a message is in Core's `docs/api.md`.
+- **One question** for reminders and these, after a press in the page: `push.enable`, or `reminders.set` with `ask`. Whichever it was, both follow. Before Android 13 there is no question, and notices are on.
+- **The address and the keys** are of one sign-in. They are made at its first use, and the server is told at each start of the app, and when the address, the keys, `asOf` or `until` changed. Without an answer it is tried again when a network is there, and while the app is in front. Turned
+  off in the system, the server is told once. The private key lies in `no_backup/push`, under a key of the Android Keystore: before Android 12 that cannot hold a key for this itself.
+- **A sign-out** destroys the keys and takes the notices away at once, also without a network. What still comes to the old address is dropped, and nobody gets a new one before Google has given the old one up. The same goes for somebody else, or the same person, who signs in anew.
+- **A message** is data alone, and the app draws the notice: who and what, where that opens with the keys and is of this notice; the sentence of the group, whatever else is the case. With the app in front there is no notice, and the page hears `notices.changed`.
+- **Channels:** "Shares and invitations", "Account and security", "Urgent announcements" and "Other notifications", beside "Reminders", which the to-dos share. A later notice of one thing takes the place of the earlier one; two and more of one space lie in one stack.
+- **Taken away:** what was read on another device, by a message or by `notices.keep`, but for what was shown in the last minute. The phone's own reminders are not touched.
+- **A tap** leads to `/notifications/{id}`, as with a reminder, also when the app was not running. It goes through a name of the window that no other app can start (`.FromNotice`), and the id is checked before it is part of an address.
+
+### Who reminds
+
+The phone tells the server of which list it reminds (`asOf`) and from when on it does not (`until`: where a page handed over 100, the most there are, the time of the last). The server says only what the phone cannot know. `Reminders` keeps to the `until` that the server
+has taken; while that is not known, as when its answer was lost, the phone reminds of more and not of less. Where the server says a to-do whose time is there, the phone does not say it as well, and takes its own notice of it away.
+
+### What a locked screen shows
+
+Every notice is private and has a public version with the sentence of its group, word for word as in Core's `client/push`. **Whether a locked screen shows the one or the other is the person's choice**, in the system's settings, for all apps or for each channel. As Android
+is at first, it shows the contents. An app cannot be stricter: every channel is made private too, but Android takes that from the system and the person alone and puts its own in its place (`PreferencesHelper`, read for Android 11, 14 and 16, and seen on 17). It is said all the same, as **a
+channel cannot be changed once it is there**: one that is added is made by `SystemNotices.channel`.
 
 ## The bridge
 
@@ -116,6 +146,7 @@ The object itself says `version`, the app's own, before any script of the page a
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
 | `reminders.set`, `reminders.settings`, event `nav.open`, only where there are two places | [Reminders](#reminders) |
+| `push.state`, `push.enable`, `notices.keep`, events `notices.changed` and `nav.open`, only in the account's place | [Notices of the account](#notices-of-the-account) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
 | event `keyboard` | [The keyboard](#the-keyboard) |
 | event `keyboard.hardware` | [A keyboard on the desk](#a-keyboard-on-the-desk) |
@@ -659,4 +690,4 @@ A link to another site opens in the browser, and only after a press; in the same
 ## Not here yet
 
 The official server, and with it [the way back from a provider](#over-another-site); passkeys,
-downloads that go on without the app, notifications of an account, updates of the interface.
+downloads that go on without the app, updates of the interface.

@@ -113,6 +113,13 @@ class SealedFile(private val folder: File, private val name: String, belongs: St
         if (file.exists()) throw IOException("not deleted")
     }
 
+    /** With the key, so that what may still lie somewhere on the disk is of no use. Nothing of it is set aside. */
+    fun destroy() {
+        val key = try { content(file)?.key } catch (_: Sealed.Useless) { null } catch (_: IOException) { null }
+        file.delete()
+        key?.let(::drop)
+    }
+
     override var left: Sealed.Left?
         get() = if (!word.exists()) null else if (word.length() > 0) Sealed.Left.KEEPS_STORED else Sealed.Left.ALL
         set(value) {

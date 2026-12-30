@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Plays what Google would bring (docs/checks.md). Only a computer that is connected may: the permission is one that its shell has and no app. -->
+        <receiver android:name=".DevPush" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="app.petalbook.android.DEV_PUSH" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

@@ -251,14 +251,13 @@ class CallTest {
         fun all(place: Place) = Call.listed(place, hasBar = true, hasEngine = true, hasPlaces = true) + Call.listedEvents(place, hasEngine = true, hasPlaces = true)
         val gone = all(Place.ACCOUNT) - all(Place.LOCAL).toSet()
         assertEquals(listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
-            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.signOut.everything", "account.signOut.leave", "account.changed", "copies.changed"), gone)
+            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.signOut.everything", "account.signOut.leave", "push.state", "push.enable", "notices.keep", "account.changed", "copies.changed", "notices.changed"), gone)
         assertEquals(emptyList<String>(), all(Place.LOCAL) - all(Place.ACCOUNT).toSet())
         for (name in listOf("engine.request", "places.list", "places.open", "nav.bar", "downloads.state", "reminders.set", "reminders.settings", "nav.open")) assertTrue(name, name in all(Place.LOCAL))
     }
 
     @Test fun withoutTheEngineOrAStorageOfItsOwnThereIsNoOtherPlace() {
-        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") || it.startsWith("reminders.") } +
-            Call.listedEvents(Place.ACCOUNT, hasEngine, hasPlaces = false).filter { it == "nav.open" })
+        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") || it.startsWith("reminders.") })
     }
 
     private fun of(name: String, vararg payload: Pair<String, Any?>) = try { Call.read(name, mapOf(*payload), emptySet()) } catch (e: Refusal) { e.code }
@@ -288,5 +287,22 @@ class CallTest {
         fun write(method: String, path: String) = try { (Call.read("engine.request", mapOf("method" to method, "path" to path, "size" to 0), emptySet()) as Call.Writes).path } catch (e: Refusal) { e.code }
         assertEquals("/device/local/api/handover/u1", write("PUT", "/device/local/api/handover/u1"))
         for ((method, path) in listOf("DELETE" to "/device/local/api/handover/u1", "PUT" to "/device/local/api/spaces/s", "POST" to "/device/local/api/spaces")) assertEquals("denied", write(method, path))
+    }
+
+    @Test fun theNoticesOfTheAccountAreAskedForInItsPlaceAlone() {
+        val calls = listOf("push.state", "push.enable", "notices.keep")
+        for (has in listOf(true, false)) {
+            assertTrue(Call.listed(Place.ACCOUNT, hasBar = has, hasEngine = has, hasPlaces = has).containsAll(calls))
+            assertEquals(1, Call.listedEvents(Place.ACCOUNT, has, has).count { it == "nav.open" })
+            assertTrue("notices.changed" in Call.listedEvents(Place.ACCOUNT, has, has))
+            assertEquals(emptyList<String>(), Call.listed(Place.LOCAL, hasBar = has, hasEngine = has, hasPlaces = has).filter { it in calls } + Call.listedEvents(Place.LOCAL, has, has).filter { it == "notices.changed" })
+        }
+        assertEquals(Call.PushState, of("push.state"))
+        assertEquals(Call.EnablePush, of("push.enable"))
+        assertEquals(Call.KeepNotices(setOf("a", "announcement:7")), of("notices.keep", "unread" to listOf("a", "announcement:7", "a")))
+        assertEquals(Call.KeepNotices(emptySet()), of("notices.keep", "unread" to emptyList<Any>()))
+        for (wrong in listOf(of("notices.keep"), of("notices.keep", "unread" to "a"), of("notices.keep", "unread" to listOf(1)), of("notices.keep", "unread" to List(1001) { "$it" }))) assertEquals("denied", wrong)
+        assertEquals(Call.SetReminders(emptyList(), false, "2027-01-15T08:00:00.123Z"), of("reminders.set", "items" to emptyList<Any>(), "asOf" to "2027-01-15T08:00:00.123Z"))
+        for (wrong in listOf("", "yesterday", "2027-02-30T08:00:00Z", 5)) assertEquals("denied", of("reminders.set", "items" to emptyList<Any>(), "asOf" to wrong))
     }
 }

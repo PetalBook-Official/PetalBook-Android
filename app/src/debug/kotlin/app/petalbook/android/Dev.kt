@@ -30,6 +30,18 @@ object Dev {
         return url.openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", port)))
     }
 
+    /** An address in Google's place, where `dev/res` has one as `dev_push_address`: nothing is asked of Google then, and `DevPush` brings the messages. */
+    fun addresses(context: Context): PushAddresses? {
+        @SuppressLint("DiscouragedApi")
+        val address = context.resources.getIdentifier("dev_push_address", "string", context.packageName).takeIf { it != 0 }?.let(context.resources::getString) ?: return null
+        val kept = context.getSharedPreferences("dev", Context.MODE_PRIVATE)
+        return object : PushAddresses {
+            override val isPossible = true
+            override fun get() = "$address-${kept.getInt("address", 0)}"
+            override fun giveUp() = kept.edit().putInt("address", kept.getInt("address", 0) + 1).apply()
+        }
+    }
+
     @SuppressLint("DiscouragedApi") // The number is there only after scripts/dev-server.sh.
     private fun port(context: Context) = context.resources.getIdentifier("dev_server_port", "integer", context.packageName).takeIf { it != 0 }?.let(context.resources::getInteger)
 

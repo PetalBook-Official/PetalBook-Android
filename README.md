@@ -17,7 +17,7 @@ the server.
 
 - **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page,
   choosing, saving and sharing files.
-  Later: passkeys, notifications, quick capture.
+  Later: passkeys, quick capture.
 - **The engine:** Core's, as a library. It keeps chosen spaces on the device, to be read without a network. Only in the builds for testing so far.
 - **Web:** everything else. A new feature is written once, for the web, and every platform has it.
 

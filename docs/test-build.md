@@ -22,6 +22,21 @@ The packages are `app/build/outputs/apk/internal/app-internal.apk` and `app/buil
   file of this repository,** nor in a pull request. Whoever has the package can read it there.
 - The server needs a certificate that Android itself trusts, for a name that is reachable for the testers. The app trusts no authority added by hand.
 
+### Notices for a closed app
+
+They go through Google's Firebase Cloud Messaging, and the app has to know the project's public ids. Google's own file has them, `google-services.json`: Firebase console, the project's settings, the Android app `app.petalbook.android`. It lies outside the
+repository, and the build is told where:
+
+```sh
+PETALBOOK_FIREBASE=/path/to/google-services.json ./gradlew …   # or petalbook.firebase=… in ~/.gradle/gradle.properties
+```
+
+- Four values are taken: `mobilesdk_app_id`, `current_key`, `project_id` and `project_number`. They are public: whoever has the package can read them. **The key file of the service account is another file. It belongs on the server alone, and never in an app.**
+- Without the file the app is built all the same, and says that notices are not possible for a closed app. With one that lacks this app the build stops.
+- Testers' builds and releases talk to different servers, and each server sends through its own project: give each build the file of its server's.
+- Google Analytics is not in the app, and need not be on in the project.
+- For Google Play's Data safety form: the app then has "Device or other IDs", for its function, encrypted on the way, and only once notices are allowed.
+
 | | Testers | Release |
 |---|---|---|
 | Name | PetalBook Test, in Chinese "PetalBook 测试版" | PetalBook |

@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         state?.let { Shell.keep(it, pages) }
         // Not again for a window that comes back, or from the list of recent apps.
-        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = SystemNotices.target(this, intent)
+        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = target(intent)
         tapped?.let { Places(this).last = it.first }
         Arrivals.of(this).window = arriving
         if (Receiving.isNew(intent.action, intent.flags, state != null)) take(intent)
@@ -94,6 +94,9 @@ class MainActivity : Activity() {
 
     /** Where a notice leads that was tapped, until the page goes there. */
     private var tapped: Pair<Place, String>? = null
+
+    /** Of a reminder, or of a notice of the account. */
+    private fun target(intent: Intent) = SystemNotices.target(this, intent) ?: SystemPush.target(intent)
 
     private fun follow() {
         val shell = shell?.takeIf { isStarted && !it.isGoing } ?: return
@@ -187,7 +190,7 @@ class MainActivity : Activity() {
         if (Receiving.isShare(intent.action)) return take(intent)
         // Coming back from the home screen is no new start.
         Dev.path(intent)?.let { shell?.open(null, it) }
-        tapped = SystemNotices.target(this, intent) ?: return
+        tapped = target(intent) ?: return
         follow()
     }
 

@@ -24,6 +24,18 @@ require(isOrigin(origin)) { "${if (given == null) "server.json" else "The addres
 // docs/design/apps.md §7.11): with another Core, whose page did not, it would have to be off.
 val takesShared = true
 
+// The public ids of the Firebase project that brings notices to a closed app: Google's own file, which stays outside the repository
+// (docs/test-build.md). Without it the app says that they are not possible.
+val firebase = providers.gradleProperty("petalbook.firebase").orElse(providers.environmentVariable("PETALBOOK_FIREBASE")).orNull?.takeIf { it.isNotEmpty() }?.let { path ->
+    fun Any?.of(name: String) = (this as? Map<*, *>)?.get(name)
+    val all = JsonSlurper().parseText(providers.fileContents(rootProject.layout.projectDirectory.file(path)).asText.orNull ?: throw GradleException("petalbook.firebase names no file that can be read"))
+    val app = (all.of("client") as? List<*>)?.firstOrNull { it.of("client_info").of("android_client_info").of("package_name") == "app.petalbook.android" }
+    mapOf(
+        "APP" to app.of("client_info").of("mobilesdk_app_id"), "KEY" to (app.of("api_key") as? List<*>)?.firstOrNull().of("current_key"),
+        "PROJECT" to all.of("project_info").of("project_id"), "SENDER" to all.of("project_info").of("project_number"),
+    ).mapValues { (name, value) -> (value as? String)?.takeIf { Regex("[A-Za-z0-9:._-]+").matches(it) } ?: throw GradleException("The file that petalbook.firebase names lacks $name for this app") }
+}
+
 android {
     namespace = "app.petalbook.android"
     compileSdk = 36
@@ -41,6 +53,7 @@ android {
         buildConfigField("String", "ENGINE", "\"${setting("core.json", "commit").take(12)}\"")
         buildConfigField("boolean", "KEEPS_SPACES", "false")
         buildConfigField("boolean", "TAKES_SHARED", "$takesShared")
+        for (name in listOf("APP", "KEY", "PROJECT", "SENDER")) buildConfigField("String", "FIREBASE_$name", "\"${firebase?.get(name).orEmpty()}\"")
         manifestPlaceholders["takesShared"] = "$takesShared"
         // Of the address that a provider's sign-in comes back to.
         manifestPlaceholders["host"] = origin.removePrefix("https://").substringBefore(':')
@@ -93,6 +106,9 @@ android {
         ignoreAssetsPattern = "!.DS_Store"
     }
 
+    // Of a library that Google's part of the notices brings along, for files that several processes write: this app is one, and a release has no code of a machine's own.
+    packaging { jniLibs.excludes += "**/libdatastore_shared_counter.so" }
+
     lint {
         abortOnError = true
         warningsAsErrors = true
@@ -118,7 +134,14 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     // For FileProvider. The version is the one webkit brings along.
     implementation("androidx.core:core:1.1.0")
+    // Google's part of the notices for a closed app, without what measures and reports: the classes for that are never asked for.
+    implementation("com.google.firebase:firebase-messaging:26.0.3") {
+        exclude("com.google.android.datatransport", "transport-runtime")
+        exclude("com.google.android.datatransport", "transport-backend-cct")
+    }
     testImplementation("junit:junit:4.13.2")
+    // The same as Android has: its own is empty in a test without a device.
+    testImplementation("org.json:json:20250517")
 }
 
 // The interface and the engine in the package are the ones that core.json names, or there is no package.

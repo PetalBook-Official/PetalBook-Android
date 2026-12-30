@@ -15,9 +15,9 @@
 |---|---|
 | 单元测试 | 676 个，全部通过；另有页面脚本的 35 个（`node --test tools/unit/*.test.mjs`） |
 | lint，调试版、发布版和测试版 | 没有发现问题。有几处在原位注明理由后略过：从不由布局文件创建的视图、事先已确认功能可用的调用、按名称读取的资源、网页视图中的脚本、Android 13 之前的返回、名称图形的长路径、正式版没有的权限。另有三项只提示“有更新的版本”的检查是关闭的 |
-| 调试版安装包 | 62.9 MB（62,896,719 字节），其中 52 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
-| 发布版 AAB | 6.2 MB（6,209,616 字节），未签名；里面没有引擎，也没有测试服务器的任何内容 |
-| 测试版 | 手动安装的 34.0 MB，bundle 为 16.0 MB，含 arm64 的引擎 |
+| 调试版安装包 | 68.2 MB（68,227,223 字节），其中 52 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
+| 发布版 AAB | 7.9 MB（7,904,037 字节），未签名，其中 1.7 MB 是[通知](#账户的通知)中 Google 的部分；里面没有引擎，也没有测试服务器的任何内容 |
+| 测试版 | 手动安装的 38.4 MB，bundle 为 17.7 MB，含 arm64 的引擎 |
 | wrapper | 它和 Gradle 的 SHA-256 都与 gradle.org 公布的一致 |
 | 清单里 `webkit-1.18.0.aar` 的校验和改错；清单里缺少 `junit`；Gradle 的校验和改错 | 每次构建都停止，并指出是哪个文件 |
 
@@ -669,9 +669,35 @@ Android 17（API 37.2），WebView 149，在模拟器上，电脑当时较忙；
 | `account.signOut` | 账户的列表、通知和闹钟都删除，此设备的都还在。试用时没有人登录 |
 | 有提醒到期之后才再次允许通知 | 这些不再出现，之后的会出现 |
 | 改变手机语言，不打开 App | 通知类别的名称随之改变 |
-| 隐藏私密内容的锁定屏幕 | 只显示“提醒”，没有标题 |
+| 隐藏私密内容的锁定屏幕 | 只显示公开的文字，没有标题。当时是“提醒”，现在是“待办提醒” |
 
 **没有试过**：真实手机，以及各厂商的省电功能；整夜休眠；Android 12 到 16；同时超过两条提醒。
+
+### 账户的通知
+
+`tools/checks/push.mjs`，Android 17（API 37.2），界面和引擎为 Core `928e9857`，使用带虚构数据的 PetalBook 自己的服务器，没有使用 Google：调试版带有虚构的地址，由服务器前面的代理回答 `/api/app/push` 并记录收到的内容，消息在电脑上用 App 发来的密钥加密。
+最后三行使用其他安装包，见各行说明。
+
+| 内容 | 结果 |
+|---|---|
+| 已登录，从未询问过通知 | `unasked`，服务器没有收到任何内容 |
+| `push.enable`，选择“允许” | 只询问一次。`on`；地址、公钥（65 字节）和认证密钥（16 字节）已送达服务器 |
+| App 在前台时收到消息 | 不显示通知；页面收到 `notices.changed` |
+| App 关闭时，五个类别各一条 | 显示是谁、什么事，使用该类别的通知类别；同一空间的两条归为一组 |
+| 无法解开的消息；内容属于另一条通知的消息 | 该类别的固定文字 |
+| 锁定，手机最初的设置 | **显示内容。** 无论 App 怎样设置，Android 都把每个通知类别的 `lockscreenVisibility` 设为“不覆盖” |
+| 锁定，用户选择隐藏私密内容 | 只显示固定文字；解锁后显示内容 |
+| 在其他设备上读过；`notices.keep` 且没有未读 | 相应的通知移除，其他保留；全部移除 |
+| 点按通知，App 在后台，以及 App 已结束 | `/notifications/{id}`：一次 `nav.open`；App 在该页面打开。其他 App 启动 `.FromNotice` 会被拒绝 |
+| App 已结束时收到消息 | 通知出现，不打开窗口 |
+| 手机已经提醒过的待办，服务器再次推送 | 只有一条通知 |
+| 没有网络时退出登录 | 网络仍然断开时，通知和密钥都已消失；之后到来的消息不显示 |
+| 重新登录 | 新的地址和新的密钥。为之前的登录加密的内容只显示固定文字 |
+| 安装包中没有 Firebase 项目的标识 | `unavailable`，不为此询问，也不发送任何内容。设置中说明此设备在 PetalBook 关闭时无法收到通知 |
+| 虚构的标识，飞行模式，把消息交给 Google 库的接收器 | 库能启动，通知出现 |
+| 同上，使用测试版，它与发布版一样经过压缩 | 相同 |
+
+**没有试过**：Google 本身，因此没有真实的地址、送达和地址更换；没有 Google 服务的手机；服务器自己的 `/api/app/push`；100 条及以上的提醒；真实手机，以及各厂商的省电功能。
 
 ### 不登录时，界面与 App 一起使用
 
@@ -783,7 +809,7 @@ OUT=<仓库以外的文件夹> node tools/checks/first.mjs phone
 ```
 
 检查登录时，使用 PetalBook 自己的服务器：accounts 模式，`--public-url` 是 `server.json` 中的地址；`REAL=1 node tools/dev-server/server.mjs …`，然后运行
-`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…`、`writes.mjs <检查>…` 和 `upgrade.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
+`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…`、`writes.mjs <检查>…` 和 `upgrade.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。`push.mjs <检查>…` 需要在 `dev/res/values` 中写入 `<string name="dev_push_address" translatable="false">made-up</string>`，并为脚本和 `server.mjs` 设置同一个文件 `PUSHES`：`server.mjs` 会自己回答 `/api/app/push`，并记录每个请求。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
 
 `first.mjs` 会登录，其余的接着它做：`changes.mjs`、`plugged.mjs`、`back.mjs`、`finger.mjs`、`held.mjs`、`starts.mjs`、`lost.mjs`、`slow.mjs`、`start.mjs`、`refused.mjs`、`safe.mjs`、`windows.mjs`、
 `split.sh`、`sizes.mjs <检查>…`，以及录制视频的 `palette.mjs`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。

@@ -21,6 +21,21 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Googl
   合并请求。拿到安装包的人可以从中读出地址。
 - 服务器的证书必须是 Android 本身信任的，域名也要让测试者能访问。App 不信任手动添加的证书机构。
 
+### App 关闭时的通知
+
+这些通知经过 Google 的 Firebase Cloud Messaging，App 需要知道该项目的公开标识。它们在 Google 自己的文件 `google-services.json` 中：Firebase 控制台，项目设置，Android 应用 `app.petalbook.android`。这个文件放在仓库之外，
+构建时说明位置：
+
+```sh
+PETALBOOK_FIREBASE=/path/to/google-services.json ./gradlew …   # 或在 ~/.gradle/gradle.properties 中写 petalbook.firebase=…
+```
+
+- 只使用其中四个值：`mobilesdk_app_id`、`current_key`、`project_id`、`project_number`。它们是公开的，拿到安装包的人都可以读出。**服务账号的密钥文件是另一个文件，只能放在服务器上，绝不能放进 App。**
+- 没有这个文件也能构建，App 会说明关闭时无法收到通知。文件中没有这个 App 时，构建会停止。
+- 测试版和发布版连接不同的服务器，每个服务器通过自己的项目发送：给每个构建使用相应服务器的那一份文件。
+- App 不含 Google Analytics，项目中也不需要开启。
+- 填写 Google Play 的“数据安全”时：App 会有“设备或其他 ID”，用于应用功能，传输时加密，并且只在允许通知之后。
+
 | | 测试版 | 发布版 |
 |---|---|---|
 | 名称 | PetalBook 测试版，英文为 PetalBook Test | PetalBook |

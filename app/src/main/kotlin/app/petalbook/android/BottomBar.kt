@@ -315,8 +315,11 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         private val icon = ImageView(context)
         val label = TextView(context)
         private val count = TextView(context)
+        /** A new version of the app is ready, and leads on from here. */
+        private val dot = View(context)
         private var isActive = false
         private var isHeld = false
+        private var isDotted = false
         private var progress = 0f
         private var growth: ValueAnimator? = null
 
@@ -341,7 +344,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(36); leftMargin = dp(BESIDE); rightMargin = dp(BESIDE) })
             // Its left edge a little right of the icon's middle, however wide the number is.
             addView(count, LayoutParams(LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.START).apply { topMargin = dp(6) })
-            for (part in listOf(icon, label, count)) part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(dot, LayoutParams(dp(DOT + 2 * RING), dp(DOT + 2 * RING), Gravity.TOP or Gravity.START).apply { topMargin = dp(6 - RING) })
+            dot.alpha = 0f
+            for (part in listOf(icon, label, count, dot)) part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             isFocusable = true
             // The pill's shape shows it.
             defaultFocusHighlightEnabled = false
@@ -352,6 +357,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             super.onLayout(changed, left, top, right, bottom)
             count.offsetLeftAndRight(width / 2 + dp(3) - count.left)
+            dot.offsetLeftAndRight(width / 2 + dp(7 - RING) - dot.left)
         }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -373,7 +379,13 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             stateDescription = if (dimmed) context.words.getString(R.string.not_here) else null
             count.visibility = if (unread > 0) VISIBLE else GONE
             count.text = if (unread > 99) "99+" else unread.toString()
-            contentDescription = if (unread > 0) context.words.resources.getQuantityString(R.plurals.unread, unread, label.text, unread) else label.text
+            val isMarked = entry.id == "me" && bar.updateReady
+            if (isMarked != isDotted) dots(isMarked)
+            contentDescription = when {
+                unread > 0 -> context.words.resources.getQuantityString(R.plurals.unread, unread, label.text, unread)
+                isMarked -> context.words.getString(R.string.update_ready, label.text)
+                else -> label.text
+            }
             tint()
         }
 
@@ -385,6 +397,7 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
             pill.background = shape(ROUND, look.chosen)
             count.setTextColor(look.onDanger)
             count.background = shape(8, look.danger)
+            dot.background = shape(DOT, look.accent).apply { setStroke(dp(RING), if (entry.id == bar.active) look.chosen else look.bar) }
             touch.background = RippleDrawable(ColorStateList.valueOf(look.pressed(look.onChosen)), if (isHeld) shape(ROUND, look.pressed(look.onChosen)) else null, shape(ROUND, look.onChosen))
         }
 
@@ -395,6 +408,14 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
         }
 
         private fun shape(radius: Int, color: Int) = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setColor(color) }
+
+        private fun dots(isDotted: Boolean) {
+            this.isDotted = isDotted
+            val end = if (isDotted) 1f else 0f
+            dot.animate().cancel()
+            val timing = Moving.PILL.takes(Motion.animates())
+            if (!shown || !isLaidOut || timing == null) dot.alpha = end else dot.animate().alpha(end).setDuration(timing.time).setInterpolator(timing.interpolator())
+        }
 
         private fun choose(active: Boolean) {
             isActive = active
@@ -417,6 +438,9 @@ class BottomBar(context: Context, private val entries: List<NavEntry>, private v
     }
 
     companion object {
+        /** In dp, and the ring around it in the color of what lies under it. */
+        private const val DOT = 8
+        private const val RING = 2
         /** The entry that opens something over the page, and leads nowhere. */
         const val NEW = "new"
         /** Of the ground of the chosen entry, and half its height. */

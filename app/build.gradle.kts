@@ -278,10 +278,16 @@ val checkAddress = tasks.register("checkAddress") {
     }
 }
 // And a release goes to the official one alone, whatever is still set on the computer that makes it.
+// Whether the release keeps spaces on the device, as the build for testers does.
+val releaseKeeps = objects.property<Boolean>()
+androidComponents.onVariants(androidComponents.selector().withBuildType("release").withFlavor("from" to "site")) { variant -> releaseKeeps = variant.buildConfigFields!!.getting("KEEPS_SPACES").map { it.value.toString() == "true" } }
 val checkRelease = tasks.register("checkRelease") {
     val isOther = given != null && given != official
     val (isTestersOnly, hasNone) = isCandidate to (version != null && origin.endsWith(".test"))
+    val isStable = version != null && !isCandidate
+    val keeps = releaseKeeps
     doLast {
+        if (isStable && !keeps.get()) throw GradleException("No release yet: its build has no engine (KEEPS_SPACES), and a tester who gets it over a candidate would no longer see the spaces that are only on the device. Until it has one there can be candidates only")
         if (isTestersOnly) throw GradleException("A candidate is the build for testers: take the variants with Internal")
         if (hasNone) throw GradleException("server.json has no official address yet: there can be candidates only")
         if (isOther) throw GradleException("A release goes to the address in server.json: take petalbook.origin or PETALBOOK_ORIGIN away, or make the build for testers (docs/test-build.md)")

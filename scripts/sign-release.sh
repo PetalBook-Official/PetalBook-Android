@@ -3,15 +3,26 @@
 #   scripts/sign-release.sh play PetalBook-1.2.0-play-unsigned.aab upload.p12      with the upload key, for Google Play
 #   scripts/sign-release.sh site PetalBook-1.2.0-android-unsigned.apk app.p12      with the app signing key, for the website
 #   scripts/sign-release.sh check PetalBook-1.2.0-android-unsigned.apk PetalBook-1.2.0-android.apk      whether that was done rightly; needs no key
+# First it asks GitHub whether our workflow made the unsigned package from this version's tag: whoever can change a release's files could have put another one there.
+# So it needs gh, signed in, and the tag (git fetch --tags). --built-here before the first word leaves that out, for a package that was just built on this computer, and only then.
 # It makes a file beside it without "unsigned" in its name, and leaves the first as it is. The password is asked for, or comes in STORE_PASSWORD;
 # it is on no command line and in no file. APP_SIGNING_CERT: the SHA-256 that the certificate for the website must have; else it is that in signing.json.
 set -euo pipefail
 export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
+built=; if [ "${1-}" = --built-here ]; then built=here; shift; fi
 kind=${1-}; file=${2-}; store=${3-}
-case $kind:$file in play:*-unsigned.aab|site:*-unsigned.apk|check:*-unsigned.apk) ;; *) sed -n '2,7s/^# //p' "$0" >&2; exit 2 ;; esac
+case $kind:$file in play:*-unsigned.aab|site:*-unsigned.apk|check:*-unsigned.apk) ;; *) sed -n '2,9s/^# //p' "$0" >&2; exit 2 ;; esac
 [ -f "$file" ] || { echo "$file is not there" >&2; exit 1; }
 [ -f "$store" ] || { echo "$(basename "$store") is not there" >&2; exit 1; }
+if [ -z "$built" ]; then
+  version=$(sed -nE 's/^PetalBook-([0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?)-(play|android)-unsigned\.(aab|apk)$/\1/p' <<< "$(basename "$file")")
+  [ -n "$version" ] || { echo "$(basename "$file") is not named as a package of a release" >&2; exit 1; }
+  digest=$(git -C "$root" rev-parse --verify --quiet "refs/tags/v$version^{commit}") || { echo "the tag v$version is not here: git fetch --tags" >&2; exit 1; }
+  repo=PetalBook-Official/PetalBook-Android
+  gh attestation verify "$file" --repo "$repo" --signer-workflow "$repo/.github/workflows/build.yml" --source-ref "refs/tags/v$version" --source-digest "$digest" --deny-self-hosted-runners >&2 ||
+    { echo "$(basename "$file") was not made by our build from the tag v$version, or that could not be asked: it is not signed" >&2; exit 1; }
+fi
 plain() { tr -d ': \n' | tr a-f A-F; }
 expected=$(printf %s "${APP_SIGNING_CERT-$(sed -n 's/.*"app": *"\([^"]*\)".*/\1/p' "$root/signing.json")}" | plain)
 if [ "$kind" != play ]; then

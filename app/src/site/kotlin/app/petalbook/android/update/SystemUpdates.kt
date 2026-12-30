@@ -139,8 +139,7 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
         /** Null: the person has said no. */
         fun failed(why: Updates.Problem?)
     }
-    private var installing: Installing? = null
-    private var session: Int? = null
+    private val handover = Handover<Installing> { try { packages.packageInstaller.abandonSession(it) } catch (_: RuntimeException) {} }
 
     override fun restart(activity: Activity): Boolean {
         if (updates.state.step != Updates.Step.READY) return false
@@ -155,23 +154,27 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
     val isAllowed get() = packages.canRequestPackageInstalls()
 
     fun install(by: Installing) {
-        installing = by
-        val go = { if (installing === by) updates.install(::hands) { why -> main.post { over(why) } } }
+        handover.begins(by)
+        val go = { if (handover.isWanted(by)) updates.install({ file, offer -> hands(by, file, offer) }) { why -> main.post { if (handover.isWanted(by)) over(why) } } }
         // First the page: nothing of it may be only in memory as Android ends the app.
         window?.ends(go) ?: go()
     }
 
-    /** Nobody waits for it any more. */
-    fun leave(by: Installing) {
-        if (installing !== by) return
-        installing = null
-        forget()
-        val session = synchronized(this) { session } ?: return
-        try { packages.packageInstaller.abandonSession(session) } catch (_: RuntimeException) {}
+    /** The person turns back. False: the package is with Android, which ends the app any moment, and nothing may be typed by then. */
+    fun leaves(by: Installing): Boolean {
+        val isWanted = handover.isWanted(by)
+        return handover.leaves(by).also { if (it && isWanted) forget() }
     }
 
-    /** On the thread of the packages. */
-    private fun hands(file: File, offer: Offer) {
+    /** The window is no more. */
+    fun gone(by: Installing) {
+        if (!handover.isWanted(by)) return
+        handover.gone(by)
+        forget()
+    }
+
+    /** On the thread of the packages. The person may turn back at any moment until the last line. */
+    private fun hands(by: Installing, file: File, offer: Offer) {
         val installer = packages.packageInstaller
         // Of an installation that the app was ended in.
         installer.mySessions.forEach { try { installer.abandonSession(it.sessionId) } catch (_: RuntimeException) {} }
@@ -182,8 +185,7 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
             // The app itself, which the person has allowed to install: no question more. Android still asks where it sees it otherwise.
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
-        val id = installer.createSession(params)
-        synchronized(this) { session = id }
+        val id = handover.opens(by) { installer.createSession(params) } ?: return
         installer.openSession(id).use { session ->
             try {
                 val digest = MessageDigest.getInstance("SHA-512")
@@ -193,6 +195,7 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
                         while (true) {
                             val count = from.read(piece)
                             if (count < 0) break
+                            if (!handover.isWanted(by)) return session.abandon()
                             digest.update(piece, 0, count)
                             to.write(piece, 0, count)
                         }
@@ -203,9 +206,11 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
                 if (UpdateFetch.hex(digest) != offer.sha512) throw Refused("the package changed as it was handed over")
                 // Android writes its answer into it, so it cannot be a fixed one; it goes to this app's receiver alone.
                 val answer = PendingIntent.getBroadcast(context, id, Intent(context, UpdateReceiver::class.java).setAction(UpdateReceiver.ANSWER), PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                session.commit(answer.intentSender)
+                if (!handover.commits(by) { session.commit(answer.intentSender) }) session.abandon()
             } catch (e: Exception) {
                 try { session.abandon() } catch (_: RuntimeException) {}
+                // It was taken away under its hands, and nothing is wrong.
+                if (!handover.isWanted(by)) return
                 throw if (e is RuntimeException) IOException(e) else e
             }
         }
@@ -213,14 +218,14 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
 
     /** What Android says of the installation. */
     fun heard(answer: Intent) {
-        if (answer.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != synchronized(this) { session }) return
+        if (!handover.isOf(answer.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) return
         val status = answer.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val question: Intent? = if (Build.VERSION.SDK_INT >= 33) answer.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else answer.getParcelableExtra(Intent.EXTRA_INTENT)
-                val by = installing
-                if (question != null && by != null) by.asks(question)
+                val by = handover.asks()
+                if (question != null) by?.asks(question)
             }
             // The app is another one by then, and hears nothing more here.
             PackageInstaller.STATUS_SUCCESS -> Unit
@@ -235,9 +240,8 @@ class SystemUpdates(private val context: Context, source: UpdateSource) : AppUpd
     }
 
     private fun over(why: Updates.Problem?) {
-        synchronized(this) { session = null }
         forget()
-        installing.also { installing = null }?.failed(why)
+        handover.ends()?.failed(why)
     }
 
     // ---- Where the page was

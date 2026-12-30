@@ -104,6 +104,8 @@ jobs:
     environment: release
     permissions:
       contents: read
+      # The script that signs asks once more where the package was made.
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,6 +129,7 @@ jobs:
         env:
           PLAY_UPLOAD_STORE: ${{ secrets.PLAY_UPLOAD_STORE }}
           STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           store=$RUNNER_TEMP/upload.p12; trap 'rm -f "$store"' EXIT
           (umask 077 && base64 -d <<< "$PLAY_UPLOAD_STORE" > "$store")
@@ -151,6 +154,8 @@ jobs:
     environment: release
     permissions:
       contents: read
+      # The script that signs asks once more where the package was made.
+      attestations: read
       # For the private network: it takes this run's own proof, and no lasting secret.
       id-token: write
     steps:
@@ -189,6 +194,7 @@ jobs:
         env:
           APP_SIGNING_STORE: ${{ secrets.APP_SIGNING_STORE }}
           STORE_PASSWORD: ${{ secrets.APP_SIGNING_STORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           unsigned=files/PetalBook-${TAG#v}-android-unsigned.apk signed=files/PetalBook-${TAG#v}-android.apk
           if [ -f "$signed" ]; then
@@ -236,6 +242,7 @@ jobs:
           path: out/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 1
 
   # The website shows version and sizes. Whatever happens here, the release is out.
   site:

@@ -174,6 +174,7 @@ names and icons come from Core's `navEntries.json` in the package; an app withou
   is, is not pushed up, and is found neither by a screen reader nor by a key while it is covered.
 - `room` in `nav.bar`: with `false` the page is told of the system's bar alone, with `true` the height of the bar counts
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
+- `updateReady` in `nav.bar`: a small dot on "Me", 8 dp in the accent color with a ring of the bar's, where the web's own bar has it. The entry's name then says so too. Without the field there is none.
 - The names are in [the language of the page's words](#the-language-of-the-apps-words).
 
 It floats over the page, drawn with plain views, in the colors of the web's palette and not the ones of the wallpaper ([below](#light-and-dark-and-the-palette)):

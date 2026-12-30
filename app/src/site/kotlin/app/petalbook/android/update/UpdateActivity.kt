@@ -1,5 +1,6 @@
 package app.petalbook.android.update
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -18,6 +19,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import app.petalbook.android.AppUpdates
 import app.petalbook.android.Download
 import app.petalbook.android.Downloads
@@ -38,6 +41,9 @@ class UpdateActivity : Activity(), SystemUpdates.Installing {
     private var isUnderWay = false
     private var hasFailed = false
     private var endsDownloads = false
+    /** What Android wants to ask the person. */
+    private val question = InFront<Intent> { try { startActivity(it) } catch (_: ActivityNotFoundException) { updates?.gone(this).also { failed(Updates.Problem.FAILED) } } }
+    private var onBack: OnBackInvokedCallback? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -55,8 +61,14 @@ class UpdateActivity : Activity(), SystemUpdates.Installing {
 
     override fun onResume() {
         super.onResume()
+        question.resumed()
         val updates = updates ?: return finish()
         updates.isReady { isReady -> if (!isDestroyed && !isFinishing && !isUnderWay && !hasFailed) if (isReady) goOn(updates) else finish() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        question.paused()
     }
 
     private fun goOn(updates: SystemUpdates) {
@@ -67,7 +79,7 @@ class UpdateActivity : Activity(), SystemUpdates.Installing {
             } }
             !updates.isAllowed -> show { notice(R.string.app_update_allow_title, R.string.app_update_allow_text, R.string.app_update_settings, ::openSettings) }
             else -> {
-                isUnderWay = true
+                goes(true)
                 show(::working)
                 updates.install(this)
             }
@@ -81,12 +93,29 @@ class UpdateActivity : Activity(), SystemUpdates.Installing {
     }
 
     override fun asks(question: Intent) {
-        try { startActivity(question) } catch (_: ActivityNotFoundException) { updates?.leave(this).also { failed(Updates.Problem.FAILED) } }
+        this.question.takes(question)
     }
+
+    /** Back is this window's own for as long as an installation is under way. */
+    private fun goes(isUnderWay: Boolean) {
+        this.isUnderWay = isUnderWay
+        if (Build.VERSION.SDK_INT < 33) return
+        onBack?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+        onBack = if (isUnderWay) OnBackInvokedCallback(::back).also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) } else null
+    }
+
+    /** At once, and not as the window goes: until then the package could still be handed over. */
+    private fun back() {
+        if (updates?.leaves(this) != false) finish()
+    }
+
+    @SuppressLint("GestureBackNavigation") // Android 13 and later have the callback above.
+    @Deprecated("Up to Android 12")
+    override fun onBackPressed() = back()
 
     override fun failed(why: Updates.Problem?) {
         if (isDestroyed) return
-        isUnderWay = false
+        goes(false)
         // The person has said no, and knows it. The version stays ready.
         if (why == null) return finish()
         hasFailed = true
@@ -94,7 +123,7 @@ class UpdateActivity : Activity(), SystemUpdates.Installing {
     }
 
     override fun onDestroy() {
-        updates?.leave(this)
+        updates?.gone(this)
         super.onDestroy()
     }
 

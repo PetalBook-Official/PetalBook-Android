@@ -4,6 +4,8 @@
 
 打一个标签就生成一个版本，点一次“发布”就送出。`v1.2.0-rc.1` 是候选版，给测试者；`v1.2.0` 是正式版，给所有人。
 
+**目前只能发布候选版。** 测试版把空间保存在设备上，而正式版还没有引擎，做不到这一点：测试者换到正式版后将看不到这些空间。构建会拒绝正式版的标签并说明原因，不会送出任何内容。正式版有了引擎（`KEEPS_SPACES`）之后，这一限制自动消失。
+
 1. `main` 上的 `v*` 标签启动 [`build.yml`](../.github/workflows/build.yml)：先运行测试，再构建两个未签名的安装包，放进**草稿**版本，并附上校验和，以及由这次运行从这个标签构建的证明（attestation）。
 2. 负责人检查草稿；如果官网安装包的密钥不在 GitHub 上，先给它签名（见下文）。
 3. 发布草稿会启动 [`publish.yml`](../.github/workflows/publish.yml)。它先核对证明，然后签名并送出这些文件：
@@ -28,7 +30,7 @@ Google Play 和官网是两个独立的任务，一方缺少设置不影响另�
 
 ## 签名
 
-[`scripts/sign-release.sh`](../scripts/sign-release.sh) 在 GitHub 和本机上都用于签名。它会询问密码，检查结果，并与未签名的包逐个文件比较。官网的包只接受证书与 [`signing.json`](../signing.json) 一致的密钥。
+[`scripts/sign-release.sh`](../scripts/sign-release.sh) 在 GitHub 和本机上都用于签名。**它先向 GitHub 核实这个包是由我们的工作流从这个标签构建的**，因为能修改版本文件的人可能换掉了草稿中的文件；为此需要已登录的 `gh` 和这个标签。`--built-here` 跳过这一步，只用于刚在同一台电脑上构建的包，绝不能用于下载的包。随后它会询问密码，检查结果，并与未签名的包逐个文件比较。官网的包只接受证书与 [`signing.json`](../signing.json) 一致的密钥。
 
 - **上传密钥**（Google Play）：放在 GitHub 上。
 - **App 签名密钥**（官网）：由负责人选择。
@@ -36,6 +38,7 @@ Google Play 和官网是两个独立的任务，一方缺少设置不影响另�
   - *留在负责人的电脑上*：不填写这两个 Secret。发布草稿之前运行：
 
     ```sh
+    git fetch --tags
     gh release download v1.2.0 --pattern '*-android-unsigned.apk'
     scripts/sign-release.sh site PetalBook-1.2.0-android-unsigned.apk <App 签名密钥，.p12>
     gh release upload v1.2.0 PetalBook-1.2.0-android.apk
@@ -50,7 +53,7 @@ Google Play 和官网是两个独立的任务，一方缺少设置不影响另�
 ```sh
 scripts/web.sh && scripts/engine.sh
 PETALBOOK_ORIGIN=https://… PETALBOOK_FIREBASE=/path/to/google-services.json scripts/release-packages.sh --play 0.1.0-rc.1 ~/first
-scripts/sign-release.sh play ~/first/PetalBook-0.1.0-rc.1-play-unsigned.aab <上传密钥，.p12>
+scripts/sign-release.sh --built-here play ~/first/PetalBook-0.1.0-rc.1-play-unsigned.aab <上传密钥，.p12>
 ```
 
 最后一行由负责人运行：它会询问密码，生成 `~/first/PetalBook-0.1.0-rc.1-play.aab`。上传之前，要先在 Play Console 中把 App 签名密钥换成负责人自己的（“更改密钥”）：之后再换就不容易了，而且官网版与 Google Play 版将无法互相覆盖安装。
@@ -85,7 +88,7 @@ Actions，“Publish”，“Run workflow”，选择标签，勾选“Withdraw�
 | `UPDATES_SECOND_KEY` | Secret | 仅在更换密钥期间 |
 | `UPDATES_OLD_KEY`、`UPDATES_NEW_KEY_FOR` | 变量 | 仅在密钥被盗之后 |
 
-任务开始时会列出缺少的项目，此时还没有送出任何内容。Gradle 及其插件只能看到前两项，而这两项本来就会写进安装包：**拿到候选版安装包的人可以从中读出测试服务器的地址**，而已发布候选版的文件是公开的。日志中不会显示这个地址。
+任务开始时会列出缺少的项目，此时还没有送出任何内容。Gradle 及其插件只能看到前两项，而这两项本来就会写进安装包：**拿到候选版安装包的人可以从中读出测试服务器的地址。** 登录了 GitHub 的任何人都能从工作流的产物中得到它（只保留一天），候选版发布后则所有人都能得到。日志中不会显示这个地址。
 
 ## 未测试
 
@@ -121,6 +124,6 @@ Google Play 内部测试：
 
 第一个正式版：
 
-18. 把正式地址写进 `server.json`。
+18. 等正式版有了引擎，再把正式地址写进 `server.json`。
 19. Google Play：填完商店条目；个人账户还要完成 12 人、14 天的封闭测试（[test-build.zh-CN.md](test-build.zh-CN.md#公开发布之前)）。
 20. 打标签 `v1.0.0`，发布草稿，之后在 Play Console 中逐步提高比例。

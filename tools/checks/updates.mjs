@@ -1,6 +1,6 @@
 // The app's own updates (docs/checks.md): updates.mjs <check>…, with a debug build of the website that was made with an address of this computer, and
 // tools/dev-server/updates.mjs giving WWW, a folder that is filled here. LISTS: a folder with one for each `offer=<name>`, made by scripts/update-list.mjs.
-// The sample data's account signs in. `signin`, then `offer=…`, `look`, `ready`, and `install`, which answers Android's questions; `there` says what runs.
+// `fresh`, then signin.mjs `password` with the sample data's account, `document`, `offer=…`, `look`, `ready`, and `restart`; `tap=<words>` answers what Android asks; `there` says what runs.
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { adb, APP, DOCUMENT, inEditor, note, page, sh, shot, sleep, start, stop } from './lib.mjs'
@@ -16,14 +16,11 @@ const seen = () => [...sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml
 const tap = async (words, ms) => { const [t, x, y] = await until(String(words), () => seen().find(([t]) => words.test(t)), ms); sh(`input tap ${x} ${y}`); await sleep(1500); return t }
 
 const checks = {
-  async signin() {
+  async fresh() {
     sh(`pm clear ${APP}; appops set ${APP} REQUEST_INSTALL_PACKAGES default; cmd locale set-app-locales ${APP} --locales ${process.env.LANGUAGE ?? 'en-US'} 2>/dev/null || true`)
-    start(); await join(); await sleep(2000)
-    note('sign in', await p.run(async () => {
-      await window.petalbookShell.call('account.signIn', {})
-      const body = JSON.stringify({ identifier: 'admin', username: 'admin', password: 'petalbook-admin' })
-      return { status: (await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status }
-    }))
+  },
+  /** Signed in by signin.mjs. */
+  async document() {
     stop(); start(DOCUMENT); await join(); await inEditor(p); await sleep(3000)
     await p.run(() => [...document.querySelectorAll('button')].find((b) => /^(Skip|跳过)$/.test(b.textContent))?.click()); await sleep(1500)
   },
@@ -46,6 +43,36 @@ const checks = {
   async write(text) { if (!p) await join(); await p.run(() => { const e = document.querySelector('.ProseMirror'); e.focus(); getSelection().selectAllChildren(e.lastElementChild); getSelection().collapseToEnd() }); await p.send('Input.insertText', { text }); await sleep(300); note('written', { there: await p.run((t) => document.querySelector('.ProseMirror').textContent.includes(t), text) }) },
   async holds(text) { await join(); await inEditor(p); await sleep(2000); note('holds', { text, there: await p.run((t) => document.querySelector('.ProseMirror').textContent.includes(t), text) }) },
   async server(on) { adb('reverse', ...(on === 'on' ? [`tcp:${process.env.SERVER_PORT}`, `tcp:${process.env.SERVER_PORT}`] : ['--remove', `tcp:${process.env.SERVER_PORT}`])) },
+  async allow() { sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`) },
+  /** Text is typed, "Restart to update" pressed, and Back so many milliseconds later. What is there long after every delay of the app has passed. */
+  async back(ms) {
+    if (!p) await join()
+    const text = `back${ms}`, was = version(), before = pid()
+    await checks.write(text)
+    const pressed = await p.run(() => { void petalbookShell.call('update.restart'); return true })
+    p.close(); p = null
+    await until('the window over the page', () => /ResumedActivity.*UpdateActivity/.test(sh('dumpsys activity activities | grep -E "(top|m)ResumedActivity" || true')) || version() !== was, 10_000)
+    await sleep(Number(ms)); sh('input keyevent 4'); await sleep(1200)
+    const front = /\/(\S+?)[ }]/.exec(sh('dumpsys activity activities | grep -m1 -E "(top|m)ResumedActivity" || true'))?.[1]
+    await sleep(12_000)
+    if (version() !== was) return note('back', { ms: Number(ms), pressed, installed: version(), front })
+    await join()
+    note('back', { ms: Number(ms), pressed, front, isSameProcess: pid() === before, ...(await p.run((t) => ({ at: location.pathname, there: !!document.querySelector('.ProseMirror')?.textContent.includes(t), seen: document.visibilityState }), text)), state: (await call('update.state')).step })
+  },
+  /** The person goes to the home screen so many milliseconds after "Restart to update", and comes back later: through the recent apps, or with `,icon` by the app's icon. */
+  async home(how) {
+    const [ms, by = 'recent'] = how.split(',')
+    if (!p) await join()
+    await p.run(() => { void petalbookShell.call('update.restart'); return true })
+    p.close(); p = null
+    await until('the window over the page', () => /ResumedActivity.*UpdateActivity/.test(sh('dumpsys activity activities | grep -E "(top|m)ResumedActivity" || true')), 10_000)
+    await sleep(Number(ms)); sh('input keyevent 3'); await sleep(12_000)
+    note('away', { version: version(), on: seen().map(([t]) => t).slice(0, 6) })
+    if (by === 'icon') sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP}/.MainActivity >/dev/null`)
+    else { sh('input keyevent 187'); await sleep(3000); const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input tap ${w / 2} ${Math.round(h * 0.45)}`) }
+    await sleep(5000)
+    note('back in front', { by, on: seen().map(([t]) => t).slice(0, 8), top: sh('dumpsys activity activities | grep -m1 -E "(top|m)ResumedActivity" || true').trim() })
+  },
   /** Up to where Android asks, or the new version runs. */
   async restart() { note('restart', { answer: await Promise.race([call('update.restart'), sleep(4000)]) }); p?.close(); p = null },
   async there() {

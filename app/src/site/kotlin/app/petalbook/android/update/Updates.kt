@@ -48,6 +48,10 @@ class Updates(
     private var ready: Offer? = null
     private var getting: Getting? = null
     private var isLooking = false
+    /** Who waits for the look that is queued or under way. Null: there is none. */
+    private var asking: MutableList<() -> Unit>? = null
+    /** Who waits for what is on the disk. Null: it was read. */
+    private var reading: MutableList<() -> Unit>? = mutableListOf()
     private var waitsForAsk = false
     private var progress = 0.0
     private var problem: Problem? = null
@@ -73,34 +77,49 @@ class Updates(
     fun starts() {
         synchronized(this) { next = device.elapsed() + FIRST }
         looks.execute {
-            folder.mkdirs()
-            val kept = UpdateRecord.load(recordFile)
-            // Of another key or channel, or none yet: the next look brings one.
-            val before = try { UpdateList.read(listFile.readText(), keys, channel) } catch (_: Refused) { null } catch (_: IOException) { null }
-            // One of the two may have been lost.
-            synchronized(this) {
-                record = kept.saw(channel, before?.serial ?: 0)
-                list = before
-            }
-            val there = choose()
-            tidy(there)
-            if (there != null && isGood(there)) synchronized(this) {
-                offer = there
-                ready = there
-            }
-            tell()
+            try { reads() } finally { synchronized(this) { reading.also { reading = null } }?.forEach { it() } }
         }
+    }
+
+    private fun reads() {
+        folder.mkdirs()
+        val kept = UpdateRecord.load(recordFile)
+        // Of another key or channel, or none yet: the next look brings one.
+        val before = try { UpdateList.read(listFile.readText(), keys, channel) } catch (_: Refused) { null } catch (_: IOException) { null }
+        // One of the two may have been lost.
+        synchronized(this) {
+            record = kept.saw(channel, before?.serial ?: 0)
+            list = before
+        }
+        val there = choose()
+        tidy(there)
+        if (there != null && isGood(there)) synchronized(this) {
+            offer = there
+            ready = there
+        }
+        tell()
     }
 
     /** In milliseconds: how long until the next look is due. */
     @Synchronized fun due() = maxOf(0, next - device.elapsed())
 
     /** Once it is known what is there from before. */
-    fun known(then: () -> Unit) = looks.execute(then)
+    fun known(then: () -> Unit) {
+        synchronized(this) { reading?.add(then) } ?: then()
+    }
 
-    /** Looks now. [then]: once it is known whether there is one, not when it is there. */
-    fun look(then: () -> Unit = {}) = looks.execute {
-        try { lookNow() } finally { then() }
+    /** Looks now, once however often it is asked meanwhile: a connection may hang. [then]: once it is known whether there is one, not when it is there. */
+    fun look(then: () -> Unit = {}) {
+        synchronized(this) {
+            asking?.let {
+                it += then
+                return
+            }
+            asking = mutableListOf(then)
+        }
+        looks.execute {
+            try { lookNow() } finally { synchronized(this) { asking.also { asking = null } }?.forEach { it() } }
+        }
     }
 
     /** The app is in front again: a connection that costs nothing may be there by now. */

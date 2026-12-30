@@ -574,11 +574,19 @@ copy of Core in which one condition was taken out, as it shows updates on a comp
 | The package that is ready changed on the disk | "The update did not pass verification and was not installed." | |
 | A metered network | Told, nothing fetched. `update.store` then fetches it and offers "Install" | |
 
+Tried later, with Core `f39329ea` as it is, which shows updates on a phone too. The emulators were slow: Android 17 had the package after about 10 seconds.
+
+| Tried | Android 17, WebView 149 | Android 11, WebView 147 |
+|---|---|---|
+| Text typed, restart, and Back after 0 to 9 seconds (`back=<ms>`) | At 0, 0.2, 0.5, 0.9, 1.3, 1.7, 2.2, 3, 4.5, 5.5, 6 and 7 seconds: back at the page. 14 seconds later the same process runs, the text is there and the version is still ready. At 6.5, 7.5 and 8.5 seconds: installed, Back did nothing | At 0, 0.5, 1.5, 2.5, 4, 6 and 9 seconds: back at the page, the same |
+| The home screen during the installation (`home=<ms>`) | Installed without a question, while the app was in the background | Nothing appears over the home screen. Back through the recent apps, Android's question is there; by the app's icon (`,icon`) the page is, and the version is still ready |
+| The dot at "Me" with a version ready, light and dark | There, on "Me" and elsewhere; TalkBack's name is "Me, a new version is ready" | The same |
+
 In unit tests only: an unsigned list, one of the desktop or of the other channel, one with an older or too large number, redirects, a package longer or shorter than the list says, a full disk, a network that becomes metered, three failed installations.
 
 The builds: the one for Google Play stops when a permission of the updater is put into its manifest. A release for the website stops without an address, a bundle of it always, and a trial address that is not of this computer or not https stops every build.
 
-**Not tested:** a real phone; Android 12 to 16; a real server and a real key; a release of `site` installed and updated; Google Play Protect's opinion of the package; a phone that has the app from Google Play and then this one; a disk that is really full; downloads still under way at the restart; the app's own words in Chinese on the screen.
+**Not tested:** a real phone; Android 12 to 16; a real server and a real key; a release of `site` installed and updated; Google Play Protect's opinion of the package; a phone that has the app from Google Play and then this one; a disk that is really full; downloads still under way at the restart; the app's own words in Chinese on the screen; the check of a real attestation before signing (`gh` was a stand-in).
 
 ## The engine
 

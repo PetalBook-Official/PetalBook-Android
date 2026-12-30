@@ -53,6 +53,7 @@
     <string name="shared_device_full">此设备的存储空间不足。</string>
     <string name="shared_outbox_full">等待保存的内容过多。请先打开 PetalBook。</string>
     <string name="shared_interrupted">分享的内容未能保存，请重新分享。</string>
+    <string name="update_ready">%1$s，新版本已就绪</string>
     <plurals name="unread">
         <item quantity="other">%1$s，%2$d 条未读</item>
     </plurals>

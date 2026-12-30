@@ -4,6 +4,8 @@
 
 A release is made by a tag and sent out by a click. `v1.2.0-rc.1` is a candidate, for testers. `v1.2.0` is a release, for everybody.
 
+**There can be candidates only, for now.** The build for testers keeps spaces on the device and the release does not yet, as it has no engine: a tester who got the release would no longer see them. The build refuses the tag of a release and says so, and nothing goes out. That ends by itself once the release has the engine (`KEEPS_SPACES`).
+
 1. A tag `v*` on `main` starts [`build.yml`](../.github/workflows/build.yml): the tests, then both packages, unsigned, in a **draft** release with their sums and a proof (attestation) that this run made them from this tag.
 2. The owner looks at the draft, and signs the package for the website if its key is not on GitHub (below).
 3. Publishing the draft starts [`publish.yml`](../.github/workflows/publish.yml). It checks the proof first, then signs and sends exactly those files:
@@ -28,7 +30,7 @@ Without a tag a build is what it was: `0.1.0`, code 2.
 
 ## Signing
 
-[`scripts/sign-release.sh`](../scripts/sign-release.sh) signs in both places, on GitHub and on a computer. It asks for the password, checks the result, and compares it file by file with the unsigned package. For the website it takes only the key whose certificate is in [`signing.json`](../signing.json).
+[`scripts/sign-release.sh`](../scripts/sign-release.sh) signs in both places, on GitHub and on a computer. **First it asks GitHub whether our workflow made this package from this tag:** a draft's file could have been swapped by whoever can change releases. It needs `gh`, signed in, and the tag. `--built-here` leaves that out, for a package that was just built on the same computer, and never for one that was downloaded. Then it asks for the password, checks the result, and compares it file by file with the unsigned package. For the website it takes only the key whose certificate is in [`signing.json`](../signing.json).
 
 - **Upload key** (Google Play): on GitHub.
 - **App signing key** (website): the owner's choice.
@@ -36,6 +38,7 @@ Without a tag a build is what it was: `0.1.0`, code 2.
   - *On the owner's computer*: leave both secrets out. Before publishing the draft:
 
     ```sh
+    git fetch --tags
     gh release download v1.2.0 --pattern '*-android-unsigned.apk'
     scripts/sign-release.sh site PetalBook-1.2.0-android-unsigned.apk <the app signing key, .p12>
     gh release upload v1.2.0 PetalBook-1.2.0-android.apk
@@ -50,7 +53,7 @@ Google's interface for programs knows an app only once a package was uploaded by
 ```sh
 scripts/web.sh && scripts/engine.sh
 PETALBOOK_ORIGIN=https://… PETALBOOK_FIREBASE=/path/to/google-services.json scripts/release-packages.sh --play 0.1.0-rc.1 ~/first
-scripts/sign-release.sh play ~/first/PetalBook-0.1.0-rc.1-play-unsigned.aab <the upload key, .p12>
+scripts/sign-release.sh --built-here play ~/first/PetalBook-0.1.0-rc.1-play-unsigned.aab <the upload key, .p12>
 ```
 
 The last line is the owner's: it asks for the password and makes `~/first/PetalBook-0.1.0-rc.1-play.aab`. Before the upload, in the Play Console, the app signing key has to be changed to the owner's own ("Change key"): afterwards that is no longer simple, and the package from the website and the one from Google Play could not replace each other.
@@ -85,7 +88,7 @@ A key that the version before does not know is refused. After a theft: `UPDATES_
 | `UPDATES_SECOND_KEY` | secret | only while a key is changed |
 | `UPDATES_OLD_KEY`, `UPDATES_NEW_KEY_FOR` | variable | only after a theft |
 
-What is missing is named when a job starts, before anything is sent. Gradle and its plugins see the first two only, and those end up in the packages: **whoever has a candidate's package can read the test server's address in it**, and the files of a published candidate are public. The log does not show it.
+What is missing is named when a job starts, before anything is sent. Gradle and its plugins see the first two only, and those end up in the packages: **whoever has a candidate's package can read the test server's address in it.** That is anybody who is signed in to GitHub, from the workflow's artifact, which is kept for one day, and everybody once the candidate is published. The log does not show it.
 
 ## Not tested
 
@@ -121,6 +124,6 @@ For the website:
 
 For the first release:
 
-18. Put the official address into `server.json`.
+18. Wait until the release has the engine, and put the official address into `server.json`.
 19. Google Play: complete the entry, and for a personal account the closed test with 12 people for 14 days ([test-build.md](test-build.md#before-a-public-release)).
 20. Tag `v1.0.0`, publish the draft, and raise the share in the Play Console afterwards.

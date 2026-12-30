@@ -8,6 +8,8 @@ data class NavBar(
     val canCreate: Boolean = false,
     /** Whether the page keeps the height of the bar free. Null: an interface that does not say it. */
     val room: Boolean? = null,
+    /** A new version of the app is ready, and was not put off. An interface that does not say it has none. */
+    val updateReady: Boolean = false,
 )
 
 /** A call that was refused or failed, with the contract's word for it. */
@@ -326,12 +328,15 @@ sealed interface Call {
         private fun bar(payload: Map<String, Any?>, entries: Set<String>): NavBar {
             val room = payload["room"]
             if (room != null && room !is Boolean) throw Refusal.denied()
+            val updateReady = payload["updateReady"]
+            if (updateReady != null && updateReady !is Boolean) throw Refusal.denied()
             return NavBar(
                 active = (payload["active"] as? String)?.takeIf { it in entries } ?: throw Refusal.denied(),
                 visible = payload["visible"] as? Boolean ?: throw Refusal.denied(),
                 unread = (payload["unread"] as? Int)?.takeIf { it >= 0 } ?: throw Refusal.denied(),
                 canCreate = payload["canCreate"] as? Boolean ?: throw Refusal.denied(),
                 room = room as Boolean?,
+                updateReady = updateReady == true,
             )
         }
     }

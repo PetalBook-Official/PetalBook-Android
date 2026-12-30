@@ -13,8 +13,8 @@ code=$(node scripts/update-list.mjs code --version "$version")
 case $version in *-rc.*) type=Internal ;; *) type=Release ;; esac
 small=${type,}
 site=yes; [ -z "$only" ] || site=
-if [ -n "$site" ] && ! node -e 'process.exit(JSON.parse(require("fs").readFileSync("updates.json")).address ? 0 : 1)'; then
-  [ "$type" = Internal ] || { echo "updates.json has no address: a release needs the package for the website too (docs/updates.md)" >&2; exit 1; }
+# A release without an address is refused by the build.
+if [ -n "$site" ] && [ "$type" = Internal ] && ! node -e 'process.exit(JSON.parse(require("fs").readFileSync("updates.json")).address ? 0 : 1)'; then
   echo "::warning::updates.json has no address: only the package for Google Play is made, none for the website"
   site=
 fi
@@ -42,4 +42,4 @@ fi
 echo "version $version, versionCode $code"
 ls -l "$out"
 [ -z "$only" ] || echo "Signing it for Google Play, where the upload key is:
-  scripts/sign-release.sh play '$aab' <the upload key, .p12>"
+  scripts/sign-release.sh --built-here play '$aab' <the upload key, .p12>"

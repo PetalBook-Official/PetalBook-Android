@@ -65,6 +65,30 @@ class UpdatesTest {
         assertEquals(mapOf("mode" to "self", "step" to "ready", "version" to "1.2.0", "next" to "1.3.0", "progress" to null, "checkedAt" to 1_800_000_000_000, "problem" to null, "metered" to false, "returnedFrom" to null), state.toMap())
     }
 
+    /** The app asks every few seconds while a look is due, and a connection may hang far longer. */
+    @Test fun oneLookAtATime() {
+        val waiting = ArrayDeque<Runnable>()
+        val slow = Updates(folder, app, "1.2.0", listOf(Publisher.raw(from.key)), "stable", device, UpdateFetch(Publisher.ADDRESS, "test", { room }, from::connect), { waiting += it }, { it.run() })
+        updates = slow
+        from.publish(1)
+        val said = mutableListOf<String>()
+        slow.known { said += "known" }
+        slow.starts()
+        assertEquals("not before the disk was read", emptyList<String>(), said)
+        waiting.removeFirst().run()
+        assertEquals(listOf("known"), said)
+        for (who in listOf("a", "b", "c")) slow.look { said += who }
+        slow.known { said += "at once" }
+        assertEquals("a look does not hold up what is known", listOf("known", "at once"), said)
+        assertEquals(1, waiting.size)
+        waiting.removeFirst().run()
+        assertEquals("one look answers everybody who asked", listOf("known", "at once", "a", "b", "c"), said)
+        assertEquals(1, from.asked.size)
+        slow.look()
+        waiting.removeFirst().run()
+        assertEquals(2, from.asked.size)
+    }
+
     @Test fun nothingNewerIsNothing() {
         from.publish(1, from.release(2, new), from.release(1, newer))
         start().look()

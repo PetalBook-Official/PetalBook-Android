@@ -75,7 +75,7 @@ takes signatures that were changed.
 
 ## What happens
 
-1. 30 seconds after the start, and then every 4 hours while the app is in front, the list is fetched. After a failure it is tried again after 10 minutes, then at growing intervals up to 4 hours. **There is no
+1. 30 seconds after the start, and then every 4 hours while the app is in front, the list is fetched, one look at a time. After a failure it is tried again after 10 minutes, then at growing intervals up to 4 hours. **There is no
    service in the background:** an app that nobody opens does not look.
 2. The package goes to `no_backup/updates`. One that broke off goes on where it stopped, also after the app was ended. Where the connection is metered, it is only said that
    there is a version, until the person asks for it; if it becomes metered on the way, the download stops there. There has to be room for the package twice, as Android makes a copy.
@@ -86,7 +86,9 @@ takes signatures that were changed.
    - Files that are still being saved are asked about first.
    - The first time, Android wants the person to allow that this app installs packages. The window says so and leads to that page of the settings. Android may end the app as it is allowed; the window comes back
      and goes on.
-   - The page is closed before Android is given anything. The web view writes what a page has stored up to a minute later, and at once when the page goes. Where the page was is noted.
+   - Back ends it for as long as the package is only being read. Once Android has it, Back does nothing until Android has installed it or asked: the app may be ended any moment, and nobody should be typing by then.
+   - Android's question is kept if it comes while the app is not in front, and shown when the person comes back through the recent apps. The app's icon leads to the page instead: the installation ends, and the version stays ready.
+   - The page is closed before Android is given anything, and only while another window lies over it. The web view writes what a page has stored up to a minute later, and at once when the page goes. Where the page was is noted.
    - The package is looked at once more, and its hash is taken again from the bytes that Android gets (`PackageInstaller`).
    - From Android 12 on nothing more is asked. Before, and wherever Android wants it, its own question comes.
 6. Android ends the app and puts the new version in its place. The app then opens itself again, on the page where it was. Android 11 does not allow that: the person opens it, and is on that page too.
@@ -110,7 +112,9 @@ A redirect is not followed.
 The state is the desktop's ([Core's `docs/design/apps.md`](https://github.com/PetalBook-Official/PetalBook-Core/blob/main/docs/design/apps.md) §7.9), with `mode: 'self'`. `update.check` answers once it is known whether
 there is a version. `update.restart` is `denied` when none is ready, or when the app is not in front.
 
-`update.store` is the button of an app that is [too old for its server](shell.md#an-app-that-is-too-old). Here it looks, downloads whatever the connection costs, since it was asked for, and says in the app's own words what comes of it, with "Install" at the end. Where a version is ready it goes straight to the installation.
+The page says in `nav.bar` with `updateReady` that a version waits; the app then marks "Me" in [its bar](shell.md#the-bar-at-the-bottom) with a dot.
+
+The bar of an app that is [too old for its server](shell.md#an-app-that-is-too-old) calls `update.check` in this build and opens "About", where the update is. `update.store` is still listed, for a page that asks for it: it looks, downloads whatever the connection costs, since it was asked for, and says in the app's own words what comes of it, with "Install" at the end. Where a version is ready it goes straight to the installation.
 
 ## Before a release
 

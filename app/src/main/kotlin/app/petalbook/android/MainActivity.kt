@@ -65,37 +65,33 @@ class MainActivity : Activity() {
 
     private val update by lazy { AppUpdates.of(this) }
     private val main = Handler(Looper.getMainLooper())
-    /** Goes on once the page has gone, which it does as soon as nothing of it is seen. */
-    private var ending: (() -> Unit)? = null
     /** The page has gone for an update that was then not installed. */
     private var isAway = false
 
     private val updated = object : AppUpdate.Window {
         override fun changed() { shell?.updateChanged() }
         override fun says(words: Int, name: String, action: Int, act: (Activity) -> Unit) { shell?.sayUpdate(words, name, action) { act(this@MainActivity) } }
-        override fun ends(then: () -> Unit) {
-            ending = then
-            // Android takes its time to say that the window is covered.
-            if (isStarted) main.postDelayed(::endPage, COVERED) else endPage()
+        override fun ends(then: () -> Unit) = pageEnd.asks(isStarted, then)
+    }
+
+    private val pageEnd = PageEnd({ time, act -> main.postDelayed(act, time) }, { !isInFront }) {
+        shell?.takeIf { !isDestroyed }?.let {
+            it.path?.let { path -> update?.goesFrom(place, path) }
+            it.save(pages)
+            it.close()
+            shell = null
+            isAway = true
+            root.removeAllViews()
         }
     }
 
-    /** The web view writes what a page has stored to the disk up to a minute later, and at once when the page goes. */
-    private fun endPage() {
-        val then = ending ?: return
-        ending = null
-        // The page has just heard that it is not seen, and puts away what is typed.
-        main.postDelayed({
-            shell?.takeIf { !isDestroyed }?.let {
-                it.path?.let { path -> update?.goesFrom(place, path) }
-                it.save(pages)
-                it.close()
-                shell = null
-                isAway = true
-                root.removeAllViews()
-            }
-            main.postDelayed(then, WRITTEN)
-        }, HEARD)
+    /** The person is back from an update that was not installed. */
+    private fun comesBack(): Boolean {
+        pageEnd.cancel()
+        if (!isAway) return false
+        isAway = false
+        show(null)
+        return true
     }
 
     private val arriving by lazy { Arriving(this) { shell?.look ?: KeptLook(this, place).look } }
@@ -210,10 +206,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         isStarted = true
-        if (isAway) {
-            isAway = false
-            show(null)
-        } else shell?.seen(true)
+        if (!comesBack()) shell?.seen(true)
         update?.seen(true)
         follow()
     }
@@ -221,7 +214,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         isInFront = true
-        shell?.inFront(true)
+        // A window that was only covered never stopped, so this is asked here too.
+        if (!comesBack()) shell?.inFront(true)
         // Back from the store, with a web view that is new enough.
         if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
     }
@@ -269,7 +263,7 @@ class MainActivity : Activity() {
         isStarted = false
         shell?.seen(false)
         update?.seen(false)
-        endPage()
+        pageEnd.covered()
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -283,7 +277,7 @@ class MainActivity : Activity() {
         if (Arrivals.of(this).window === arriving) Arrivals.of(this).window = null
         arriving.drop()
         if (update?.window === updated) update?.window = null
-        endPage()
+        pageEnd.covered()
         shell?.close()
         shell = null
         super.onDestroy()
@@ -359,12 +353,5 @@ class MainActivity : Activity() {
     /** As the system does it from Android 12 on: the app goes to the back, and is as it was when it comes to the front. */
     private fun leave() {
         moveTaskToBack(true)
-    }
-
-    private companion object {
-        /** In milliseconds. */
-        const val COVERED = 5_000L
-        const val HEARD = 300L
-        const val WRITTEN = 1_000L
     }
 }

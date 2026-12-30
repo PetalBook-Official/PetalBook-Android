@@ -14,10 +14,11 @@ class CallTest {
     @Test fun theBarIsRead() {
         assertEquals(Call.Bar(NavBar("home", true, 3, true, null)), read("nav.bar", *bar))
         assertEquals(Call.Bar(NavBar("home", true, 3, true, false)), read("nav.bar", *bar, "room" to false))
+        assertEquals(Call.Bar(NavBar("home", true, 3, true, null, true)), read("nav.bar", *bar, "updateReady" to true))
     }
 
     @Test fun aBarThatIsNotRightIsRefused() {
-        for (wrong in listOf("active" to "calendar", "active" to null, "visible" to 1, "visible" to "true", "unread" to -1, "unread" to 1.5, "unread" to "3", "unread" to true, "canCreate" to null, "room" to 0, "room" to "false")) {
+        for (wrong in listOf("active" to "calendar", "active" to null, "visible" to 1, "visible" to "true", "unread" to -1, "unread" to 1.5, "unread" to "3", "unread" to true, "canCreate" to null, "room" to 0, "room" to "false", "updateReady" to 1)) {
             assertEquals("denied", refused("nav.bar", *bar, wrong))
         }
     }

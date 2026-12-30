@@ -135,7 +135,8 @@ jobs:
           path: ${{ runner.temp }}/packages/PetalBook-*
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+          # A candidate's package holds the test server's address, and whoever is signed in to GitHub can fetch this.
+          retention-days: 1
 
   release:
     name: Draft release

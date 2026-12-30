@@ -77,7 +77,7 @@ const steps = {
     if (sent.length) send({ read: sent.splice(0).join() })
     sh('locksettings set-pin 1234')
     try {
-      sh('input keyevent SLEEP'); await sleep(2000); sh('input keyevent WAKEUP'); await sleep(3000); 
+      sh('input keyevent SLEEP'); await sleep(2000); sh('input keyevent WAKEUP'); await sleep(3000);
       push('shares', id(), 'Ben shared “Roses” with you', 'You can read'); push('account', id(), 'Password changed', 'On another device'); await sleep(2500)
       // The rest of them lie folded below the new one.
       sh('input tap 190 700'); await sleep(2000); shot('push-locked' + end)

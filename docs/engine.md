@@ -66,7 +66,15 @@ until the app ends (`LocalKeeper`). It is given no server, token or person, and 
 - **In its own place** the page asks `/device/api` and writes with `engine.request`, as an account's does of its own engine.
 - **An account's page** reads the same pages below `/device/local/api`, to copy them, and writes one thing there: `PUT /device/local/api/handover/{account}`. The originals stay.
 - **Left, the app pauses it,** in whichever place it is: what was typed goes to the pages' files, for the phone's backup. The same happens before an account's page reads.
-- One that does not open is tried again the next time it is asked for.
+- One that does not open is tried again the next time it is asked for, unless [a newer version of the app](#made-by-a-newer-version-of-the-app) made it.
+
+## Made by a newer version of the app
+
+An engine converts what an older version of the app has left as it opens. What a newer one has made it leaves as it is, and says `newer`: Core's `docs/design/apps.md`, "Files of another version of the app".
+The app then says "A newer version of the app saved what is on this device. Update the app to open it.", over the page and with nothing but "Close" (`Newer`, `Shell.sayNewer`). It tries nothing again, since another version of the app is another process, and deletes nothing by itself.
+
+- **Of the account:** once at each start. The page goes on with the server, without what is kept here. Signing out asks as with a [damaged database](#signing-out-with-something-unsent): `discard` is `unsent`, and only `everything: true`, from a person who was told that nothing can be shown, deletes it.
+- **Of the pages of this device:** each time somebody asks for them. `places.open` is `failed`, and the page stays. An app that starts there goes to the account's place, which is the only one that can show something, and starts there from then on. After the update the pages are there when they are asked for. An account's page is told nothing: it finds no pages of this device.
 
 ## With the app's life and the network
 
@@ -105,7 +113,7 @@ until the app ends (`LocalKeeper`). It is given no server, token or person, and 
 | none, or `send` | The engine sends what it can. If something is left, `unsent`, and all is as it was. Where nothing can be sent now, the engine says only that (`offline`, `paused`), so the app asks it again without sending |
 | `export` | The files are saved first, then the copies are deleted. Closed without saving: `canceled`, and all is as it was. Nothing is written meanwhile |
 | `discard` | What the person was shown is given up. If anything else is unsent, `unsent`: nothing is deleted, the engine stays open, the person stays signed in, and the page asks again with the list of now. The app does not try again by itself |
-| `discard` with `everything: true` | From a person who was told that nothing can be shown. Also deletes an account whose database is damaged. For this one call: nothing on the disk says that it was asked for |
+| `discard` with `everything: true` | From a person who was told that nothing can be shown. Also deletes an account whose database is damaged or [of a newer version of the app](#made-by-a-newer-version-of-the-app). For this one call: nothing on the disk says that it was asked for |
 
 An engine that fails (`failed`, `disk_full`) refuses the sign-out with `failed`, or with `unsent` where something is known to be unsent or that cannot be found out. Only `discard` goes on then, and with any word but `unsent` it lets the person out: the app closes the engine and tries once without it, and what cannot be deleted now is tried again at each start. All of these tries are `discard`, so none deletes what the person was not shown; what is left waits, unseen, until they sign in again. The same holds where the app cannot read who is signed in, as with a keystore that does not answer, and no engine is open: `unsent`, unless nobody has anything on this device. What `discard` leaves behind in that case stays, unseen, as it cannot be said whose it is.
 

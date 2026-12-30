@@ -625,6 +625,23 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 
 **Not tested:** a real phone, Android 11, saving to a cloud service, the app ended while the archive is written, a full disk while an archive is written, storage that fails as an archive is written through to it, a keystore that does not answer at a sign-out (only in `EngineKeeperTest`), and Android's own freezing of an app.
 
+### An update of the app
+
+The debug package of `490c1c9`, with Core `1fb3f5d6`, and over it that with Core `4dae2b3a`, the commit in `core.json`. Android 17 (API 37.2), WebView 149, on an emulator and a busy computer, with PetalBook's own server and made-up data. `tools/checks/upgrade.mjs`; the writes and the calls were made in the page by their names. For the later version the number in both `local.db` was made one larger by hand.
+
+| What | Result |
+|---|---|
+| Three pages made and one changed without a network, and two pages of this device; the new package installed over the old one, still without a network | `local.db` is converted from 6 to 7 in both places. All six pages have their text, and four changes are unsent |
+| The network back | All four are on the server with their text, and nothing is unsent |
+| A later version, with something unsent: the app started | The message, over home. Closed, it does not come back with the app from the home screen. Whoever was signed in still is, and the server's pages are there |
+| Then `places.open` of the pages of this device | `failed`, the message, and the page stays |
+| Started where the pages of this device were seen last | The account's place, with the message, and it is the place that is noted from then on |
+| `account.signOut` without `changes`, with `send` and with `discard` | `unsent` each time |
+| The files of both places, by their sums, after each of these rows | The same bytes. Only an empty log beside a database, of no bytes, was gone |
+| The number put back, as if the app was updated | All is there, and what was unsent is sent |
+
+**Not tested:** a sign-out with `everything: true`, a sign-in at a provider with the window made anew meanwhile, a real phone, Android 11, the message in Chinese on the screen, a package whose Core has a later version of its own, a full disk during the update, and the app ended while it converts.
+
 ### Without an account
 
 With three branches of Core merged for the trial, `5737117c` and what came after it: the engine for the pages of this device, and the interface's part of them. A debug package, and PetalBook's own server with made-up data.
@@ -787,7 +804,7 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…` and `writes.mjs <check>…` are for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
+`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…`, `writes.mjs <check>…` and `upgrade.mjs <check>…` are for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,

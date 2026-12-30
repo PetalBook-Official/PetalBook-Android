@@ -126,6 +126,7 @@ class MainActivity : Activity() {
             old.close()
             shell = null
             place = to
+            // Also where the app itself led away from pages that only its update opens: a window made anew must be where a sign-in was begun.
             Places(this).last = to
             root = FrameLayout(this)
             (from.parent as ViewGroup).run {

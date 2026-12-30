@@ -32,6 +32,8 @@
     <string name="reading_file">Reading the file…</string>
     <string name="not_read">The file could not be read</string>
     <string name="left_unsaved">Some changes from an earlier sign-out are not saved yet. They are only on this device.</string>
+    <!-- As the interface has it: `newer` in Core's apiErrors. -->
+    <string name="saved_by_newer">A newer version of the app saved what is on this device. Update the app to open it.</string>
     <string name="save_files">Save as files</string>
     <string name="not_saved">The file could not be saved</string>
     <string name="reminders">Reminders</string>

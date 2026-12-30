@@ -609,11 +609,12 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 | The day in Kiritimati (UTC+14) and Pago Pago (UTC−11) | A page without a title has the device's day in its name and in `created`. Only in Kiritimati was that another day than in UTC |
 | The server's list of copies | After a sign-out with a network the copy is gone. After one without, it was still listed 15 s after the network was back |
 
-**A sign-out that deletes only what was shown.** With Core `617cd80f`, on Android 17 with WebView 149, the same server and script; the rows above with `discard` and the damaged database are of the Core before it.
+**A sign-out that deletes only what was shown.** With Core `617cd80f`, on Android 17 with WebView 149, the same server and script; the rows above with `discard` and the damaged database are of the Core before it. The first two rows are with Core `a72ba541`, the commit in `core.json`; the first was seen with both.
 
 | What | Result |
 |---|---|
 | A page not sent, no network, "Sign out", and another page made while the question is there; then "Delete" (`shown`, pressed in the interface) | Nothing is deleted. The question comes again with "The list has changed", and its list has both pages. "Delete" again: the sign-in, no copy is left, and the server has neither. The button that closes the question is there each time |
+| The question closed with its button, once as it is asked and once as it says "The list has changed" (pressed by a script that is not kept) | Still signed in, both pages are there and nothing is noted, also after the app was started anew. With the network both are sent |
 | `changes: 'discard'` before anything was shown, and after it | `unsent`, and all is there; then no copy is left |
 | A damaged database | `unsent` with `send`, `export` and `discard`, and nothing is deleted; with `everything: true` no copy is left |
 | The same in the interface (`unknown`) | The question, then "Delete the data on this device and sign out?", then the sign-in |

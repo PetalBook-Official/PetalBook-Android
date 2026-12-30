@@ -33,12 +33,13 @@ class SigningOut(private val kept: Kept) {
     /**
      * [of]: which session, without being one. [deletes]: by deleting the account. [count]: of the sign-outs so far, to know
      * what was saved before one. [wanted]: one that was asked for and not begun, and what it takes. [discards]: the person has given up
-     * what of the spaces on this device is on no server. [sweeps]: the server's answers that the page keeps are not known to be gone.
-     * [forgets]: whose shared content goes with it; only where nothing is kept or the account was deleted.
+     * what of the spaces on this device is on no server, as they were shown it. [sweeps]: the server's answers that the page keeps are not known to be gone.
+     * [forgets]: whose shared content goes with it; only where nothing is kept or the account was deleted. [since]: when they asked for it, by the clock on the
+     * wall: what is shared later was not given up. Null: all of it goes, as with an account.
      */
     data class State(
         val step: Step = Step.NONE, val of: String? = null, val deletes: Boolean = false, val count: Int = 0, val takes: Takes = Takes.ALL_BUT_TEXTS,
-        val wanted: Takes? = null, val discards: Boolean = false, val sweeps: Boolean = false, val forgets: Who? = null,
+        val wanted: Takes? = null, val discards: Boolean = false, val sweeps: Boolean = false, val forgets: Who? = null, val since: Long? = null,
     )
 
     /** What is set is on the disk when the setter returns. */
@@ -53,35 +54,34 @@ class SigningOut(private val kept: Kept) {
     /** The page sends the request now. [session]: what the web view holds of the sign-in. [who]: whose it is. Called on a thread of the web view. */
     @Synchronized fun asked(session: String?, now: Long, deletes: Boolean = false, who: Who? = null) {
         if (step == Step.CLEARING) return
-        kept.state = kept.state.copy(step = Step.ASKED, of = markOf(session), deletes = deletes, takes = Takes.ALL_BUT_TEXTS, forgets = who.takeIf { deletes })
+        kept.state = kept.state.copy(step = Step.ASKED, of = markOf(session), deletes = deletes, takes = Takes.ALL_BUT_TEXTS, forgets = who.takeIf { deletes }, since = null)
         asksAt = now + if (deletes) LONGEST_DELETION else LONGEST
         hasAsked = false
     }
 
-    /** The app itself is to sign out, once the spaces on this device are gone. That may take seconds, and may be [isRefused]. */
-    @Synchronized fun wants(takes: Takes, discards: Boolean, who: Who? = null) { kept.state = kept.state.copy(wanted = takes, discards = discards, forgets = who.takeIf { takes == Takes.ALL }) }
+    /** The app itself is to sign out, once the spaces on this device are gone. That may take seconds, and may be [isRefused]. [at]: now, or as it was asked for first. */
+    @Synchronized fun wants(takes: Takes, discards: Boolean, who: Who? = null, at: Long? = null) {
+        kept.state = kept.state.run { copy(wanted = takes, discards = discards, forgets = who.takeIf { takes == Takes.ALL }, since = asked(at)) }
+    }
+    private fun asked(at: Long?) = kept.state.run { if (wanted != null) since else at }
 
     /** All is as it was. */
-    @Synchronized fun isRefused() { kept.state = kept.state.copy(wanted = null, discards = false, forgets = null) }
+    @Synchronized fun isRefused() { kept.state = kept.state.copy(wanted = null, discards = false, forgets = null, since = null) }
 
-    /** The app was ended before it knew. What is on no server was given up, so nothing holds the person any more. */
-    @Synchronized fun goesOn(session: String?) {
-        if (!discards) return
-        kept.state = kept.state.run { State(Step.CLEARING, markOf(session), count = count + 1, takes = wanted ?: return, discards = discards, sweeps = true, forgets = forgets) }
-    }
-
-    /** The app was ended before it knew, and nothing was given up: it has to be asked for once more, and may be refused. What it takes. */
-    val unanswered get() = kept.state.run { wanted.takeIf { !discards } }
+    /** The app was ended before it knew: it has to be asked for once more, and may be refused, also where something was given up. What it takes. */
+    val unanswered get() = kept.state.wanted
 
     /** Whose shared content is still to be deleted for a sign-out that has begun: also for one that the app was ended in. */
     val forgets get() = kept.state.run { forgets.takeIf { step != Step.ASKED && wanted == null } }
-    @Synchronized fun forgotten() { if (forgets != null) kept.state = kept.state.copy(forgets = null) }
+    /** Of theirs only what was there by then. Null: all. */
+    val forgetsUntil get() = kept.state.since
+    @Synchronized fun forgotten() { if (forgets != null) kept.state = kept.state.copy(forgets = null, since = null) }
 
     val discards get() = kept.state.discards
 
     /** The app itself signs out, now. [session]: what the web view holds. */
-    @Synchronized fun begins(session: String?, takes: Takes, who: Who? = null) {
-        kept.state = State(Step.CLEARING, markOf(session), count = count + 1, takes = takes, sweeps = true, forgets = who.takeIf { takes == Takes.ALL })
+    @Synchronized fun begins(session: String?, takes: Takes, who: Who? = null, at: Long? = null) {
+        kept.state = State(Step.CLEARING, markOf(session), count = count + 1, takes = takes, sweeps = true, forgets = who.takeIf { takes == Takes.ALL }, since = asked(at))
     }
 
     /** It could not. */
@@ -137,7 +137,8 @@ class SigningOut(private val kept: Kept) {
     }
 
     private fun clear(): Todo {
-        kept.state = kept.state.run { copy(step = Step.CLEARING, count = count + 1, sweeps = true) }
+        // One that was only asked for ends with it: it is not for whoever signs in next. What it was to forget stays, but for a deleted account's.
+        kept.state = kept.state.run { copy(step = Step.CLEARING, count = count + 1, sweeps = true, wanted = null, discards = false, forgets = forgets.takeIf { deletes }, since = null) }
         return Todo.CLEAR
     }
 

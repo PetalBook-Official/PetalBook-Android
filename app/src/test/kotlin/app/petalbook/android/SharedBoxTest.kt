@@ -238,6 +238,25 @@ class SharedBoxTest {
         assertEquals(2, items(bob).size)
     }
 
+    @Test fun whatCameAfterTheSignOutWasAskedForStays() {
+        kept(put(shared(text = "before"), ann))
+        val until = items(ann).maxOf { (it["at"] as Number).toLong() }
+        var now = until
+        val box = SharedBox(folder, { Long.MAX_VALUE }, codec, now = { now })
+        val early = box.comes { ann }
+        now++
+        kept(box.put(shared(text = "copied by then, and there before"), early) { false })
+        kept(box.put(shared(text = "by a session alone"), box.comes { Who(Who.ofSession("s"), session = "s") }) { false })
+        kept(box.put(shared(text = "by her device alone"), box.comes { Who("d1") }) { false })
+        val coming = box.comes { ann }
+        kept(box.put(shared(text = "after"), box.comes { ann }) { false })
+        box.forget(ann.copy(session = "s"), until)
+        assertEquals(2, folder.list()!!.size)
+        assertEquals(setOf<Any?>("by her device alone", "after"), items(ann).map { it["text"] }.toSet())
+        kept(box.put(shared(text = "still being copied"), coming) { false })
+        assertEquals(3, items(ann).size)
+    }
+
     // ---- Whose it is
 
     @Test fun twoSessionsOfThePagesOwnAreTwoPersons() {

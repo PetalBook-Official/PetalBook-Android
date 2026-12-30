@@ -40,7 +40,7 @@ class EngineKeeper(
     /** Whose copies there may be on this device, by their ids. On the disk when it is set. */
     interface Kept {
         var persons: Set<String>
-        /** Of whom also what is on no server was given up, and could not be deleted yet. */
+        /** Of whom also what is on no server was given up, as they were shown it, and could not be deleted yet. */
         var givenUp: Set<String>
     }
 
@@ -295,8 +295,8 @@ class EngineKeeper(
 
     /**
      * The first step of a sign-out: deletes what is kept of the person, and waits until it is done, for [Engine.Changes.EXPORT] also for the person.
-     * Throws a [Refusal] where it is not: then all is as it was, but for [Engine.Changes.DISCARD], which always lets the person out. From here to [left] no
-     * engine is opened, and nothing is written.
+     * Throws a [Refusal] where it is not: then all is as it was. Who has given it up is let out whatever is wrong with the engine, but for one thing: `unsent`
+     * says that there is something they were not shown, and the page asks them again. From here to [left] no engine is opened, and nothing is written.
      */
     fun leave(changes: Engine.Changes?) {
         synchronized(lock) { isLeaving = true }
@@ -343,7 +343,7 @@ class EngineKeeper(
         val user = user(held)
         if (user == null) {
             // Without an engine nobody knows whose that is here, nor whether it is unsent.
-            if (held == null && changes != Engine.Changes.DISCARD && kept.persons.isNotEmpty()) throw Refusal.unsent()
+            if (held == null && changes?.isGivenUp != true && kept.persons.isNotEmpty()) throw Refusal.unsent()
             return
         }
         val mine = mine(user)
@@ -365,15 +365,20 @@ class EngineKeeper(
             return
         }
         rest?.let(exports::forget)
-        if (changes == Engine.Changes.DISCARD) {
-            // Whatever is wrong with the engine must not hold a person who has given everything up.
+        if (changes?.isGivenUp == true && word != "unsent") {
             if (mine != null) {
                 tried("it") { mine.close() }
                 gone()
+                // Perhaps it goes without that engine. This the app tries by itself, so never as [Engine.Changes.EVERYTHING].
+                when (tried("nor without an engine") { maker.forget(user, Engine.Changes.DISCARD) }) {
+                    null -> { kept.persons -= user; return }
+                    // [left] opens an engine again.
+                    "unsent" -> throw Refusal.unsent()
+                }
             }
             kept.persons += user
             kept.givenUp += user
-            return forget(user)
+            return
         }
         val isUnsent = word == "unsent" || try { mine?.spaces()?.any { it.isUnsent } == true } catch (_: Engine.Fault) { true }
         throw if (isUnsent) Refusal.unsent() else Refusal.failed()

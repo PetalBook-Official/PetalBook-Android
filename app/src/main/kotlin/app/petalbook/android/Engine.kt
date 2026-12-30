@@ -75,7 +75,16 @@ interface Engine {
     fun close()
 
     /** What a sign-out does with changes that the server does not have: `changes` of `account.signOut`. Without it, `unsent` is said where there are any. */
-    enum class Changes { SEND, EXPORT, DISCARD }
+    enum class Changes {
+        SEND, EXPORT,
+        /** What the person was shown. `unsent` where that is not all that is here: then nothing was deleted. */
+        DISCARD,
+        /** From a person who was told that nothing can be shown: also an account that will never open again. For that one call, and never noted. */
+        EVERYTHING,
+        ;
+        /** The person has said "delete". */
+        val isGivenUp get() = this == DISCARD || this == EVERYTHING
+    }
 
     interface Maker {
         /** [token] and [changed] are called on threads of the engine's. */

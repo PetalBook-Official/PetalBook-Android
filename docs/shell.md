@@ -500,7 +500,7 @@ keeps the session until it expires. Unsent text stays.
 ### Signing out
 
 The page asks its own questions first, about text that was not sent among them, and nothing is cleared before it has the answer: a person who cancels loses nothing. Then it calls `account.signOut`.
-First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app takes it up again, [without losing what is unsent](engine.md#signing-out-with-something-unsent).
+First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app takes it up again before a page of the account is open, [without losing what is unsent](engine.md#signing-out-with-something-unsent).
 The app is signed out at once, **with a network or without:** the refresh token stays in the encrypted file only to be revoked, and goes when the server has heard of it. That is tried at once, at each start and when a network comes. In a sign-in that is not finished it ends that
 alone; who was signed in before stays so. Signing out in the very moment in which a sign-in is completed ends that sign-in.
 
@@ -631,7 +631,7 @@ interface saves what was received; `takesShared` in `app/build.gradle.kts` takes
 - The page learns of it by `share.waiting`, reads the list with `share.list` and each file from `/device/share/{id}/{n}`, and deletes it with `share.done`.
 - What arrived while somebody was signed in is that person's and hidden from others, also where the server did not take their credential at that moment. A session of the page's own
   counts as one person, until the server has said whose it is. Where somebody was there and it cannot be said who, the item stays hidden, until the same session is known by its person.
-- A sign-out with `keep: false` and the deletion of the account delete what is theirs, also what is still being copied; if the app is ended in the middle, the next start
+- A sign-out with `keep: false` and the deletion of the account delete what is theirs, also what is still being copied; what comes after the sign-out was asked for stays, for when they sign in again, but where only a session says whose it is; if the app is ended in the middle, the next start
   does it. Any other sign-out deletes nothing. What arrived while nobody was signed in goes to the next person who signs in.
 
 ## Other apps

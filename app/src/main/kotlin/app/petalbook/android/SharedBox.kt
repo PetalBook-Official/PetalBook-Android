@@ -67,17 +67,17 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
     // ---- Taking in
 
     /** One that is not in its place yet. */
-    class Coming(who: () -> Who?) {
+    class Coming(val at: Long, who: () -> Who?) {
         val owner by lazy(who)
-        /** Who has given up all of theirs since it came. */
-        val forgotten = CopyOnWriteArrayList<Who>()
+        /** Who has given up all of theirs since it came, and what came until when. */
+        val forgotten = CopyOnWriteArrayList<Pair<Who, Long?>>()
     }
     private val coming = CopyOnWriteArrayList<Coming>()
 
     /** On any thread, at once as something comes. [who]: who was there then, asked for only as it is [put]. Null: somebody, and nobody can say who. */
-    fun comes(who: () -> Who?) = Coming(who).also(coming::add)
+    fun comes(who: () -> Who?) = Coming(now(), who).also(coming::add)
 
-    private fun isForgotten(one: Coming) = one.forgotten.isNotEmpty() && one.owner?.takeIf { it.isSomebody }?.let(::by)?.let { by -> one.forgotten.any { isTheirs(by, it) } } == true
+    private fun isForgotten(one: Coming) = one.forgotten.isNotEmpty() && one.owner?.takeIf { it.isSomebody }?.let(::by)?.let { by -> one.forgotten.any { (who, until) -> isTheirs(by, who) && isGivenUp(by, one.at, until) } } == true
 
     fun put(shared: Shared, coming: Coming, isCanceled: () -> Boolean): Outcome = try {
         val outcome = take(shared, coming) { isCanceled() || isForgotten(coming) }
@@ -123,7 +123,7 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
                 return Outcome.Nothing(why, first?.name)
             }
             val item = listOfNotNull(
-                "id" to id, "at" to now(), "checked" to false,
+                "id" to id, "at" to now(), "came" to coming.at, "checked" to false,
                 text?.let { "text" to it }, html?.let { "html" to it }, shared.title?.let { "title" to it },
                 "files" to kept.map { mapOf("n" to it.n, "name" to it.name, "type" to it.type, "size" to it.size) },
                 refused.takeIf { it.isNotEmpty() }?.let { all -> "refused" to all.map { mapOf("name" to it.name, "why" to it.why.name.lowercase()) } },
@@ -246,7 +246,7 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
     @Synchronized fun list(who: Who?, claims: Boolean): List<Map<String, Any?>> = ids().mapNotNull { id ->
         var item = item(id)?.takeIf { it["id"] == id && isOf(it, who) } ?: return@mapNotNull null
         if (who?.isPerson == true && isToBeNamed(item["by"] as? Map<*, *>, who, claims)) item = claim(id, item, who)
-        item - "by"
+        item - "by" - "came"
     }.sortedWith(compareBy({ (it["at"] as? Number)?.toLong() ?: 0 }, { it["id"] as String }))
 
     fun count(who: Who?) = list(who, claims = false).size
@@ -300,12 +300,15 @@ class SharedBox(private val folder: File, private val free: () -> Long, private 
         if (listed(id, who)) delete(id)
     }
 
-    /** [who] has signed out and keeps nothing, or their account is no more: what is theirs goes, and what is still being copied is not kept. What nobody's is stays. */
-    @Synchronized fun forget(who: Who) {
+    /** [who] has signed out and keeps nothing, or their account is no more: what is theirs goes, and what is still being copied is not kept. What nobody's is stays, and what came after [until]. */
+    @Synchronized fun forget(who: Who, until: Long? = null) {
         if (!who.isSomebody) return
-        coming.forEach { it.forgotten += who }
-        for (id in ids()) if (item(id)?.let { it["by"] != null && isNobodysOr(it, who) } == true) delete(id)
+        coming.forEach { it.forgotten += who to until }
+        for (id in ids()) if (item(id)?.let { it["by"] != null && isNobodysOr(it, who) && isGivenUp(it["by"] as? Map<*, *>, ((it["came"] ?: it["at"]) as? Number)?.toLong() ?: 0, until) } == true) delete(id)
     }
+
+    /** Where only a session says whose it is, nobody would ever find it again. A device is known again at its person's next sign-in. */
+    private fun isGivenUp(by: Map<*, *>?, came: Long, until: Long?) = until == null || came <= until || by?.get("user") == null && (by?.get("key") as? String)?.startsWith("?") != false
 
     /** By another name first, so that half of one is never listed. */
     private fun delete(id: String) {

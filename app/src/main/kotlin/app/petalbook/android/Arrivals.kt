@@ -79,7 +79,7 @@ class Arrivals private constructor(private val context: Context) {
     /** For the web view's threads: `/device/share/{id}/{n}`. */
     fun file(id: String, n: Int) = box.file(id, n, who())
     /** On any thread but the main one: a sign-out that keeps nothing, or an account that was deleted. */
-    fun forget(who: Who) = box.forget(who)
+    fun forget(who: Who, until: Long? = null) = box.forget(who, until)
 
     companion object {
         private const val SOON = 500L

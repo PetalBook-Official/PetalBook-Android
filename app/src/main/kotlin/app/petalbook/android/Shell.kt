@@ -70,6 +70,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     /** The account's notices, of whichever place the window is. */
     private val pushes = SystemPush.of(activity)
     private val hearsNotices = { main { bridge.send("notices.changed", emptyMap()) } }
+    private val firstAsk = FirstAsk(::isAskDue, ::isUncovered, { wait, then -> Ticker(root).after(wait, then) }) { ask {} }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -266,6 +267,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     fun inFront(isInFront: Boolean) {
         this.isInFront = isInFront
         signIn?.inFront(isInFront)
+        firstAsk.changed()
         offerLeft()
         sayNewer()
     }
@@ -444,6 +446,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     fun startChanged() {
         paint(activity, look, start)
         if (start?.isUp == true) return
+        firstAsk.changed()
         camera.shootLater()
         offerLeft()
         sayNewer()
@@ -487,6 +490,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** Also of a sign-out that the page made itself, or that an earlier start was ended in. */
     private fun signedOut() {
+        firstAsk.left()
         outgoing.clear()
         reminders?.clear(Place.ACCOUNT)
         forgetting.signedOut()
@@ -749,8 +753,19 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         asks += gone
         // The one question stands already, for whichever of the two asked first.
         if (asks.size > 1) return@runOnUiThread
+        SystemNotices(activity).asks()
         activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), SystemNotices.QUESTION)
     }
+
+    /** Android 13 has the question. It is of no use where the build keeps no reminders and no notice of the account can come. */
+    private fun isAskDue() = Build.VERSION.SDK_INT >= 33 && (reminders != null || pushes.isPossible) &&
+        SystemNotices(activity).run { !isAsked && ofApp() == Standing.UNASKED }
+
+    /** Nothing lies over the page: a dialog of the app's or of the system's takes the window's focus. */
+    private fun isUncovered() = isSeen && isInFront && !isClosed && !isGoing && !page.isClearing && start?.isUp != true && !hasLayer && !notices.isThere && activity.hasWindowFocus()
+
+    /** The window has the focus, or no longer. */
+    fun focused() = firstAsk.changed()
 
     /** Who waits for the system's question about notices, which stands. */
     private var asks = emptyList<() -> Unit>()
@@ -803,6 +818,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             ).toMap()
             Call.Starts -> {
                 documentStarts()
+                firstAsk.left()
                 signIn?.documentStarts()
                 desk.documentStarts()
                 lookForDeskKeyboard()
@@ -858,6 +874,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             is Call.KeepNotices -> {
                 account()
                 pushes.keep(call.unread)
+                // Only the page of somebody signed in says what is unread.
+                firstAsk.signedIn()
             }
             is Call.ReminderSettings -> {
                 if (!isSeen) throw Refusal.denied()
@@ -876,6 +894,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             }
             is Call.Layers -> {
                 hasLayer = call.open
+                firstAsk.changed()
                 barWish.layer(call.open)
                 if (!hasLayer) camera.layerGoes()
             }

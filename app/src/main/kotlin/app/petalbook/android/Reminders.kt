@@ -85,6 +85,8 @@ enum class Standing {
 /** The system's notices and its alarm: [SystemNotices]. */
 interface Notices {
     fun standing(): Standing
+    /** The system's question was put on this device, whatever came of it. */
+    val isAsked: Boolean
     /** Whether an alarm comes at its minute. */
     val isExact: Boolean
     fun post(one: Due)
@@ -119,8 +121,8 @@ class Reminders(
     @Volatile private var isAsking = false
 
     /**
-     * `reminders.set`: the list of a place, in place of the one there was. [ask]: the person has just set a time, so the system's question may come; it calls back
-     * once that is gone. It fails where the list cannot be kept, which is then as it was. [done] and [ask] are called on [steps].
+     * `reminders.set`: the list of a place, in place of the one there was. [ask]: the person has just set a time, so the system's question may come, if it was
+     * never put; it calls back once that is gone. It fails where the list cannot be kept, which is then as it was. [done] and [ask] are called on [steps].
      */
     fun set(place: Place, list: List<Reminder>, asOf: String?, ask: ((done: () -> Unit) -> Unit)?, done: (Result<Answer>) -> Unit) = steps.execute {
         done(runCatching {
@@ -130,7 +132,7 @@ class Reminders(
             // Its time had passed before it was here: whoever set it knows, or another phone has said it.
             val old = list.map { Due(place, it) }.filter { it.key !in before && it.reminder.at < now() - Due.MINUTE }.map { it.key }
             if (old.isNotEmpty()) keepSaid(said() + old)
-            if (ask != null && system.standing() == Standing.UNASKED) {
+            if (ask != null && system.standing() == Standing.UNASKED && !system.isAsked) {
                 val answered = CountDownLatch(1)
                 isAsking = true
                 try {

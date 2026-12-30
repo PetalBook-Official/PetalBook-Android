@@ -69,6 +69,7 @@ class RemindersTest {
         override fun shown() = shown.toSet()
         override fun remove(key: String) { shown -= key }
         override fun wake(at: Long?) { alarm = at }
+        override var isAsked = false
     }
     private val system = System()
     private val files by lazy { File(folder.root, "reminders") }
@@ -218,6 +219,14 @@ class RemindersTest {
         assertEquals(Standing.OFF, reminders.gets(Place.LOCAL, one("a", 10), ask = true))
         assertEquals(Standing.OFF, reminders.gets(Place.LOCAL, one("a", 10), ask = true))
         assertEquals(1, system.asked)
+    }
+
+    @Test fun whereTheQuestionWasPutBeforeAndOnlyWipedAwayASetTimeDoesNotBringItAgain() {
+        system.standing = Standing.UNASKED
+        system.isAsked = true
+        assertEquals(Standing.UNASKED, reminders.gets(Place.ACCOUNT, one("x", 10), ask = true))
+        assertEquals(Standing.UNASKED, reminders.gets(Place.LOCAL, one("a", 20), ask = true))
+        assertEquals(0, system.asked)
     }
 
     @Test fun whatCameDueWhileNoticesWereOffDoesNotComeInAHeapLater() {

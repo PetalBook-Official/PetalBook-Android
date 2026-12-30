@@ -678,7 +678,7 @@ The debug package with Core `82cda07d`, `6344266c` and `a7b1029c` merged for the
 | What | Result |
 |---|---|
 | A list without `ask`, notices never allowed | No question; `unasked` |
-| With `ask` | Android's question. Wiped away with back: `unasked`, and it comes again with the next `ask`. "Don't allow": `off`, and it does not come again. "Allow": `on` |
+| With `ask` | Android's question. Wiped away with back: `unasked`, and no `ask` brings it again. "Don't allow": `off`, and it does not come again. "Allow": `on` |
 | "Alarms & reminders" allowed on Android's page, the app awake | `exact`, 0.2 s after its time. On Android 11 it is so from the start, and `reminders.settings` for it is `denied` |
 | Not allowed | Two alarms; a reminder set 20 s ahead came within 40 s. While the phone slept (Doze, forced) one set 30 s ahead came 23 s late; with the permission 0.03 s |
 | The permission taken back while a reminder waited | Android ended the app and dropped the exact alarm. The second one brought it 30 s late, of 40 s ahead. Allowed again: exact again, without the app being opened |
@@ -703,7 +703,10 @@ and kept what it got, and the messages were sealed on the computer for the key t
 
 | What | Result |
 |---|---|
-| Signed in, notices never asked for | `unasked`, and the server has heard nothing |
+| A fresh install, at the sign-in page; then signed in, the tour over the home page | No question. It comes once the tour is closed, over the home page |
+| "Allow" there | The server has the address and the keys |
+| Wiped away with back; then a cold start, a to-do time set (`ask`), an update of the app, a second person signing in | No question again; `unasked` |
+| `push.enable` after that | The question |
 | `push.enable`, "Allow" | One question. `on`; the address, the key (65 bytes) and the secret (16 bytes) are with the server |
 | A message with the account's page in front | No notice; the page got `notices.changed` |
 | The same with the pages of this device in front ² | The notice is shown |
@@ -718,7 +721,7 @@ and kept what it got, and the messages were sealed on the computer for the key t
 | A to-do that the phone has said already, from the server too | One notice |
 | A sign-out without a network | The notices and the keys are gone, with the network still off; what comes after is not shown |
 | Signed in again | Another address and another key. What was sealed for the one before shows its sentence alone |
-| No ids of a Firebase project in the package | `unavailable`, no question for it and nothing sent. The settings say that this device cannot receive notifications while PetalBook is closed |
+| No ids of a Firebase project in the package | `unavailable`, nothing sent; a build without reminders does not ask either. The settings say that this device cannot receive notifications while PetalBook is closed |
 | Made-up ids, in airplane mode, the message handed to the receiver of Google's library | The library starts, and the notice comes |
 | The same with the testers' build, which is shrunk as a release is | The same |
 

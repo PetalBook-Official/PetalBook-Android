@@ -32,6 +32,14 @@ class SystemNotices(private val context: Context) : Notices {
         isAnswered = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || kept.getBoolean(ANSWERED, false),
     )
 
+    override val isAsked get() = kept.getBoolean(ASKED, false)
+
+    /** The question is about to be put: the app does not bring it by itself again, nor for a reminder. */
+    @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended while it stands.
+    fun asks() {
+        kept.edit().putBoolean(ASKED, true).commit()
+    }
+
     override val isExact get() = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
 
     /** In the language the app has now: the channel of before gets the new name. */
@@ -79,7 +87,7 @@ class SystemNotices(private val context: Context) : Notices {
         } catch (_: SecurityException) { false }
     }
 
-    /** The question has gone, with this answer. One that was only wiped away is none: Android asks again then, and so does the app. */
+    /** The question has gone, with this answer. One that was only wiped away is none: Android would ask again, when the person presses for it. */
     @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended the next moment.
     fun heard(activity: Activity, results: IntArray) {
         val isAnswer = results.firstOrNull() == PackageManager.PERMISSION_GRANTED || Build.VERSION.SDK_INT >= 33 && activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
@@ -93,6 +101,7 @@ class SystemNotices(private val context: Context) : Notices {
         fun channel(id: String, name: String, importance: Int) = NotificationChannel(id, name, importance).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE }
 
         private const val ANSWERED = "answered"
+        private const val ASKED = "asked"
         private const val WINDOW = 10 * Due.MINUTE
         private const val OPENS = "app.petalbook.android.REMINDER"
         private const val KEY = "reminder"

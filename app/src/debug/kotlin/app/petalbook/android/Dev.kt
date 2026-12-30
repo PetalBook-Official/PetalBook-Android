@@ -37,7 +37,11 @@ object Dev {
         val kept = context.getSharedPreferences("dev", Context.MODE_PRIVATE)
         return object : PushAddresses {
             override val isPossible = true
-            override fun get() = "$address-${kept.getInt("address", 0)}"
+            /** Google's library says the address by itself each time it is asked, also where it is the one it had. How often that was is in the settings `dev`. */
+            override fun get(): String {
+                kept.edit().putInt("asked", kept.getInt("asked", 0) + 1).apply()
+                return "$address-${kept.getInt("address", 0)}".also { SystemPush.of(context).registered(it) }
+            }
             override fun giveUp() = kept.edit().putInt("address", kept.getInt("address", 0) + 1).apply()
         }
     }

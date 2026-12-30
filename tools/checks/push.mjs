@@ -39,7 +39,7 @@ const tapNotice = async (title) => {
 }
 
 const steps = {
-  async signed() { sh(`pm clear ${APP}`); away(false); start(); await join(); await signIn(); await open(); note('signed', { state: await call('push.state') }) },
+  async signed() { sh(`pm clear ${APP}`); away(false); await sleep(5000); start(); await join(); await signIn(); await open(); note('signed', { state: await call('push.state') }) },
   /** The question, and what the server is told. */
   async enable() {
     await now().run(() => { window.petalbookShell.call('push.enable', {}).then((r) => { window.pushed = r }, (e) => { window.pushed = { code: e.code } }) })
@@ -54,6 +54,21 @@ const steps = {
     await open(); await now().run(() => { window.news = 0; petalbookShell.on?.('notices.changed', () => { window.news++ }) })
     push('shares', id(), 'Not to be shown', ''); await sleep(1500)
     note('front', { shown: list(), told: await now().run(() => window.news) })
+  },
+  /** Google's library says the address each time it is asked: the app must not ask because of that. */
+  async quiet() {
+    const asked = () => Number(/"asked" value="(\d+)"/.exec(sh(`run-as ${APP} cat shared_prefs/dev.xml 2>/dev/null || true`))?.[1] ?? 0)
+    const before = asked(), told = puts().length
+    await open(); await sleep(150_000)
+    note('quiet', { seconds: 150, asked: asked() - before, told: puts().length - told })
+  },
+  /** The pages of this device in front: they cannot tell of it, so the system does. */
+  async device() {
+    await open(); await call('places.open', { id: 'local' }).catch(() => {}); await sleep(8000); await join()
+    const place = await now().run(() => petalbookShell.place), n = id()
+    push('shares', n, 'Beside the pages of this device', ''); await sleep(2000)
+    note('device', { place, inFront: inFront(), shown: list() }); send({ read: n })
+    await call('places.open', { id: 'account' }).catch(() => {}); await sleep(6000); await join()
   },
   async shown() {
     await home()

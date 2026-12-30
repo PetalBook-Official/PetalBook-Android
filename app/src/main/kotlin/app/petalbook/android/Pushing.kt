@@ -21,9 +21,10 @@ interface PushNotices {
     fun standing(): Standing
     /** Each group has its channel, by its name in the language the app has now. */
     fun name()
-    fun post(one: Pushed.Notice, details: Pushed.Details?)
+    /** Says under which tags it has put something up. */
+    fun post(one: Pushed.Notice, details: Pushed.Details?): Collection<String>
     fun shown(): List<Shown>
-    /** All at once. Also what is left of those that a tap took away. */
+    /** All at once, also what is not in the list yet, and what is left of those that a tap took away. */
     fun remove(tags: Collection<String>)
 }
 
@@ -52,6 +53,8 @@ class Pushing(
     private val leaves: () -> Unit,
     /** One after the other. They may wait for Google and the server. */
     private val steps: Executor,
+    /** On [steps], after so many milliseconds. */
+    private val after: (Long, () -> Unit) -> Unit,
     private val now: () -> Long,
 ) {
     /**
@@ -74,7 +77,7 @@ class Pushing(
     /** Asks in the name of [user]. Null: there was no answer. */
     fun interface Server { fun send(user: String, method: String, body: Map<String, String>?): AppServer.Answer? }
 
-    /** The app is in front: hears that there is something new, and nothing is shown. */
+    /** The account's page is in front: hears that there is something new, and nothing is shown. */
     @Volatile var front: (() -> Unit)? = null
 
     private val lock = Any()
@@ -84,16 +87,34 @@ class Pushing(
     private var turn: Int? = null
     /** The server has answered since the app was started. */
     private var isAnswered = false
+    /** What Google said last. It is asked again only when it says that there is another one, or after a day. */
+    private var address: String? = null
+    /** When it was asked last, whatever came of it. */
+    private var askedAt: Long? = null
+    /** What it last said by itself that was not [address]. Said once more it is nothing new. */
+    private var heard: String? = null
+    private var isOther = false
+    private var isWaiting = false
+    /** Under the lock: all that was put up since the app was started. Android may not list the last of it yet. */
+    private val posted = mutableSetOf<String>()
 
     /** For `push.state`. */
     fun state() = if (!addresses.isPossible || kept.state.isRefused) "unavailable" else notices.standing().name.lowercase()
     val isPossible get() = addresses.isPossible
 
     /** What the phone need not remind of from then on, as the server does. */
-    val until get() = kept.state.until
+    val until get() = kept.state.until?.takeIf { addresses.isPossible }
 
     /** Somebody may have come or gone, a network be there, notices be allowed, or the list of reminders be another one. */
     fun look() = steps.execute(::lookNow)
+
+    /** Google says [id] by itself. It does so also as an answer to being asked, with the one it had: that must not be a reason to ask again. */
+    fun registered(id: String) = steps.execute {
+        if (id == address || id == heard) return@execute
+        heard = id
+        isOther = true
+        lookNow()
+    }
 
     /** `push.enable`, after the question. [done]: the server has answered, or cannot be asked now. */
     fun enable(done: () -> Unit) = steps.execute {
@@ -110,30 +131,37 @@ class Pushing(
             kept.state = State(isStale = true)
             store.destroy()
         }
-        remove { true }
-        steps.execute(::dropStale)
+        sweep()
+        steps.execute { dropStale() }
     }
 
     private fun lookNow() {
         val who = who() as? Sitting.Somebody
         // First, whoever is there: what is on its way to the address may still be the last person's.
-        if (!addresses.isPossible || !dropStale() || who == null) return
+        if (!dropStale()) return
+        if (!addresses.isPossible) {
+            // Nothing comes any more, and the server is told anew once it does.
+            change(synchronized(lock) { round }) { it.copy(told = null, until = null) }
+            return
+        }
+        if (who == null) return
+        val reminds = reminds()
+        val until = reminds?.until
+        // The server may take it and its answer be lost, or never hear of it: until that is known the phone reminds of whatever either of the two may take for the other's.
+        val of = synchronized(lock) { round }
+        if (!change(of) { it.copy(until = if (it.until == null || until == null) null else maxOf(it.until, until)) }) return
         val user = who.user ?: return
         if (notices.standing() != Standing.ON) return silence(user)
         notices.name()
         if (kept.state.isRefused && isAnswered) return
-        val (keys, of) = synchronized(lock) { (keysOf(who.device) ?: return) to round }
-        val address = try { addresses.get() } catch (_: IOException) { return }
-        val reminds = reminds()
+        val keys = synchronized(lock) { if (round == of) keysOf(who.device) else null } ?: return
+        val address = addressNow() ?: return
         val body = listOfNotNull(
             "kind" to "fcm", "address" to address, "key" to PushKeys.text(keys.public), "auth" to PushKeys.text(keys.auth),
             reminds?.let { "asOf" to it.asOf }, reminds?.until?.let { "until" to java.time.Instant.ofEpochMilli(it).toString() },
         ).toMap()
         val sum = PushKeys.text(MessageDigest.getInstance("SHA-256").digest(body.toString().toByteArray()))
-        if (isAnswered && sum == kept.state.told) return
-        val until = reminds?.until
-        // The server may take it and its answer be lost: until that is known the phone reminds of whatever either of the two may take for the other's.
-        if (!change(of) { it.copy(until = if (it.until == null || until == null) null else maxOf(it.until, until)) }) return
+        if (isAnswered && sum == kept.state.told && until == kept.state.until) return
         val answer = server.send(user, "PUT", body) ?: return
         when {
             answer.status == 204 -> change(of) { it.copy(told = sum, until = until, isRefused = false) }
@@ -141,6 +169,27 @@ class Pushing(
             else -> return
         }
         isAnswered = true
+    }
+
+    /** The one there is, or Google's answer. Null: there is none now, and it is tried again. However often it is wanted, a minute lies between two questions. */
+    private fun addressNow(): String? {
+        val since = askedAt?.let { now() - it }
+        if (address != null && !isOther && since != null && since in 0 until DAY) return address
+        if (since != null && since in 0 until PAUSE) {
+            if (!isWaiting) after(PAUSE - since) {
+                isWaiting = false
+                lookNow()
+            }
+            isWaiting = true
+            return address
+        }
+        askedAt = now()
+        return try {
+            addresses.get().also {
+                address = it
+                isOther = false
+            }
+        } catch (_: IOException) { address }
     }
 
     /** Notices are turned off in the system. */
@@ -184,10 +233,26 @@ class Pushing(
 
     private fun dropStale(): Boolean {
         if (!kept.state.isStale) return true
+        // The app may have been ended in the middle of a sign-out.
+        synchronized(lock) { store.destroy() }
+        sweep()
+        if (!addresses.isPossible) return false
         try { addresses.giveUp() } catch (_: IOException) { return false }
-        synchronized(lock) { kept.state = kept.state.copy(isStale = false) }
+        // The next one is another, and nobody waits for it.
+        address = null
+        askedAt = null
+        heard = null
+        isOther = false
+        sweep()
+        synchronized(lock) {
+            posted.clear()
+            kept.state = kept.state.copy(isStale = false)
+        }
         return true
     }
+
+    /** All of them go, also one of a moment ago that Android does not list yet. */
+    private fun sweep() = notices.remove(notices.shown().map { it.tag } + synchronized(lock) { posted.toList() })
 
     // ---- What Google brings
 
@@ -204,7 +269,7 @@ class Pushing(
                 val keys = store.read()
                 if (it.group == PushGroup.REMINDERS && keys != null) isReminded { todo -> keys.mark("todo:$todo") == it.replaces }
                 val details = it.details(keys)
-                synchronized(lock) { if (round == of) notices.post(it, details) }
+                synchronized(lock) { if (round == of) posted += notices.post(it, details) }
             }
         }
     }
@@ -216,5 +281,7 @@ class Pushing(
 
     private companion object {
         const val SETTLES = 60_000L
+        const val PAUSE = 60_000L
+        const val DAY = 24 * 60 * PAUSE
     }
 }

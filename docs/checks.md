@@ -705,7 +705,9 @@ and kept what it got, and the messages were sealed on the computer for the key t
 |---|---|
 | Signed in, notices never asked for | `unasked`, and the server has heard nothing |
 | `push.enable`, "Allow" | One question. `on`; the address, the key (65 bytes) and the secret (16 bytes) are with the server |
-| A message with the app in front | No notice; the page got `notices.changed` |
+| A message with the account's page in front | No notice; the page got `notices.changed` |
+| The same with the pages of this device in front ² | The notice is shown |
+| An address that is said again each time it is asked for, as Google's library does ² | Asked for once in 150 s after a start, and the server told once |
 | All five groups with the app closed | Who and what, in the channel of the group; two of one space in one stack |
 | A message that nobody can open; one whose details are of another notice | The sentence of the group |
 | Locked, as the phone is at first | **The contents show.** Android gives each channel `lockscreenVisibility` "no override", whatever the app has said |
@@ -719,6 +721,8 @@ and kept what it got, and the messages were sealed on the computer for the key t
 | No ids of a Firebase project in the package | `unavailable`, no question for it and nothing sent. The settings say that this device cannot receive notifications while PetalBook is closed |
 | Made-up ids, in airplane mode, the message handed to the receiver of Google's library | The library starts, and the notice comes |
 | The same with the testers' build, which is shrunk as a release is | The same |
+
+² With the interface and the engine of Core `f42bf472`.
 
 **Not tested:** Google itself, so no real address, delivery or new address; a phone without Google's services; the server's own `/api/app/push`; 100 reminders and more; a real phone, and what makers add to save battery.
 

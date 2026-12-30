@@ -15,6 +15,6 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) = SystemPush.came(this, message.data)
 
-    /** Google has another address for this device, or says the one it has. */
-    override fun onRegistered(id: String) = SystemPush.of(this).look()
+    /** Google has another address for this device, or says the one it has: also each time it is asked. */
+    override fun onRegistered(id: String) = SystemPush.of(this).registered(id)
 }

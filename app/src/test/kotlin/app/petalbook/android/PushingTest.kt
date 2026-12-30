@@ -18,7 +18,7 @@ class PushingTest {
         var number = 1
         var asked = 0
         override fun get(): String { asked++; if (isAway) throw IOException("away"); return "fid$number" }
-        override fun giveUp() { if (isAway) throw IOException("away"); number++ }
+        override fun giveUp() { check(isPossible); if (isAway) throw IOException("away"); number++ }
     }
     private val system = object : PushNotices {
         var standing = Standing.ON
@@ -26,12 +26,15 @@ class PushingTest {
         val said = mutableListOf<String>()
         override fun standing() = standing
         override fun name() {}
-        override fun post(one: Pushed.Notice, details: Pushed.Details?) {
+        override fun post(one: Pushed.Notice, details: Pushed.Details?): Collection<String> {
             said += details?.title ?: one.sentence.orEmpty()
             list.removeAll { it.tag == one.replaces }
             list += PushNotices.Shown(one.replaces, one.id, now)
+            return listOf(one.replaces)
         }
-        override fun shown() = list.toList()
+        /** What was just posted is not in Android's list yet. It can be taken away all the same. */
+        var isLate = false
+        override fun shown() = if (isLate) emptyList() else list.toList()
         override fun remove(tags: Collection<String>) { list.removeAll { it.tag in tags } }
     }
     private val store = object : PushStore {
@@ -51,7 +54,8 @@ class PushingTest {
     private var isHeld = false
     private val held = ArrayDeque<Runnable>()
     private val steps = Executor { if (isHeld) held += it else it.run() }
-    private fun app() = Pushing(google, system, store, kept, { who }, { user, method, body -> asked += Asked(user, method, body); answers() }, { reminds }, { leaves++ }, steps) { now }
+    private val later = mutableListOf<Pair<Long, () -> Unit>>()
+    private fun app() = Pushing(google, system, store, kept, { who }, { user, method, body -> asked += Asked(user, method, body); answers() }, { reminds }, { leaves++ }, steps, { wait, then -> later += wait to then }) { now }
     private var app = app()
     private fun asked() = asked.map { "${it.method} ${it.user} ${it.body?.get("address") ?: ""}".trim() }.also { asked.clear() }
 
@@ -69,7 +73,8 @@ class PushingTest {
         assertEquals("a new start", listOf("PUT ann fid1"), asked())
         assertEquals(key, kept.state.told)
         google.number = 7
-        app.look()
+        now += 60_000
+        app.registered("fid7")
         assertEquals("Google has another one", listOf("PUT ann fid7"), asked())
         reminds = Reminders.Reminds("2027-01-15T08:00:00.123Z", 1_800_000_000_000)
         app.look()
@@ -101,9 +106,6 @@ class PushingTest {
             app.look()
             assertNull(kept.state.told)
         }
-        google.isAway = true
-        app.look()
-        google.isAway = false
         assertEquals(4, asked().size)
         answers = { AppServer.Answer(204) }
         app.look()
@@ -272,5 +274,102 @@ class PushingTest {
         one("n2", "c" to "0011223344556677")
         one("n3")
         assertEquals(listOf("n2", "n3"), system.list.map { it.id })
+    }
+
+    // ---- What must not go on, and what must not stay
+
+    /** FirebaseMessaging 26.0.3: register() with a registration that is still good says FCM_REGISTERED once more, which is PushService.onRegistered. */
+    @Test fun googleSayingTheAddressItHasEndsSomewhere() {
+        isHeld = true
+        val inner = google
+        val loud = object : PushAddresses {
+            override val isPossible = true
+            override fun get(): String = inner.get().also { app.registered(it) }
+            override fun giveUp() = inner.giveUp()
+        }
+        app = Pushing(loud, system, store, kept, { who }, { user, method, body -> asked += Asked(user, method, body); answers() }, { reminds }, { leaves++ }, steps, { wait, then -> later += wait to then }) { now }
+        app.look()
+        var runs = 0
+        while (held.isNotEmpty() && runs < 1000) { held.removeFirst().run(); runs++ }
+        assertEquals("told once", 1, asked.size)
+        assertTrue("looked $runs times and goes on", runs < 1000)
+    }
+
+    /** Whatever it says, and however often. */
+    @Test fun googleIsNotAskedTwiceWithinAMinute() {
+        app.look()
+        for (id in listOf("fid1", "token:fid1", "token:fid1", "token:fid1", "x", "y")) app.registered(id)
+        assertEquals(1 to 1, google.asked to later.size)
+        now += later.single().first
+        later.removeAt(0).second()
+        assertEquals("once more, for the one it said", 2, google.asked)
+        app.registered("y"); app.look()
+        assertEquals(2 to 0, google.asked to later.size)
+        assertEquals("the server knows it", 1, asked().size)
+        now += 86_400_000
+        app.look()
+        assertEquals(3, google.asked)
+    }
+
+    @Test fun afterAFailureGoogleIsAskedAgainByItself() {
+        google.isAway = true
+        app.look(); app.look(); app.look()
+        assertEquals(1 to 1, google.asked to later.size)
+        google.isAway = false
+        now += 60_000
+        later.removeAt(0).second()
+        assertEquals(listOf("PUT ann fid1"), asked())
+    }
+
+    /** Ended after the state was written and before the keys and the notices went. */
+    @Test fun aSignOutThatIsCutOffIsFinishedAtTheNextStart() {
+        app.look(); one("n1")
+        kept.state = Pushing.State(isStale = true)
+        who = Pushing.Sitting.Nobody
+        app = app()
+        app.look()
+        assertEquals("notices left, keys left", 0 to true, system.list.size to (store.keys == null))
+    }
+
+    @Test fun withoutGoogleThePhoneRemindsOfAll() {
+        reminds = Reminders.Reminds("2027-01-15T08:00:00Z", 100_000)
+        app.look()
+        google.isPossible = false
+        reminds = Reminders.Reminds("2027-01-16T08:00:00Z", null)
+        app.look()
+        assertEquals("unavailable", app.state())
+        assertNull(app.until)
+    }
+
+    @Test fun withoutTheAddressTheNewListStillCounts() {
+        reminds = Reminders.Reminds("2027-01-15T08:00:00Z", 100_000)
+        app.look()
+        app = app()
+        google.isAway = true
+        reminds = Reminders.Reminds("2027-01-16T08:00:00Z", null)
+        app.look()
+        assertNull(app.until)
+    }
+
+    @Test fun aNoticeThatAndroidDoesNotListYetGoesWithTheSignOut() {
+        app.look()
+        system.isLate = true
+        one("n1")
+        app.clear()
+        system.isLate = false
+        assertEquals(emptyList<String?>(), system.list.map { it.id })
+    }
+
+    /** A build without Google's ids over one that had them: the library cannot be started, and says so in its own way. */
+    @Test fun whereGoogleIsNotPossibleItIsNotAskedToGiveUp() {
+        app.look(); one("n1")
+        google.isPossible = false
+        who = Pushing.Sitting.Nobody
+        app.clear(); app.look()
+        assertEquals(0 to true, system.list.size to (store.keys == null))
+        assertTrue(kept.state.isStale)
+        google.isPossible = true
+        app.look()
+        assertEquals(false to 2, kept.state.isStale to google.number)
     }
 }

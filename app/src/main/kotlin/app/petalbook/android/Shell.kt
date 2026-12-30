@@ -69,7 +69,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private val reminders = if (local == null) null else SystemNotices.reminders(activity)
     /** The account's notices, of whichever place the window is. */
     private val pushes = SystemPush.of(activity)
-    private val hearsNotices = { if (signIn != null) main { bridge.send("notices.changed", emptyMap()) } }
+    private val hearsNotices = { main { bridge.send("notices.changed", emptyMap()) } }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -337,8 +337,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         }
         // Android may have lost the alarm, as when the app was stopped by hand, or notices be allowed now.
         if (seen) reminders?.look()
-        // What the server says while the app is in front the page shows.
-        if (seen) pushes.front = hearsNotices else if (pushes.front === hearsNotices) pushes.front = null
+        // What the server says while the account's page is in front that shows. The pages of this device cannot, and there the system does.
+        if (seen && signIn != null) pushes.front = hearsNotices else if (pushes.front === hearsNotices) pushes.front = null
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
         if (seen) {

@@ -102,10 +102,10 @@ What the server has Google bring to a closed app: Core's `docs/api.md`, "Push", 
   `unavailable`: nothing is asked, no error is shown, and reminders go on.
 - **Google hears nothing** before notices are allowed and somebody is signed in. The library does not start with the app, and what measures or reports is left out of it (`build.gradle.kts`, `AndroidManifest.xml`). What Google sees of a message is in Core's `docs/api.md`.
 - **One question** for reminders and these, after a press in the page: `push.enable`, or `reminders.set` with `ask`. Whichever it was, both follow. Before Android 13 there is no question, and notices are on.
-- **The address and the keys** are of one sign-in. They are made at its first use, and the server is told at each start of the app, and when the address, the keys, `asOf` or `until` changed. Without an answer it is tried again when a network is there, and while the app is in front. Turned
+- **The address and the keys** are of one sign-in. They are made at its first use, and the server is told at each start of the app, and when the address, the keys, `asOf` or `until` changed. Without an answer it is tried again when a network is there, and while the app is in front. Google's library says the address by itself each time it is asked, so that the app asks only for the first one, when another one is said, and after a day; never twice within a minute. Turned
   off in the system, the server is told once. The private key lies in `no_backup/push`, under a key of the Android Keystore: before Android 12 that cannot hold a key for this itself.
 - **A sign-out** destroys the keys and takes the notices away at once, also without a network. What still comes to the old address is dropped, and nobody gets a new one before Google has given the old one up. The same goes for somebody else, or the same person, who signs in anew.
-- **A message** is data alone, and the app draws the notice: who and what, where that opens with the keys and is of this notice; the sentence of the group, whatever else is the case. With the app in front there is no notice, and the page hears `notices.changed`.
+- **A message** is data alone, and the app draws the notice: who and what, where that opens with the keys and is of this notice; the sentence of the group, whatever else is the case. With the account's page in front there is no notice, and the page hears `notices.changed`; with the pages of this device in front the notice is shown.
 - **Channels:** "Shares and invitations", "Account and security", "Urgent announcements" and "Other notifications", beside "Reminders", which the to-dos share. A later notice of one thing takes the place of the earlier one; two and more of one space lie in one stack.
 - **Taken away:** what was read on another device, by a message or by `notices.keep`, but for what was shown in the last minute. The phone's own reminders are not touched.
 - **A tap** leads to `/notifications/{id}`, as with a reminder, also when the app was not running. It goes through a name of the window that no other app can start (`.FromNotice`), and the id is checked before it is part of an address.
@@ -113,7 +113,7 @@ What the server has Google bring to a closed app: Core's `docs/api.md`, "Push", 
 ### Who reminds
 
 The phone tells the server of which list it reminds (`asOf`) and from when on it does not (`until`: where a page handed over 100, the most there are, the time of the last). The server says only what the phone cannot know. `Reminders` keeps to the `until` that the server
-has taken; while that is not known, as when its answer was lost, the phone reminds of more and not of less. Where the server says a to-do whose time is there, the phone does not say it as well, and takes its own notice of it away.
+has taken; while that is not known, as when its answer was lost or Google cannot be reached, the phone reminds of more and not of less. Where the server says a to-do whose time is there, the phone does not say it as well, and takes its own notice of it away.
 
 ### What a locked screen shows
 

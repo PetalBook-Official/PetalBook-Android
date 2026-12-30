@@ -48,7 +48,7 @@ class SystemPush private constructor(private val context: Context) : PushNotices
         PushGroup.RESULTS -> R.string.push_results_public
     })
 
-    override fun post(one: Pushed.Notice, details: Pushed.Details?) {
+    override fun post(one: Pushed.Notice, details: Pushed.Details?): Collection<String> {
         name()
         val sentence = one.sentence ?: sentence(one.group)
         val stack = STACK + one.belongs
@@ -61,9 +61,10 @@ class SystemPush private constructor(private val context: Context) : PushNotices
             .setContentIntent(opens(one.id)).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public).build())
         // Two and more of one space lie in one stack, for which Android wants a notice of its own.
         // This one may not be in the list yet.
-        if (manager.activeNotifications.none { it.isOurs && it.tag != START + one.replaces && it.notification.group == stack }) return
+        if (manager.activeNotifications.none { it.isOurs && it.tag != START + one.replaces && it.notification.group == stack }) return listOf(START + one.replaces)
         manager.notify(stack, 0, notice(sentence(PushGroup.RESULTS)).setGroupSummary(true).setContentIntent(opens(null)).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(notice(sentence(PushGroup.RESULTS)).setGroupSummary(true).build()).build())
+        return listOf(START + one.replaces, stack)
     }
 
     private fun opens(id: String?) = PendingIntent.getActivity(context, 0, Intent().setClassName(context, NAME).setAction(Intent.ACTION_VIEW).setIdentifier(id.orEmpty()).putExtra(ID, id)
@@ -85,14 +86,17 @@ class SystemPush private constructor(private val context: Context) : PushNotices
     private class Google(private val context: Context) : PushAddresses {
         override val isPossible get() = isBuilt && GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
 
+        /** Without its ids, as where a build without them was put over one with them, the library cannot be started. */
+        private fun library() = if (isBuilt) app(context) else throw IOException("no ids")
+
         override fun get(): String {
-            val app = app(context)
+            val app = library()
             waits(app.get(FirebaseMessaging::class.java).register())
             return waits(FirebaseInstallations.getInstance(app).id)
         }
 
         override fun giveUp() {
-            val app = app(context)
+            val app = library()
             waits(app.get(FirebaseMessaging::class.java).unregister())
             waits(FirebaseInstallations.getInstance(app).delete())
         }
@@ -141,11 +145,12 @@ class SystemPush private constructor(private val context: Context) : PushNotices
                     @SuppressLint("ApplySharedPref", "UseKtx") // The app may be ended the next moment.
                     set(value) { prefs.edit().putString("of", value.of).putBoolean("stale", value.isStale).putString("told", value.told).putLong("until", value.until ?: 0).putBoolean("refused", value.isRefused).commit() }
             }
+            val steps = Executors.newSingleThreadScheduledExecutor()
             Pushing(
                 Dev.addresses(context) ?: Google(context), SystemPush(context), Kept(SealedFile(context.noBackupFilesDir, "push", origin.text, KeystoreKeys)), kept,
                 people = { SignIn.whoIsPushed(context, origin) }, server = { user, method, body -> SignIn.asksForPush(context, origin, user, method, body) },
                 reminds = { if (Places.areThere) SystemNotices.reminders(context).reminds() else null }, leaves = { if (Places.areThere) SystemNotices.reminders(context).look() },
-                steps = Executors.newSingleThreadExecutor(), now = System::currentTimeMillis,
+                steps = steps, after = { wait, then -> steps.schedule(then, wait, TimeUnit.MILLISECONDS) }, now = System::currentTimeMillis,
             )
         }.also { one = it }
 

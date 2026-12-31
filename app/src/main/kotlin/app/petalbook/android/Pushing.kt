@@ -85,7 +85,7 @@ class Pushing(
     private var round = 0
     // On `steps`.
     private var turn: Int? = null
-    /** The server has answered since the app was started. */
+    /** The server has answered what it was asked last, since the app was started. While it has not, it may hold what it was told or what it had before. */
     private var isAnswered = false
     /** What Google said last. It is asked again only when it says that there is another one, or after a day. */
     private var address: String? = null
@@ -162,6 +162,7 @@ class Pushing(
         ).toMap()
         val sum = PushKeys.text(MessageDigest.getInstance("SHA-256").digest(body.toString().toByteArray()))
         if (isAnswered && sum == kept.state.told && until == kept.state.until) return
+        isAnswered = false
         val answer = server.send(user, "PUT", body) ?: return
         when {
             answer.status == 204 -> change(of) { it.copy(told = sum, until = until, isRefused = false) }
@@ -195,7 +196,9 @@ class Pushing(
     /** Notices are turned off in the system. */
     private fun silence(user: String) {
         val (told, of) = synchronized(lock) { kept.state.told to round }
-        if (told != null && server.send(user, "DELETE", null)?.status == 204) change(of) { it.copy(told = null, until = null) }
+        if (told == null) return
+        isAnswered = false
+        if (server.send(user, "DELETE", null)?.status == 204) change(of) { it.copy(told = null, until = null) }
     }
 
     /** False: somebody has left meanwhile. */

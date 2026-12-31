@@ -32,7 +32,7 @@
     <string name="reading_file">正在讀取檔案…</string>
     <string name="not_read">無法讀取此檔案</string>
     <string name="left_unsaved">之前登出時有變更尚未儲存，目前僅存在於此裝置上。</string>
-    <string name="saved_by_newer">此裝置上的內容由更新版本的應用程式儲存。請更新應用程式後再開啟。</string>
+    <string name="saved_by_newer">此裝置上的內容由較新版本的應用程式儲存。請更新應用程式後再開啟。</string>
     <string name="save_files">儲存為檔案</string>
     <string name="not_saved">無法儲存此檔案</string>
     <string name="reminders">提醒</string>

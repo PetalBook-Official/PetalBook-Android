@@ -8,6 +8,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -32,8 +34,12 @@ class MainActivity : Activity() {
         super.onCreate(state)
         state?.let { Shell.keep(it, pages) }
         // Not again for a window that comes back, or from the list of recent apps.
-        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = SystemNotices.target(this, intent)
+        if (state == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tapped = target(intent)
+        // After an update of its own the app goes on where it was, unless Android has kept the page itself.
+        val was = update?.cameFrom()
+        if (state == null && tapped == null) tapped = was
         tapped?.let { Places(this).last = it.first }
+        update?.window = updated
         Arrivals.of(this).window = arriving
         if (Receiving.isNew(intent.action, intent.flags, state != null)) take(intent)
         place = Places(this).last
@@ -53,6 +59,39 @@ class MainActivity : Activity() {
         val before = lastNonConfigurationInstance as? Boolean
         if (before != true) start = StartScreen(this, before == null, ::startChanged) { if (!isDestroyed) start() }.also(::cover)
         else start()
+    }
+
+    // ---- Updates of the app's own
+
+    private val update by lazy { AppUpdates.of(this) }
+    private val main = Handler(Looper.getMainLooper())
+    /** The page has gone for an update that was then not installed. */
+    private var isAway = false
+
+    private val updated = object : AppUpdate.Window {
+        override fun changed() { shell?.updateChanged() }
+        override fun says(words: Int, name: String, action: Int, act: (Activity) -> Unit) { shell?.sayUpdate(words, name, action) { act(this@MainActivity) } }
+        override fun ends(then: () -> Unit) = pageEnd.asks(isStarted, then)
+    }
+
+    private val pageEnd = PageEnd({ time, act -> main.postDelayed(act, time) }, { !isInFront }) {
+        shell?.takeIf { !isDestroyed }?.let {
+            it.path?.let { path -> update?.goesFrom(place, path) }
+            it.save(pages)
+            it.close()
+            shell = null
+            isAway = true
+            root.removeAllViews()
+        }
+    }
+
+    /** The person is back from an update that was not installed. */
+    private fun comesBack(): Boolean {
+        pageEnd.cancel()
+        if (!isAway) return false
+        isAway = false
+        show(null)
+        return true
     }
 
     private val arriving by lazy { Arriving(this) { shell?.look ?: KeptLook(this, place).look } }
@@ -94,6 +133,9 @@ class MainActivity : Activity() {
 
     /** Where a notice leads that was tapped, until the page goes there. */
     private var tapped: Pair<Place, String>? = null
+
+    /** Of a reminder, or of a notice of the account. */
+    private fun target(intent: Intent) = SystemNotices.target(this, intent) ?: SystemPush.target(intent)
 
     private fun follow() {
         val shell = shell?.takeIf { isStarted && !it.isGoing } ?: return
@@ -164,16 +206,23 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         isStarted = true
-        shell?.seen(true)
+        if (!comesBack()) shell?.seen(true)
+        update?.seen(true)
         follow()
     }
 
     override fun onResume() {
         super.onResume()
         isInFront = true
-        shell?.inFront(true)
+        // A window that was only covered never stopped, so this is asked here too.
+        if (!comesBack()) shell?.inFront(true)
         // Back from the store, with a web view that is new enough.
         if (asksForUpdate && WebViewVersion.isEnough(WebViewVersion.installed?.versionName) && Bridge.isSupported) recreate()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        shell?.focused()
     }
 
     override fun onConfigurationChanged(configuration: Configuration) {
@@ -187,7 +236,7 @@ class MainActivity : Activity() {
         if (Receiving.isShare(intent.action)) return take(intent)
         // Coming back from the home screen is no new start.
         Dev.path(intent)?.let { shell?.open(null, it) }
-        tapped = SystemNotices.target(this, intent) ?: return
+        tapped = target(intent) ?: return
         follow()
     }
 
@@ -213,6 +262,8 @@ class MainActivity : Activity() {
         super.onStop()
         isStarted = false
         shell?.seen(false)
+        update?.seen(false)
+        pageEnd.covered()
     }
 
     override fun onSaveInstanceState(state: Bundle) {
@@ -225,6 +276,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Arrivals.of(this).window === arriving) Arrivals.of(this).window = null
         arriving.drop()
+        if (update?.window === updated) update?.window = null
+        pageEnd.covered()
         shell?.close()
         shell = null
         super.onDestroy()

@@ -88,7 +88,7 @@ class AccountTest {
 
     @Test fun whatIsNotTheServersWordSignsNobodyOut() {
         signedIn()
-        for (answer in listOf(AppServer.Answer(500), AppServer.Answer(502), FakeServer.no(503, "temporarily_unavailable"), FakeServer.no(429, "temporarily_unavailable"), AppServer.Answer(400), AppServer.Answer(302), AppServer.Answer(200),
+        for (answer in listOf(AppServer.Answer(500), AppServer.Answer(502), FakeServer.no(503, "temporarily_unavailable"), FakeServer.no(429, "temporarily_unavailable"), FakeServer.no(426, "client_too_old", "min" to "9.9.9"), AppServer.Answer(400), AppServer.Answer(302), AppServer.Answer(200),
             FakeServer.no(400, "invalid_client"), FakeServer.no(401, "invalid_grant"))) {
             server.off("/oauth/token").on("/oauth/token") { answer }
             assertEquals("offline", trouble { account.token() })
@@ -130,7 +130,7 @@ class AccountTest {
     }
 
     @Test fun noSession() {
-        for ((answer, said) in listOf(FakeServer.no(403, "app_refused") to "ended app_refused", AppServer.Answer(403) to "offline", AppServer.Answer(401) to "offline", FakeServer.no(429, "rate_limited") to "offline", AppServer.Answer(204) to "offline")) {
+        for ((answer, said) in listOf(FakeServer.no(403, "app_refused") to "ended app_refused", AppServer.Answer(403) to "offline", AppServer.Answer(401) to "offline", FakeServer.no(429, "rate_limited") to "offline", FakeServer.no(426, "client_too_old") to "offline", FakeServer.no(426, "something_new") to "offline", AppServer.Answer(204) to "offline")) {
             signedIn()
             server.off("/api/app/session").on("/api/app/session") { answer }
             assertEquals(said, trouble { account.session() })

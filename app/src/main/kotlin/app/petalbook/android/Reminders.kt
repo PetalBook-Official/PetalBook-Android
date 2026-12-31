@@ -19,6 +19,9 @@ data class Reminder(val id: String, val at: Long, val title: String, val body: S
         private val ID = Regex("[A-Za-z0-9_-]{1,64}")
         private val INSTANT = Regex("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d{1,9})?(Z|[+-]\\d\\d:\\d\\d)")
 
+        /** `asOf`: the server's time of the list, as it came. */
+        fun asOf(value: Any?): String? = value?.let { (it as? String)?.takeIf { it.length <= 40 && INSTANT.matches(it) }?.also(::instant) ?: throw Refusal.denied() }
+
         /** The whole list of `reminders.set`. Refused where anything in it is not as the contract has it. */
         fun read(items: Any?): List<Reminder> {
             val all = (items as? List<*>)?.takeIf { it.size <= MOST } ?: throw Refusal.denied()
@@ -46,6 +49,9 @@ data class Due(val place: Place, val reminder: Reminder) {
     val key get() = "$START${place.id}.${reminder.id}.${reminder.at}"
     /** What two of them have in common that say the same. */
     private val says get() = reminder.title to Math.floorDiv(reminder.at, MINUTE)
+
+    /** The to-do, by its id: one that repeats has the minute behind it in later times. */
+    fun isOf(isIt: (todo: String) -> Boolean) = isIt(reminder.id) || '-' in reminder.id && isIt(reminder.id.substringBeforeLast('-'))
 
     companion object {
         const val START = "reminder."
@@ -79,6 +85,8 @@ enum class Standing {
 /** The system's notices and its alarm: [SystemNotices]. */
 interface Notices {
     fun standing(): Standing
+    /** The system's question was put on this device, whatever came of it. */
+    val isAsked: Boolean
     /** Whether an alarm comes at its minute. */
     val isExact: Boolean
     fun post(one: Due)
@@ -99,25 +107,32 @@ class Reminders(
     /** One after the other, in the order they come. */
     private val steps: Executor,
     private val now: () -> Long,
+    /** From when on the server reminds of the account's to-dos. Null: the phone does, of all it has. */
+    private val until: () -> Long? = { null },
+    /** The account's list is another one: the server is to know of which the phone reminds. */
+    private val changed: () -> Unit = {},
 ) {
+    /** [asOf]: as the server wrote it. */
+    data class Reminds(val asOf: String, val until: Long?)
+
     class Answer(val notices: Standing, val isExact: Boolean)
 
     /** The system's question stands, perhaps for long, and what comes meanwhile waits. */
     @Volatile private var isAsking = false
 
     /**
-     * `reminders.set`: the list of a place, in place of the one there was. [ask]: the person has just set a time, so the system's question may come; it calls back
-     * once that is gone. It fails where the list cannot be kept, which is then as it was. [done] and [ask] are called on [steps].
+     * `reminders.set`: the list of a place, in place of the one there was. [ask]: the person has just set a time, so the system's question may come, if it was
+     * never put; it calls back once that is gone. It fails where the list cannot be kept, which is then as it was. [done] and [ask] are called on [steps].
      */
-    fun set(place: Place, list: List<Reminder>, ask: ((done: () -> Unit) -> Unit)?, done: (Result<Answer>) -> Unit) = steps.execute {
+    fun set(place: Place, list: List<Reminder>, asOf: String?, ask: ((done: () -> Unit) -> Unit)?, done: (Result<Answer>) -> Unit) = steps.execute {
         done(runCatching {
             val before = lists().map { it.key }.toSet()
             // First, as the question may stand for long.
-            try { store(place.id) { out -> write(out, list) } } catch (_: IOException) { throw Refusal.failed() }
+            try { store(place.id) { out -> write(out, list, asOf) } } catch (_: IOException) { throw Refusal.failed() }
             // Its time had passed before it was here: whoever set it knows, or another phone has said it.
             val old = list.map { Due(place, it) }.filter { it.key !in before && it.reminder.at < now() - Due.MINUTE }.map { it.key }
             if (old.isNotEmpty()) keepSaid(said() + old)
-            if (ask != null && system.standing() == Standing.UNASKED) {
+            if (ask != null && system.standing() == Standing.UNASKED && !system.isAsked) {
                 val answered = CountDownLatch(1)
                 isAsking = true
                 try {
@@ -126,8 +141,27 @@ class Reminders(
                 } finally { isAsking = false }
             }
             show()
+            if (place == Place.ACCOUNT) changed()
             Answer(system.standing(), system.isExact)
         })
+    }
+
+    /** What the server needs to know, so that no to-do comes twice: Core's docs/api.md, `asOf` and `until`. Null: the account's list says of no time, or there is none. */
+    fun reminds(): Reminds? = read(Place.ACCOUNT.id) { all ->
+        val asOf = all.readUTF()
+        val list = readItems(all)
+        // As many as a page hands over at most: there may be more, and the last one is where they begin.
+        if (asOf.isEmpty()) null else Reminds(asOf, if (list.size < Reminder.MOST) null else list.maxOf { it.at })
+    }
+
+    /** The server says one of the account's to-dos now. The phone does not say it as well, nor leave there what it has said of the same time. */
+    fun isSaid(isIt: (todo: String) -> Boolean) = steps.execute {
+        val now = now()
+        val same = lists().filter { it.place == Place.ACCOUNT && it.isOf(isIt) && it.reminder.at in now - LATE..now + Due.MINUTE }.map { it.key }
+        if (same.isEmpty()) return@execute
+        keepSaid(said() + same)
+        (system.shown() intersect same.toSet()).forEach(system::remove)
+        show()
     }
 
     /** Whoever had the place has signed out. At once, as the app may be ended; and after what is still under way. */
@@ -158,11 +192,13 @@ class Reminders(
         val before = said()
         val now = now()
         var said = Due.alike(lists, before)
-        val open = Due.all(lists).filter { it.key !in said }
+        val until = until() ?: Long.MAX_VALUE
+        val (open, others) = Due.all(lists).filter { it.key !in said }.partition { it.place != Place.ACCOUNT || it.reminder.at < until }
         val due = open.filter { it.reminder.at <= now }
         // What comes due while there are to be no notices is over: it does not come in a heap once they are allowed.
         if (system.standing() == Standing.ON) due.forEach(system::post)
-        said = Due.alike(lists, said + due.map { it.key })
+        // Of what is the server's the time passes too: it is not said once the phone has room for it.
+        said = Due.alike(lists, said + (due + others.filter { it.reminder.at <= now }).map { it.key })
         // Longer than the pages send a reminder that has passed, so that one which was cleared and comes again is known.
         said = said.filter { it in known || (Due.time(it) ?: 0) > now - REMEMBERED }.toSet()
         if (said != before) keepSaid(said)
@@ -186,7 +222,8 @@ class Reminders(
         } catch (_: IOException) {}
     }
 
-    private fun write(out: DataOutputStream, list: List<Reminder>) {
+    private fun write(out: DataOutputStream, list: List<Reminder>, asOf: String?) {
+        out.writeUTF(asOf.orEmpty())
         out.writeInt(list.size)
         for (one in list) {
             out.writeUTF(one.id)
@@ -197,7 +234,11 @@ class Reminders(
         }
     }
 
-    private fun readList(all: DataInputStream) = List(count(all, Reminder.MOST)) { Reminder(all.readUTF(), all.readLong(), all.readUTF(), all.readUTF(), all.readUTF()) }
+    private fun readList(all: DataInputStream): List<Reminder> {
+        all.readUTF()
+        return readItems(all)
+    }
+    private fun readItems(all: DataInputStream) = List(count(all, Reminder.MOST)) { Reminder(all.readUTF(), all.readLong(), all.readUTF(), all.readUTF(), all.readUTF()) }
     private fun count(all: DataInputStream, most: Int) = all.readInt().also { if (it !in 0..most) throw IOException("damaged") }
 
     /** Null where there is none or it cannot be read: the page sends it again. */
@@ -224,8 +265,10 @@ class Reminders(
 
     private companion object {
         const val SAID = "said"
-        const val FORM = 1
+        const val FORM = 2
         const val MOST_SAID = 10_000
+        /** The server says no to-do later than that. */
+        const val LATE = 60 * Due.MINUTE
         const val REMEMBERED = 48 * 60 * Due.MINUTE
     }
 }

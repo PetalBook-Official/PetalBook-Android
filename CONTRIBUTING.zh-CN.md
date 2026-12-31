@@ -15,7 +15,7 @@
   并接管要保存的文件和其他网站的链接。
 - **约定只有一处**，即 Core 的 `docs/design/apps.md` §7。同一个调用或事件，在这里和在 iOS 版里名称相同、行为相同。
   App 需要改约定时，先向 Core 提出。
-- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Start`、`Pictures`、`BarPlace`、`Palette`、`Look`、`Fade`、`Presence`、`Retry`、`RowChange`、`SigningOut`、`Elsewhere`、`FileName`、`Download`、`Picking`、`MenuChoice`、`MenuTurn`、`MenuPlace`、`FieldWait` 是普通的 Kotlin，有单元测试。
+- **做判断的代码与 Android 分开**：`Origin`、`Route`、`Call`、`Edges`、`Back`、`BackGesture`、`Start`、`Pictures`、`BarPlace`、`Palette`、`Look`、`Fade`、`Presence`、`Retry`、`RowChange`、`SigningOut`、`Elsewhere`、`FileName`、`Download`、`Picking`、`MenuChoice`、`MenuTurn`、`MenuPlace`、`FieldWait`，以及 `site` 中的 `UpdateList`、`UpdateFetch`、`UpdateRecord`、`PackageSays`、`Updates` 是普通的 Kotlin，有单元测试。
   改变行为时，先改这些测试。
 - **本仓库是公开的。** 不写入内部地址、电脑名、邮箱、本机路径、证书或密钥，截图里也不能有。只用 Core 的示例数据测试，
   不用真实账户。
@@ -31,7 +31,7 @@
 换用其他版本的库或 Android 插件时，先改写明版本的地方，再运行：
 
 ```sh
-./gradlew --write-verification-metadata sha256 testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease
+./gradlew --write-verification-metadata sha256 testPlayDebugUnitTest testSiteDebugUnitTest lintPlayDebug lintSiteDebug lintPlayRelease lintSiteRelease assembleDebug bundlePlayRelease
 ```
 
 然后看清单里改了什么。`aapt2` 在 macOS 和 Windows 上是另外的文件，这两个校验和要手动加上。版本没变而校验和变了，就应停下来查明原因。

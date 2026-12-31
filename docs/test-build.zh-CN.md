@@ -9,17 +9,32 @@
 ```sh
 scripts/web.sh
 scripts/engine.sh
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assembleInternal   # 手动安装用
-PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Google Play 接受的格式
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew assemblePlayInternal   # 手动安装用
+PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundlePlayInternal     # Google Play 接受的格式
 ```
 
-安装包在 `app/build/outputs/apk/internal/app-internal.apk` 和 `app/build/outputs/bundle/internal/app-internal.aab`。
+安装包在 `app/build/outputs/apk/play/internal/app-play-internal.apk` 和 `app/build/outputs/bundle/playInternal/app-play-internal.aab`。
 
 - **没有给出地址时，构建会停止**并说明原因，不会改用 `server.json` 里的地址。
 - **发布版正好相反**：如果电脑上还设着与 `server.json` 不同的地址，构建会停止。
 - 也可以不用环境变量，把 `petalbook.origin=…` 写进仓库之外的 `~/.gradle/gradle.properties`。**地址不能写进本仓库的任何文件**，也不能写进
   合并请求。拿到安装包的人可以从中读出地址。
 - 服务器的证书必须是 Android 本身信任的，域名也要让测试者能访问。App 不信任手动添加的证书机构。
+
+### App 关闭时的通知
+
+这些通知经过 Google 的 Firebase Cloud Messaging，App 需要知道该项目的公开标识。它们在 Google 自己的文件 `google-services.json` 中：Firebase 控制台，项目设置，Android 应用 `app.petalbook.android`。这个文件放在仓库之外，
+构建时说明位置：
+
+```sh
+PETALBOOK_FIREBASE=/path/to/google-services.json ./gradlew …   # 或在 ~/.gradle/gradle.properties 中写 petalbook.firebase=…
+```
+
+- 只使用其中四个值：`mobilesdk_app_id`、`current_key`、`project_id`、`project_number`。它们是公开的，拿到安装包的人都可以读出。**服务账号的密钥文件是另一个文件，只能放在服务器上，绝不能放进 App。**
+- 没有这个文件也能构建，App 会说明关闭时无法收到通知。文件中没有这个 App 时，构建会停止。
+- 测试版和发布版连接不同的服务器，每个服务器通过自己的项目发送：给每个构建使用相应服务器的那一份文件。
+- App 不含 Google Analytics，项目中也不需要开启。
+- 填写 Google Play 的“数据安全”时：App 会有“设备或其他 ID”，用于应用功能，传输时加密，并且只在允许通知之后。
 
 | | 测试版 | 发布版 |
 |---|---|---|
@@ -34,7 +49,7 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Googl
 
 ## Google Play 的内部测试
 
-**目前没有向 Google 提交过任何东西，也没有为此生成密钥。** 这两件事都要由负责人来做。
+上传和签名由负责人来做：步骤和所用的构建见 [release.zh-CN.md](release.zh-CN.md)。
 
 以下要求于 2026-12-24 查自 Google 的官方页面。这些要求经常变化，开始之前请再看一遍。
 
@@ -44,7 +59,7 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Googl
 |---|---|---|
 | [开发者账户](https://support.google.com/googleplay/android-developer/answer/6112435) | 年满 18 岁，一次性付 25 美元，并验证身份。个人账户还要通过 Play Console 的手机 App 证明有一部真实的 Android 手机。[组织账户](https://support.google.com/googleplay/android-developer/answer/13634885)需要邓白氏编码（D-U-N-S），可免费申请 | 需要 |
 | [App 条目](https://support.google.com/googleplay/android-developer/answer/9859152) | 名称、包名、语言、类型选“应用”而不是“游戏”、免费或付费、联系邮箱，并同意 Google 的政策、美国出口法律和 Play 应用签名条款。**包名以后不能修改，也不能再次使用** | 需要 |
-| [由 Google 签名](https://support.google.com/googleplay/android-developer/answer/9842756) | 手机上看到的签名密钥由 Google 生成并保管。负责人自己生成一个上传密钥（RSA，2048 位以上），保存在仓库之外。上传密钥丢失后可以请 Google 更换 | 需要 |
+| [由 Google 签名](https://support.google.com/googleplay/android-developer/answer/9842756) | 手机上看到的签名密钥由 Google 保管。它必须是负责人自己的密钥，在上传第一个包之前通过“更改密钥”交给 Google，因为官网的安装包也用它签名。另外还有一个上传密钥（RSA，2048 位以上），保存在仓库之外。上传密钥丢失后可以请 Google 更换 | 需要 |
 | [测试者的邮箱](https://support.google.com/googleplay/android-developer/answer/9845334) | 测试者 Google 账户的邮箱列表，最多 100 人。由负责人把链接发给他们；在商店里搜索不到这个 App | 需要 |
 | [隐私政策](https://support.google.com/googleplay/android-developer/answer/9859455) | 一个公开的网址，商店条目和 App 里都要有 | 官方页面没有说内部测试可以免除，最好准备好 |
 | [数据安全](https://support.google.com/googleplay/android-developer/answer/10787469) | App 收集哪些数据、用途、传输时是否加密、怎样要求删除 | 只做内部测试时不需要；其他任何轨道都需要 |
@@ -53,10 +68,8 @@ PETALBOOK_ORIGIN=https://notes.example:8443 ./gradlew bundleInternal     # Googl
 
 ### 上传
 
-1. 增大 `app/build.gradle.kts` 里的 `versionCode`：每个数字 Google 只接受一次。
-2. 在 Android Studio 里选“Generate Signed App Bundle”，使用上传密钥，构建类型选 `internal`。**Google Play
-   [不接受](https://developer.android.com/studio/publish/app-signing)用调试密钥签名的包**，而只运行 `bundleInternal` 得到的正是这种包。
-3. 把 AAB 放进“内部测试”轨道，再把链接发给测试者。几分钟后即可安装；首次上传时，临时名称可能会显示最多 48 小时。
+上传的是候选版的包，而不是 `bundlePlayInternal` 得到的包：Google Play [不接受](https://developer.android.com/studio/publish/app-signing)用调试密钥签名的包，而且每个 `versionCode` 只接受一次。
+怎样构建、签名和上传（第一次手动，以后用标签）见 [release.zh-CN.md](release.zh-CN.md)。几分钟后即可安装；首次上传时，临时名称可能会显示最多 48 小时。
 
 `targetSdk` 是 36，符合 Google 自 2026-08-31 起对新 App 的[要求](https://support.google.com/googleplay/android-developer/answer/11926878)。
 

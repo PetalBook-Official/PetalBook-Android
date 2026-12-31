@@ -10,4 +10,5 @@ object Dev {
     fun prepare(@Suppress("UNUSED_PARAMETER") context: Context, then: () -> Unit) = then()
     fun path(@Suppress("UNUSED_PARAMETER") intent: Intent): String? = null
     fun connect(@Suppress("UNUSED_PARAMETER") context: Context, url: URL): URLConnection = url.openConnection()
+    fun addresses(@Suppress("UNUSED_PARAMETER") context: Context): PushAddresses? = null
 }

@@ -14,10 +14,11 @@ class CallTest {
     @Test fun theBarIsRead() {
         assertEquals(Call.Bar(NavBar("home", true, 3, true, null)), read("nav.bar", *bar))
         assertEquals(Call.Bar(NavBar("home", true, 3, true, false)), read("nav.bar", *bar, "room" to false))
+        assertEquals(Call.Bar(NavBar("home", true, 3, true, null, true)), read("nav.bar", *bar, "updateReady" to true))
     }
 
     @Test fun aBarThatIsNotRightIsRefused() {
-        for (wrong in listOf("active" to "calendar", "active" to null, "visible" to 1, "visible" to "true", "unread" to -1, "unread" to 1.5, "unread" to "3", "unread" to true, "canCreate" to null, "room" to 0, "room" to "false")) {
+        for (wrong in listOf("active" to "calendar", "active" to null, "visible" to 1, "visible" to "true", "unread" to -1, "unread" to 1.5, "unread" to "3", "unread" to true, "canCreate" to null, "room" to 0, "room" to "false", "updateReady" to 1)) {
             assertEquals("denied", refused("nav.bar", *bar, wrong))
         }
     }
@@ -197,13 +198,36 @@ class CallTest {
         assertEquals(Call.SignOut(false, Engine.Changes.SEND), Call.read("account.signOut", mapOf("keep" to false, "changes" to "send"), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.DISCARD), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard"), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.EXPORT), Call.read("account.signOut", mapOf("keep" to false, "changes" to "export"), emptySet()))
+        assertEquals(Call.SignOut(false, Engine.Changes.LEAVE), Call.read("account.signOut", mapOf("keep" to false, "changes" to "leave"), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.EVERYTHING), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard", "everything" to true), emptySet()))
         assertEquals(Call.SignOut(false, Engine.Changes.DISCARD), Call.read("account.signOut", mapOf("keep" to false, "changes" to "discard", "everything" to false), emptySet()))
         // Beside `discard` alone, and it has no word of its own.
-        for (wrong in listOf(mapOf("everything" to true), mapOf("changes" to "send", "everything" to true), mapOf("changes" to "export", "everything" to true), mapOf("changes" to "discard", "everything" to 1), mapOf("changes" to "everything")))
+        for (wrong in listOf(mapOf("everything" to true), mapOf("changes" to "send", "everything" to true), mapOf("changes" to "export", "everything" to true), mapOf("changes" to "leave", "everything" to true), mapOf("changes" to "discard", "everything" to 1), mapOf("changes" to "everything")))
             assertEquals("$wrong", "denied", (runCatching { Call.read("account.signOut", wrong, emptySet()) }.exceptionOrNull() as? Refusal)?.code)
         // Never taken for one that may lose them.
         for (wrong in listOf("Discard", "", 1)) assertEquals("denied", (runCatching { Call.read("account.signOut", mapOf("changes" to wrong), emptySet()) }.exceptionOrNull() as? Refusal)?.code)
+    }
+
+    /** The page gives no address, and one that it gives is not looked at. */
+    @Test fun theStoreIsOpenedFromEveryPlace() {
+        assertEquals(Call.OpenStore, Call.read("update.store", emptyMap(), emptySet()))
+        assertEquals(Call.OpenStore, Call.read("update.store", mapOf("url" to "https://b.test/app.apk", "min" to "9.9.9"), emptySet()))
+        for (place in Place.entries) for (hasEngine in listOf(true, false)) assertTrue("update.store" in Call.listed(place, hasBar = false, hasEngine, hasPlaces = hasEngine))
+    }
+
+    @Test fun onlyAnAppThatUpdatesItselfHasTheCallsForIt() {
+        val own = listOf("update.state", "update.check", "update.download", "update.restart")
+        for (place in Place.entries) {
+            fun calls(hasStore: Boolean, hasUpdate: Boolean) = Call.listed(place, hasBar = true, hasEngine = false, hasPlaces = false, hasStore = hasStore, hasUpdate = hasUpdate).filter { it.startsWith("update.") }
+            assertEquals("from a store", listOf("update.store"), calls(hasStore = true, hasUpdate = false))
+            assertEquals("from the website", (own + "update.store").toSet(), calls(hasStore = false, hasUpdate = true).toSet())
+            assertEquals("without an address for updates", emptyList<String>(), calls(hasStore = false, hasUpdate = false))
+            assertTrue("update.changed" in Call.listedEvents(place, hasEngine = false, hasPlaces = false, hasUpdate = true))
+            assertTrue("update.changed" !in Call.listedEvents(place, hasEngine = false, hasPlaces = false))
+        }
+        // What is not listed is unknown, and not wrong.
+        assertTrue(own.all(Call::isOfContract))
+        assertEquals(listOf(Call.UpdateState, Call.UpdateCheck, Call.UpdateDownload, Call.UpdateRestart), own.map { Call.read(it, mapOf("url" to "https://b.test"), emptySet()) })
     }
 
     @Test fun whatThePageWrites() {
@@ -243,14 +267,13 @@ class CallTest {
         fun all(place: Place) = Call.listed(place, hasBar = true, hasEngine = true, hasPlaces = true) + Call.listedEvents(place, hasEngine = true, hasPlaces = true)
         val gone = all(Place.ACCOUNT) - all(Place.LOCAL).toSet()
         assertEquals(listOf("account.signIn", "account.renew", "account.reauthenticate", "account.signOut", "account.signOut.keep", "signin.external", "signin.finish", "unsent.changed",
-            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.signOut.everything", "account.changed", "copies.changed"), gone)
+            "copies.list", "copies.set", "copies.export", "account.signOut.export", "account.signOut.everything", "account.signOut.leave", "push.state", "push.enable", "notices.keep", "account.changed", "copies.changed", "notices.changed"), gone)
         assertEquals(emptyList<String>(), all(Place.LOCAL) - all(Place.ACCOUNT).toSet())
         for (name in listOf("engine.request", "places.list", "places.open", "nav.bar", "downloads.state", "reminders.set", "reminders.settings", "nav.open")) assertTrue(name, name in all(Place.LOCAL))
     }
 
     @Test fun withoutTheEngineOrAStorageOfItsOwnThereIsNoOtherPlace() {
-        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") || it.startsWith("reminders.") } +
-            Call.listedEvents(Place.ACCOUNT, hasEngine, hasPlaces = false).filter { it == "nav.open" })
+        for (hasEngine in listOf(true, false)) assertEquals(emptyList<String>(), Call.listed(Place.ACCOUNT, hasBar = true, hasEngine, hasPlaces = false).filter { it.startsWith("places.") || it.startsWith("reminders.") })
     }
 
     private fun of(name: String, vararg payload: Pair<String, Any?>) = try { Call.read(name, mapOf(*payload), emptySet()) } catch (e: Refusal) { e.code }
@@ -280,5 +303,22 @@ class CallTest {
         fun write(method: String, path: String) = try { (Call.read("engine.request", mapOf("method" to method, "path" to path, "size" to 0), emptySet()) as Call.Writes).path } catch (e: Refusal) { e.code }
         assertEquals("/device/local/api/handover/u1", write("PUT", "/device/local/api/handover/u1"))
         for ((method, path) in listOf("DELETE" to "/device/local/api/handover/u1", "PUT" to "/device/local/api/spaces/s", "POST" to "/device/local/api/spaces")) assertEquals("denied", write(method, path))
+    }
+
+    @Test fun theNoticesOfTheAccountAreAskedForInItsPlaceAlone() {
+        val calls = listOf("push.state", "push.enable", "notices.keep")
+        for (has in listOf(true, false)) {
+            assertTrue(Call.listed(Place.ACCOUNT, hasBar = has, hasEngine = has, hasPlaces = has).containsAll(calls))
+            assertEquals(1, Call.listedEvents(Place.ACCOUNT, has, has).count { it == "nav.open" })
+            assertTrue("notices.changed" in Call.listedEvents(Place.ACCOUNT, has, has))
+            assertEquals(emptyList<String>(), Call.listed(Place.LOCAL, hasBar = has, hasEngine = has, hasPlaces = has).filter { it in calls } + Call.listedEvents(Place.LOCAL, has, has).filter { it == "notices.changed" })
+        }
+        assertEquals(Call.PushState, of("push.state"))
+        assertEquals(Call.EnablePush, of("push.enable"))
+        assertEquals(Call.KeepNotices(setOf("a", "announcement:7")), of("notices.keep", "unread" to listOf("a", "announcement:7", "a")))
+        assertEquals(Call.KeepNotices(emptySet()), of("notices.keep", "unread" to emptyList<Any>()))
+        for (wrong in listOf(of("notices.keep"), of("notices.keep", "unread" to "a"), of("notices.keep", "unread" to listOf(1)), of("notices.keep", "unread" to List(1001) { "$it" }))) assertEquals("denied", wrong)
+        assertEquals(Call.SetReminders(emptyList(), false, "2027-01-15T08:00:00.123Z"), of("reminders.set", "items" to emptyList<Any>(), "asOf" to "2027-01-15T08:00:00.123Z"))
+        for (wrong in listOf("", "yesterday", "2027-02-30T08:00:00Z", 5)) assertEquals("denied", of("reminders.set", "items" to emptyList<Any>(), "asOf" to wrong))
     }
 }

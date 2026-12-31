@@ -93,6 +93,8 @@ class EngineKeeperTest {
 
     private fun forgets(person: String, changes: Engine.Changes?) {
         ways += "$changes"
+        // Whatever is asked, and whoever has agreed to it.
+        if (person in damaged && isNewer) throw Engine.Fault("newer")
         if (person in damaged && changes != Engine.Changes.EVERYTHING) throw Engine.Fault("unsent")
         val isGivenUp = changes in setOf(Engine.Changes.DISCARD, Engine.Changes.EXPORT, Engine.Changes.EVERYTHING)
         if ((disk[person] ?: 0) > 0 && (!isGivenUp || person in unseen)) throw Engine.Fault("unsent")
@@ -239,16 +241,86 @@ class EngineKeeperTest {
         assertEquals(2, disk["ann"])
     }
 
-    @Test fun `whoever gave up what a newer version made, and stays signed in after all, has an engine again`() {
+    /** What a newer version of the app made for `ann`, with changes that are nowhere else. */
+    private fun madeByNewer() {
         disk["ann"] = 2
         damaged += "ann"
         isNewer = true
         signIn("ann")
-        keeper.leave(Engine.Changes.EVERYTHING)
-        assertNull(disk["ann"])
-        damaged -= "ann"
+        ways.clear()
+    }
+
+    @Test fun `no way to sign out deletes what a newer version made, and each says why`() {
+        madeByNewer()
+        for (changes in listOf(null, Engine.Changes.SEND, Engine.Changes.EXPORT, Engine.Changes.DISCARD, Engine.Changes.EVERYTHING)) {
+            ways.clear()
+            assertEquals("$changes", "newer", leaves(changes))
+            assertEquals("asked once: $changes", 1, ways.size)
+            assertEquals(2, disk["ann"])
+            assertEquals(setOf("ann") to emptySet<String>(), kept.persons to kept.givenUp)
+        }
+        assertEquals("not opened again", listOf("ann"), tries)
+    }
+
+    /** One unsent change that a newer version wrote, in an account that opens. */
+    @Test fun `an engine that is open says it too, and stays`() {
+        signIn("ann")
+        disk["ann"] = 1
+        engines.last().all = listOf(Engine.Space("i", "A", "ok", 1))
+        damaged += "ann"
+        isNewer = true
+        for (changes in listOf(null, Engine.Changes.SEND, Engine.Changes.EXPORT, Engine.Changes.DISCARD, Engine.Changes.EVERYTHING)) {
+            assertEquals("$changes", "newer", leaves(changes))
+            assertEquals("ann /device/api/x", reads())
+        }
+        assertEquals(1, disk["ann"])
+        assertEquals(1, engines.size)
+        assertEquals(emptySet<String>(), kept.givenUp)
+    }
+
+    @Test fun `leaving it on the device asks the engine nothing, and it is there again after the update`() {
+        madeByNewer()
+        assertEquals("ok", leaves(Engine.Changes.LEAVE))
+        nobody()
         keeper.left()
+        signIn("bob")
+        // Neither the end of the sign-in nor the next person takes it away.
+        assertEquals(listOf<String>() to 2, ways to disk["ann"])
+        assertEquals(setOf("bob") to emptySet<String>(), kept.persons to kept.givenUp)
+        damaged -= "ann"
+        isNewer = false
+        // The updated app is another process.
+        engines.last().isClosed = true
+        keeper = start()
+        signIn("ann")
         assertEquals("ann /device/api/x", reads())
+        assertEquals(2, disk["ann"])
+    }
+
+    @Test fun `leaving it closes an engine that is open`() {
+        signIn("ann")
+        disk["ann"] = 1
+        assertEquals("ok", leaves(Engine.Changes.LEAVE))
+        assertTrue(engines.last().isClosed)
+        nobody()
+        keeper.left()
+        assertEquals(emptyList<String>() to 1, ways to disk["ann"])
+        assertEquals(emptySet<String>(), kept.persons)
+    }
+
+    /** Given up in an earlier start, before the newer version was there. */
+    @Test fun `what was still to be deleted is not, once a newer version has made it`() {
+        disk["ann"] = 2
+        damaged += "ann"
+        isNewer = true
+        kept.persons = setOf("ann")
+        kept.givenUp = setOf("ann")
+        nobody()
+        assertEquals(listOf("DISCARD"), ways)
+        assertEquals(emptySet<String>() to emptySet<String>(), kept.persons to kept.givenUp)
+        nobody()
+        assertEquals(1, ways.size)
+        assertEquals(2, disk["ann"])
     }
 
     @Test fun `an engine that does not open for another reason is no newer version`() {

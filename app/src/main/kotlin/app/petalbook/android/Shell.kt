@@ -45,6 +45,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     }
     private val bridge = Bridge(activity, origin, entries, place, GoEngine.isHere, Places.areThere, { signIn?.carries == true }, ::write, ::answer)
     private val downloads = Downloads.of(activity)
+    /** Null: this build does not update itself. */
+    private val update = AppUpdates.of(activity)
     private var sheet: DownloadsSheet? = null
     private var saidDownloads: DownloadsState? = null
     private val choosing = Choosing(activity) { look }
@@ -67,6 +69,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private val page: WebPage = WebPage(activity, origin, bridge, place, signIn, local, ::openOutside, ::show, ::pageFailed, ::waits, ::sayUnsupported, choosing, { save(it, null) }, { if (signIn != null) forgetting.isAt(it) }, ::signedOut, Ticker(root)::after) { retry.pictured() }
     /** Of both places. Null: as [local]. */
     private val reminders = if (local == null) null else SystemNotices.reminders(activity)
+    /** The account's notices, of whichever place the window is. */
+    private val pushes = SystemPush.of(activity)
+    private val hearsNotices = { main { bridge.send("notices.changed", emptyMap()) } }
+    private val firstAsk = FirstAsk(::isAskDue, ::isUncovered, { wait, then -> Ticker(root).after(wait, then) }) { ask {} }
     private val pageClears = WebViewVersion.tellsBars(WebViewVersion.installed?.versionName)
 
     /** Keeps free around the web view what that cannot keep free itself. */
@@ -251,6 +257,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             choosing.pageGone()
         }
         questionGone()
+        if (pushes.front === hearsNotices) pushes.front = null
         if (arrivals.added === arrived) arrivals.added = {}
         signIn?.close()
         behind?.close()
@@ -262,6 +269,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     fun inFront(isInFront: Boolean) {
         this.isInFront = isInFront
         signIn?.inFront(isInFront)
+        firstAsk.changed()
         offerLeft()
         sayNewer()
     }
@@ -291,7 +299,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     /** While it is there, or the files are being saved. */
     private var left: Card? = null
 
-    /** What is on this device was made by a newer version of the app: of the account only to its own page, and of the pages of this device to both. */
+    /** What is on this device was made by a newer version of the app, and no page says so: of the account only over its own page, and of the pages of this device over both. */
     private val newer get() = listOfNotNull(signIn?.keeper?.newer, local?.newer)
     private val heardNewer = { main(::sayNewer) }
     private var saidNewer: Card? = null
@@ -333,6 +341,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         }
         // Android may have lost the alarm, as when the app was stopped by hand, or notices be allowed now.
         if (seen) reminders?.look()
+        // What the server says while the account's page is in front that shows. The pages of this device cannot, and there the system does.
+        if (seen && signIn != null) pushes.front = hearsNotices else if (pushes.front === hearsNotices) pushes.front = null
         if (seen) unsaid?.let { one -> if (downloads.list.any { it.id == one.id && !it.isSeen }) downloadEnded(one) }
         if (seen) unsaid = null
         if (seen) {
@@ -438,6 +448,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     fun startChanged() {
         paint(activity, look, start)
         if (start?.isUp == true) return
+        firstAsk.changed()
         camera.shootLater()
         offerLeft()
         sayNewer()
@@ -481,6 +492,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** Also of a sign-out that the page made itself, or that an earlier start was ended in. */
     private fun signedOut() {
+        firstAsk.left()
         outgoing.clear()
         reminders?.clear(Place.ACCOUNT)
         forgetting.signedOut()
@@ -513,6 +525,12 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     private fun sayLate() { root.post { if (isSeen) message.show(R.string.sign_in_late, "", android.R.string.ok, look) {} } }
 
     private fun openOutside(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+
+    /** `update.store`: by the app's own name, and by nothing that a page or a server says. In the store's app, or on its pages where that is missing or off. */
+    private fun openStore() {
+        val of = "details?id=${activity.packageName}"
+        if (!start(Intent(Intent.ACTION_VIEW, Uri.parse("market://$of")).setPackage(STORE)) && !start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/$of")))) throw Refusal.failed()
+    }
 
     /** False: there is no app for it, or one that does not let itself be opened from here. */
     private fun start(intent: Intent) = try {
@@ -687,7 +705,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     }
 
     /** `places.open`: the pages of this device have to open before the window leaves the account's. */
-    private fun open(call: Call.OpenPlace): Any? {
+    private fun open(call: Call.OpenPlace, ofNotice: Boolean = false): Any? {
         if (call.place == place) return null
         // What a sign-out has still to take away goes with the page that is there.
         if (!isSeen || isGoing || page.isClearing) throw Refusal.failed()
@@ -704,8 +722,10 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
                 goes(call.place, call.path)
             }) {
                 isGoing = false
-                later.refuse(Refusal.failed())
-                sayNewer()
+                val isNewer = (it as? Engine.Fault)?.word == Newer.WORD
+                // The page has the words for it, but it has not asked for a notice that was tapped.
+                if (isNewer && ofNotice) local.newer.found()
+                later.refuse(if (isNewer) Refusal.newer() else Refusal.failed())
             }
         } } ?: throw Refusal.unsupported()
         return later
@@ -723,7 +743,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         if (page.isClearing) throw Refusal.denied()
         val later = Bridge.Later()
         // Nobody can answer a question that they do not see.
-        reminders.set(place, call.items, if (call.asks && isSeen) ::ask else null) { result -> main {
+        reminders.set(place, call.items, call.asOf, if (call.asks && isSeen) ::ask else null) { result -> main {
             result.fold({ later.answer(mapOf("notices" to it.notices.name.lowercase(), "exact" to it.isExact)) }, { later.refuse(it as? Refusal ?: Refusal.failed()) })
         } }
         return later
@@ -731,15 +751,51 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     private fun ask(gone: () -> Unit) = activity.runOnUiThread {
         if (isClosed || !isSeen || Build.VERSION.SDK_INT < 33) return@runOnUiThread gone()
-        asks = gone
+        asks += gone
+        // The one question stands already, for whichever of the two asked first.
+        if (asks.size > 1) return@runOnUiThread
+        SystemNotices(activity).asks()
         activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), SystemNotices.QUESTION)
     }
 
-    /** The system's question about notices stands. */
-    private var asks: (() -> Unit)? = null
+    /** Android 13 has the question. It is of no use where the build keeps no reminders and no notice of the account can come. */
+    private fun isAskDue() = Build.VERSION.SDK_INT >= 33 && (reminders != null || pushes.isPossible) &&
+        SystemNotices(activity).run { !isAsked && ofApp() == Standing.UNASKED }
+
+    /** Nothing lies over the page: a dialog of the app's or of the system's takes the window's focus. */
+    private fun isUncovered() = isSeen && isInFront && !isClosed && !isGoing && !page.isClearing && start?.isUp != true && !hasLayer && !notices.isThere && activity.hasWindowFocus()
+
+    /** The window has the focus, or no longer. */
+    fun focused() = firstAsk.changed()
+
+    /** Who waits for the system's question about notices, which stands. */
+    private var asks = emptyList<() -> Unit>()
     fun questionGone() {
-        asks?.invoke()
-        asks = null
+        val waiting = asks
+        asks = emptyList()
+        waiting.forEach { it() }
+        // Allowed for a reminder it is allowed for the account's notices too.
+        if (waiting.isNotEmpty()) pushes.look()
+    }
+
+    /** `push.enable` */
+    private fun enablePush(): Bridge.Later {
+        if (signIn == null) throw Refusal.unsupported()
+        if (!isSeen || page.isClearing) throw Refusal.denied()
+        val later = Bridge.Later()
+        var isSaid = false
+        val says = {
+            if (!isSaid) later.answer(mapOf("state" to pushes.state()))
+            isSaid = true
+        }
+        if (!pushes.isPossible) return later.also { says() }
+        val goesOn = {
+            // The server may take its time. What it says later the page hears with the next `push.state`.
+            root.postDelayed({ main(says) }, ENABLES)
+            pushes.enable { main(says) }
+        }
+        if (SystemNotices(activity).ofApp() == Standing.UNASKED) ask(goesOn) else goesOn()
+        return later
     }
 
     /** The page has said that it has something to show, and so listens. */
@@ -747,13 +803,20 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
 
     /** A notice was tapped: its to-do's place, at its page. A page that is up goes there by itself. */
     fun follow(to: Place, path: String) {
-        if (to != place) try { open(Call.OpenPlace(to, path)) } catch (_: Refusal) {}
+        if (to != place) try { open(Call.OpenPlace(to, path), ofNotice = true) } catch (_: Refusal) {}
         else if (page.isClearing) return
         else if (isThere && page.view != null) bridge.send("nav.open", mapOf("path" to path))
         else page.open(null, path)
     }
 
     private fun account() = signIn ?: throw Refusal.unsupported()
+    private fun updater() = update ?: throw Refusal.unsupported()
+
+    fun updateChanged() { update?.let { bridge.send("update.changed", it.state) } }
+    fun sayUpdate(words: Int, name: String, action: Int, act: () -> Unit) { if (isSeen) message.show(words, name, action, look, act) }
+
+    /** Where the page is, for the version that comes next. */
+    val path get() = page.path
 
     private fun answer(call: Call): Any? {
         when (call) {
@@ -763,12 +826,22 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             ).toMap()
             Call.Starts -> {
                 documentStarts()
+                firstAsk.left()
                 signIn?.documentStarts()
                 desk.documentStarts()
                 lookForDeskKeyboard()
                 if (overPage > 0) bridge.send("keyboard", said(KeyboardMove(overPage)))
                 return lay(BarMove.AT_ONCE, tell = false)
             }
+            Call.OpenStore -> if (!isSeen || page.isClearing) throw Refusal.denied() else update?.lead(activity) ?: openStore()
+            Call.UpdateState -> return updater().state
+            Call.UpdateCheck -> return Bridge.Later().also { later -> updater().run { check { main { later.answer(state) } } } }
+            Call.UpdateDownload -> return updater().run {
+                download()
+                state
+            }
+            // It takes the page's place at once, so nothing may lie between the press and it.
+            Call.UpdateRestart -> if (!isSeen || !isInFront || page.isClearing || !updater().restart(activity)) throw Refusal.denied()
             Call.AskDownloads -> return DownloadsState.of(downloads.list).also { saidDownloads = it }.toMap()
             Call.ShowDownloads -> if (isSeen) showDownloads() else throw Refusal.denied()
             is Call.ShareOpen -> return share(call)
@@ -809,6 +882,17 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             Call.ListPlaces -> return places()
             is Call.OpenPlace -> return open(call)
             is Call.SetReminders -> return remind(call)
+            Call.PushState -> {
+                account()
+                return mapOf("state" to pushes.state())
+            }
+            Call.EnablePush -> return enablePush()
+            is Call.KeepNotices -> {
+                account()
+                pushes.keep(call.unread)
+                // Only the page of somebody signed in says what is unread.
+                firstAsk.signedIn()
+            }
             is Call.ReminderSettings -> {
                 if (!isSeen) throw Refusal.denied()
                 if (!start(SystemNotices.settings(activity, call.ofTimes) ?: throw Refusal.denied())) throw Refusal.failed()
@@ -826,6 +910,7 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
             }
             is Call.Layers -> {
                 hasLayer = call.open
+                firstAsk.changed()
                 barWish.layer(call.open)
                 if (!hasLayer) camera.layerGoes()
             }
@@ -910,8 +995,9 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         message.hide()
         sheet?.close(atOnce = true)
         if (notices.shown != null) sayFailed(retry::redrawn)
-        // The channel of the notices gets its new name.
+        // The channels of the notices get their new names.
         reminders?.look()
+        pushes.look()
     }
 
     // ---- Light and dark, and the colors of the palette
@@ -1010,6 +1096,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
     companion object {
         /** Also over a window that is made anew. */
         private var lastBack = 0
+        /** The app of the store. No other gets to say that it is one. */
+        private const val STORE = "com.android.vending"
         /** In what the system keeps of the window. */
         private fun key(place: Place) = if (place == Place.LOCAL) "page-local" else "page"
         /** Takes over what [from] has of the pages, of both places. */
@@ -1019,6 +1107,8 @@ class Shell(private val activity: Activity, private val root: FrameLayout, val p
         private val asking = Executors.newSingleThreadExecutor()
         /** The web's bar over the keyboard, in dp. */
         private const val EDITING = 56
+        /** So long the page waits for the server that is to take the address. */
+        private const val ENABLES = 10_000L
         private const val PICTURES = 4
         /** In dp. */
         private const val WAIT_MARK = 32

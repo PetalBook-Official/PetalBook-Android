@@ -9,15 +9,16 @@
 
 ## 构建
 
-用 Gradle 9.9.4 和 JDK 21，在 Linux 上运行 `./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`，测试版运行 `lintInternal assembleInternal bundleInternal`：
+用 Gradle 9.9.4 和 JDK 21，在 Linux 上运行 `./gradlew testPlayDebugUnitTest testSiteDebugUnitTest lintPlayDebug lintSiteDebug lintPlayRelease lintSiteRelease assembleDebug bundlePlayRelease checkSiteReleaseUpdater`，测试版运行 `lintPlayInternal assemblePlayInternal bundlePlayInternal`：
 
 | 内容 | 结果 |
 |---|---|
-| 单元测试 | 664 个，全部通过；另有页面脚本的 34 个（`node --test tools/unit/*.test.mjs`） |
+| 单元测试 | 给 Google Play 的构建 718 个，官网的构建 756 个，全部通过；另有脚本的 36 个（`node --test tools/unit/*.test.mjs`） |
 | lint，调试版、发布版和测试版 | 没有发现问题。有几处在原位注明理由后略过：从不由布局文件创建的视图、事先已确认功能可用的调用、按名称读取的资源、网页视图中的脚本、Android 13 之前的返回、名称图形的长路径、正式版没有的权限。另有三项只提示“有更新的版本”的检查是关闭的 |
-| 调试版安装包 | 59.9 MB（59,887,998 字节），其中 50 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
-| 发布版 AAB | 5.9 MB（5,911,298 字节），未签名；里面没有引擎，也没有测试服务器的任何内容 |
-| 测试版 | 手动安装的 32.4 MB，bundle 为 15.3 MB，含 arm64 的引擎 |
+| 调试版安装包 | 68.3 MB（68,259,991 字节），其中 52 MB 是两种架构的引擎，未压缩存放；用 Gradle 为本机生成的调试密钥签名 |
+| 发布版 AAB | 7.9 MB（7,909,621 字节），未签名，其中 1.7 MB 是[通知](#账户的通知)中 Google 的部分；里面没有引擎，也没有测试服务器的任何内容 |
+| 官网的发布版（APK），用虚构的地址 | 9.0 MB，未签名 |
+| 测试版 | 手动安装的 38.4 MB，bundle 为 17.7 MB，含 arm64 的引擎 |
 | wrapper | 它和 Gradle 的 SHA-256 都与 gradle.org 公布的一致 |
 | 清单里 `webkit-1.18.0.aar` 的校验和改错；清单里缺少 `junit`；Gradle 的校验和改错 | 每次构建都停止，并指出是哪个文件 |
 
@@ -532,6 +533,37 @@ Android 17，WebView 149，触摸由脚本发出。
 | 提示、列表或菜单还在时退出登录 | 只有单元测试（`OfPersonTest`、`MotionUseTest`）；在设备上**未测试** |
 | 真实手机 | **未测试** |
 
+## App 自行更新
+
+`tools/checks/updates.mjs`，在模拟器上，用 `site` 的调试版（`versionCode` 为 2、3、4）、本机上的列表和专门生成的密钥（见 [updates.zh-CN.md](updates.zh-CN.md)），以及 Core 的示例数据。Core 目前只在电脑上显示更新，所以查看页面时用的是去掉了这个条件的 Core 副本。
+
+| 试过的内容 | Android 17，WebView 149 | Android 11，WebView 147 |
+|---|---|---|
+| 发现、下载新版本并就绪；重启；给予 Android 的权限；安装 | 不再询问。几秒内 App 自动回到原来的页面 | 给予权限时 Android 结束 App；窗口恢复后，Android 再询问一次。按“安装”后停在**主屏幕**：Android 11 不允许 App 自己打开。手动打开后回到原来的页面 |
+| 再下一个版本 | 完全没有询问 | 没有试 |
+| 断开服务器，在重启前一刻写入文字 | 文字还在，等待发送；登录也还在 | 相同 |
+| 在权限说明处返回；在 Android 询问时按“取消” | 回到原来的页面，文字还在，新版本仍然就绪 | 相同 |
+| 下载到 63 MB 中的 20 MB 时结束 App（`kill -9`） | 下次检查时从那里继续（`Range`） | |
+| 安装包改动一个字节，列表写的就是改动后的包 | Android 无法读取它：拒绝、删除，不再下载 | |
+| 列表签名正确，但安装包由别人签名 | 拒绝、删除，不再下载 | |
+| 列表改动一个字母 | 拒绝，不下载任何内容 | |
+| 已就绪的安装包在磁盘上被改动 | 提示更新未通过验证，未安装 | |
+| 按流量计费的网络 | 只提示，不下载。之后 `update.store` 会下载并提供“安装” | |
+
+之后又用 Core `f39329ea` 试过，没有改动，它在手机上也显示更新。模拟器很慢：Android 17 大约 10 秒后才拿到安装包。
+
+| 试过的内容 | Android 17，WebView 149 | Android 11，WebView 147 |
+|---|---|---|
+| 输入文字，重启，0 至 9 秒后按返回（`back=<毫秒>`） | 0、0.2、0.5、0.9、1.3、1.7、2.2、3、4.5、5.5、6、7 秒：回到页面。14 秒后仍是同一个进程，文字还在，新版本仍然就绪。6.5、7.5、8.5 秒：已安装，返回键不起作用 | 0、0.5、1.5、2.5、4、6、9 秒：回到页面，结果相同 |
+| 安装过程中回到主屏幕（`home=<毫秒>`） | App 在后台时完成安装，没有询问 | 主屏幕上不出现任何内容。从最近使用的 App 返回时出现 Android 的询问；点按 App 图标（`,icon`）则回到页面，新版本仍然就绪 |
+| 有新版本就绪时“我”旁边的圆点，浅色和深色 | 在“我”和其他页面都有；TalkBack 读作 “Me, a new version is ready” | 相同 |
+
+只在单元测试中检查过：没有签名的列表、桌面版或另一个通道的列表、编号较小或过大的列表、重定向、比列表所写更长或更短的安装包、磁盘已满、网络中途变为计费、三次安装失败。
+
+构建：在给 Google Play 的 manifest 中加入更新程序的一项权限，构建就停止。官网的发布版没有地址时停止，它的 bundle 总是停止；试用地址不是本机或不是 https 时，所有构建都停止。
+
+**没有测试：** 真实手机；Android 12 至 16；真实的服务器和密钥；安装并更新 `site` 的发布版；Google Play Protect 对安装包的判断；先有 Google Play 的 App 再安装这个包的手机；真正写满的磁盘；重启时仍在进行的下载；屏幕上的中文说明；签名前对真实 attestation 的检查（`gh` 用的是替代程序）。
+
 ## 引擎
 
 使用 Core `66072cdc`、Gradle 构建的调试版，以及带虚构数据的 PetalBook 服务器：60 个页面，其中一个在引擎的回答中为 560 KB，另有一个 700,000 字节的附件。
@@ -604,20 +636,23 @@ Android 17（API 37.2），WebView 149；标有 * 的各行也在 Android 11、W
 
 ### 更新 App
 
-先安装 `490c1c9` 的调试包（Core `1fb3f5d6`），再覆盖安装使用 Core `4dae2b3a`（`core.json` 中的提交）的调试包。Android 17（API 37.2）、WebView 149，在一台繁忙电脑的模拟器上，使用 PetalBook 自己的服务器和虚构的数据。脚本是 `tools/checks/upgrade.mjs`；写入和调用都在页面中按名称进行。更新版本的情况，是手动把两个 `local.db` 中的版本号加一。
+先安装 `490c1c9` 的调试包（Core `1fb3f5d6`），再覆盖安装使用 Core `4dae2b3a` 的调试包。Android 17（API 37.2）、WebView 149，在一台繁忙电脑的模拟器上，使用 PetalBook 自己的服务器和虚构的数据。更新版本的几行使用 Core `f42bf472`，即 `core.json` 中的提交。脚本是 `tools/checks/upgrade.mjs`；写入和调用都在页面中按名称进行。更新版本的情况，是手动把两个 `local.db` 中的版本号加一。
 
 | 内容 | 结果 |
 |---|---|
 | 没有网络时新建三页、修改一页，并在此设备上写两页；仍然没有网络，用新包覆盖安装 | 两个位置的 `local.db` 都从 6 转换为 7。六页的文字都在，四处更改未发送 |
 | 恢复网络 | 四处更改连同文字都在服务器上，没有未发送的内容 |
 | 更新版本的文件，其中有未发送的内容：启动 App | 首页上方出现说明。关闭后，从主屏幕回到 App 时不再出现。登录的人仍然登录，服务器的页面都在 |
-| 接着用 `places.open` 打开此设备上的页面 | `failed`，出现说明，页面不变 |
+| 接着用 `places.open` 打开此设备上的页面 | `newer`，页面不变。App 自己不出现说明，由页面说明 |
 | 上次显示的是此设备上的页面时启动 | 进入账户的位置并出现说明，以后也记为这个位置 |
-| `account.signOut`，不带 `changes`、带 `send`、带 `discard` | 每次都是 `unsent` |
+| `account.signOut`，不带 `changes`、带 `send`、`export`、`discard`，以及带 `discard` 和 `everything: true` | 每次都是 `newer`，登录的人仍然登录 |
+| 接着带 `changes: 'leave'` | 登录结束，所有文件都保留 |
 | 以上每一行之后，两个位置的文件的校验和 | 字节都相同。只少了数据库旁边一个 0 字节的空日志 |
-| 把版本号改回去，相当于更新了 App | 内容都在，未发送的都发出了 |
+| 把版本号改回去，相当于更新了 App | 内容都在。重新登录后，未发送的都发出，只发送一次 |
 
-**没有测试：** 带 `everything: true` 退出登录、在登录提供方登录期间窗口被重新创建、真实手机、Android 11、屏幕上的中文说明、Core 自己带有更高版本的包、更新时磁盘已满，以及转换过程中 App 被结束。
+在同一个模拟器上调用 `update.store`（那里的商店只是一个空壳）：浏览器出现，用来打开 Google Play 的页面。
+
+**没有测试：** 有可用商店时的 `update.store`、服务器返回的 426（只在单元测试中）、在登录提供方登录期间窗口被重新创建、真实手机、Android 11、屏幕上的中文说明、Core 自己带有更高版本的包、更新时磁盘已满，以及转换过程中 App 被结束。
 
 ### 不使用账户
 
@@ -652,7 +687,7 @@ Android 17（API 37.2），WebView 149，在模拟器上，电脑当时较忙；
 | 内容 | 结果 |
 |---|---|
 | 从未允许通知，列表不带 `ask` | 没有询问，回答 `unasked` |
-| 带 `ask` | 出现 Android 的询问。按返回关掉：`unasked`，下次带 `ask` 时再次出现；“不允许”：`off`，之后不再出现；“允许”：`on` |
+| 带 `ask` | 出现 Android 的询问。按返回关掉：`unasked`，带 `ask` 也不再出现；“不允许”：`off`，之后不再出现；“允许”：`on` |
 | 在 Android 的页面中允许“闹钟和提醒”，手机未休眠 | `exact`，到点后 0.2 秒出现。Android 11 一开始就是这样，对应的 `reminders.settings` 为 `denied` |
 | 没有允许 | 设置两个闹钟；20 秒后的提醒在 40 秒内出现。手机休眠时（强制进入 Doze），30 秒后的提醒晚了 23 秒；有权限时晚 0.03 秒 |
 | 等待期间收回权限 | Android 结束 App 并删除准时闹钟；提前 40 秒设置的提醒由第二个闹钟带来，晚了 30 秒。再次允许后不用打开 App 就恢复准时 |
@@ -666,9 +701,42 @@ Android 17（API 37.2），WebView 149，在模拟器上，电脑当时较忙；
 | `account.signOut` | 账户的列表、通知和闹钟都删除，此设备的都还在。试用时没有人登录 |
 | 有提醒到期之后才再次允许通知 | 这些不再出现，之后的会出现 |
 | 改变手机语言，不打开 App | 通知类别的名称随之改变 |
-| 隐藏私密内容的锁定屏幕 | 只显示“提醒”，没有标题 |
+| 隐藏私密内容的锁定屏幕 | 只显示公开的文字，没有标题。当时是“提醒”，现在是“待办提醒” |
 
 **没有试过**：真实手机，以及各厂商的省电功能；整夜休眠；Android 12 到 16；同时超过两条提醒。
+
+### 账户的通知
+
+`tools/checks/push.mjs`，Android 17（API 37.2），界面和引擎为 Core `928e9857`，使用带虚构数据的 PetalBook 自己的服务器，没有使用 Google：调试版带有虚构的地址，由服务器前面的代理回答 `/api/app/push` 并记录收到的内容，消息在电脑上用 App 发来的密钥加密。
+最后三行使用其他安装包，见各行说明。
+
+| 内容 | 结果 |
+|---|---|
+| 全新安装，停在登录页面；然后登录，首页上显示着使用导览 | 没有询问。导览关闭后，在首页上询问一次 |
+| 在该询问中选择“允许” | 服务器收到地址和密钥 |
+| 按返回关掉；之后冷启动、设置待办时间（`ask`）、更新 App、另一个人登录 | 不再询问；`unasked` |
+| 之后调用 `push.enable` | 出现询问 |
+| `push.enable`，选择“允许” | 只询问一次。`on`；地址、公钥（65 字节）和认证密钥（16 字节）已送达服务器 |
+| 账户的页面在前台时收到消息 | 不显示通知；页面收到 `notices.changed` |
+| 同上，但此设备的页面在前台 ² | 显示通知 |
+| 每次询问都会再报一次的地址，与 Google 的库相同 ² | 启动后 150 秒内只询问一次，也只告诉服务器一次 |
+| App 关闭时，五个类别各一条 | 显示是谁、什么事，使用该类别的通知类别；同一空间的两条归为一组 |
+| 无法解开的消息；内容属于另一条通知的消息 | 该类别的固定文字 |
+| 锁定，手机最初的设置 | **显示内容。** 无论 App 怎样设置，Android 都把每个通知类别的 `lockscreenVisibility` 设为“不覆盖” |
+| 锁定，用户选择隐藏私密内容 | 只显示固定文字；解锁后显示内容 |
+| 在其他设备上读过；`notices.keep` 且没有未读 | 相应的通知移除，其他保留；全部移除 |
+| 点按通知，App 在后台，以及 App 已结束 | `/notifications/{id}`：一次 `nav.open`；App 在该页面打开。其他 App 启动 `.FromNotice` 会被拒绝 |
+| App 已结束时收到消息 | 通知出现，不打开窗口 |
+| 手机已经提醒过的待办，服务器再次推送 | 只有一条通知 |
+| 没有网络时退出登录 | 网络仍然断开时，通知和密钥都已消失；之后到来的消息不显示 |
+| 重新登录 | 新的地址和新的密钥。为之前的登录加密的内容只显示固定文字 |
+| 安装包中没有 Firebase 项目的标识 | `unavailable`，不发送任何内容；没有待办提醒的构建也不询问。设置中说明此设备在 PetalBook 关闭时无法收到通知 |
+| 虚构的标识，飞行模式，把消息交给 Google 库的接收器 | 库能启动，通知出现 |
+| 同上，使用测试版，它与发布版一样经过压缩 | 相同 |
+
+² 界面和引擎为 Core `f42bf472`。
+
+**没有试过**：Google 本身，因此没有真实的地址、送达和地址更换；没有 Google 服务的手机；服务器自己的 `/api/app/push`；100 条及以上的提醒；真实手机，以及各厂商的省电功能。
 
 ### 不登录时，界面与 App 一起使用
 
@@ -780,7 +848,7 @@ OUT=<仓库以外的文件夹> node tools/checks/first.mjs phone
 ```
 
 检查登录时，使用 PetalBook 自己的服务器：accounts 模式，`--public-url` 是 `server.json` 中的地址；`REAL=1 node tools/dev-server/server.mjs …`，然后运行
-`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…`、`writes.mjs <检查>…` 和 `upgrade.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
+`signin.mjs <检查>…` 和 `appsignin.mjs <检查>…`，需要提供什么见脚本开头。`engine.mjs <检查>…`、`writes.mjs <检查>…` 和 `upgrade.mjs <检查>…` 用于[引擎](engine.zh-CN.md)。`push.mjs <检查>…` 需要在 `dev/res/values` 中写入 `<string name="dev_push_address" translatable="false">made-up</string>`，并为脚本和 `server.mjs` 设置同一个文件 `PUSHES`：`server.mjs` 会自己回答 `/api/app/push`，并记录每个请求。检查文件时，`tools/files-app/build.sh` 构建提供文件的小 App，再运行 `files.mjs <检查>…`；它会暂时停用模拟器上其他提供文件的 App，结束时恢复。`PETALBOOK_ORIGIN` 对这些工具和对构建的作用相同。
 
 `first.mjs` 会登录，其余的接着它做：`changes.mjs`、`plugged.mjs`、`back.mjs`、`finger.mjs`、`held.mjs`、`starts.mjs`、`lost.mjs`、`slow.mjs`、`start.mjs`、`refused.mjs`、`safe.mjs`、`windows.mjs`、
 `split.sh`、`sizes.mjs <检查>…`，以及录制视频的 `palette.mjs`。需要 Node.js、`adb` 和一台设备；要用别的端口，设置 `DEVTOOLS_PORT` 和 `SERVER_PORT`。结果写入 `results.jsonl`，与截图放在一起。

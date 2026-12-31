@@ -16,6 +16,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
@@ -52,6 +53,7 @@ class SignIn(
     private val app = shared(activity, origin)
     /** The spaces that are kept on this device. Null: this build keeps none. */
     val keeper get() = engines
+    private val push = SystemPush.of(activity)
     private val saver = files!!
     private val outside = trips ?: Outside(app, { working.execute(it) }, { Handler(Looper.getMainLooper()).post(it) }, SystemClock::elapsedRealtime).also { trips = it }
     private val cookies = CookieManager.getInstance()
@@ -313,6 +315,7 @@ class SignIn(
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             tellServer()
+            push.look()
             // It may not be known yet who has signed in.
             work { app.clearLeftover() }
         }
@@ -331,6 +334,8 @@ class SignIn(
             if (app.renewIfDue()) hearer.changed(null)
             forgetsDeleted()
         }
+        // Notices may be allowed since, or the server not have answered.
+        push.look()
         due?.invoke()
         due = clock.after(OFTEN) { seen() }
     }
@@ -414,7 +419,8 @@ class SignIn(
                     // they are signed in as before. A start of the app asks once more.
                     keeper?.let {
                         isAsking = true
-                        signingOut.wants(takes, changes?.isGivenUp == true, leaving, at)
+                        // Nothing is noted where all is to stay: should the app be ended now, they are signed in as before.
+                        if (changes != Engine.Changes.LEAVE) signingOut.wants(takes, changes?.isGivenUp == true, leaving, at)
                         try { it.leave(changes) } catch (e: Refusal) {
                             signingOut.isRefused()
                             throw e
@@ -427,6 +433,8 @@ class SignIn(
                         throw e
                     }
                     isOut = true
+                    // Before anybody can sign in, and also without a network.
+                    push.clear()
                     if (Places.areThere) SystemNotices.reminders(activity).clear(Place.ACCOUNT)
                     forgets()
                     cookies.setCookie(origin.text, "$SESSION=; Path=/; Max-Age=0; Secure")
@@ -495,6 +503,7 @@ class SignIn(
     class Behind(context: Context, origin: Origin, private val clock: Ticker) {
         private val app = shared(context, origin)
         private val system = context.getSystemService(ConnectivityManager::class.java)
+        private val push = SystemPush.of(context)
         private var due: (() -> Unit)? = null
         private val network = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = look()
@@ -520,6 +529,7 @@ class SignIn(
                 } catch (_: IOException) {}
             }
             telling.execute { app.account.revokeWaiting() }
+            push.look()
         }
 
         fun close() {
@@ -566,7 +576,8 @@ class SignIn(
         private const val OFTEN = 5 * 60_000L
 
         // One for the whole app, not for each window: two would renew the same credential beside each other.
-        private var one: AppSignIn? = null
+        @Volatile private var one: AppSignIn? = null
+        private var link: AppServer? = null
         private var trips: Outside? = null
         private var engines: EngineKeeper? = null
         private var files: SystemSaver? = null
@@ -591,6 +602,31 @@ class SignIn(
         /** Whose it is what is shared now. Not on the main thread. */
         fun ownerOfShared(context: Context, origin: Origin) = shared(context, origin).owner()
 
+        /** Whose the account's notices are. A message starts the app without a window, and then only the credential is looked at. Not on the main thread. */
+        fun whoIsPushed(context: Context, origin: Origin): Pushing.Sitting {
+            val app = one
+            val held = try { app?.account?.held() ?: vault(context.applicationContext, origin).read() } catch (_: IOException) { return Pushing.Sitting.Unknown }
+            if (held.isLost) return Pushing.Sitting.Unknown
+            if (held.refresh == null) return Pushing.Sitting.Nobody
+            return Pushing.Sitting.Somebody(held.device ?: return Pushing.Sitting.Unknown, held.user, app?.account?.turn ?: 0)
+        }
+
+        /** `/api/app/push`, with the app's credential, once more where the server does not take that. Null: there was no answer. */
+        fun asksForPush(context: Context, origin: Origin, user: String, method: String, body: Map<String, String>?): AppServer.Answer? {
+            val app = shared(context, origin)
+            var refused: String? = null
+            repeat(2) {
+                val token = (working.submit(Callable { app.token(user, refused) }).get() as? Engine.Token.Is)?.token ?: return null
+                val json = if (body == null) emptyMap() else mapOf("Content-Type" to "application/json")
+                val answer = try { link!!.send(method, "/api/app/push", Account.bearer(token) + json, body?.let { link!!.write(it).toByteArray() }) } catch (_: IOException) { return null }
+                if (answer.status != 401) return answer
+                refused = token
+            }
+            return null
+        }
+
+        private fun vault(context: Context, origin: Origin) = Vault(SealedFile(context.noBackupFilesDir, "sign-in", origin.text, KeystoreKeys))
+
         /** Asks the server, one after the other. */
         private val working = Executors.newSingleThreadExecutor()
         /** Tells the server what has ended here. Nothing waits for it. */
@@ -601,7 +637,7 @@ class SignIn(
             val context = context.applicationContext
             val cookies = CookieManager.getInstance()
             val kept = context.getSharedPreferences("sign-in", Context.MODE_PRIVATE)
-            val server = HttpServer(origin.text, "android/${BuildConfig.VERSION_NAME} (os android)") { Dev.connect(context, it) }
+            val server = HttpServer(origin.text, Client.ours) { Dev.connect(context, it) }
             val jar = object : Jar {
                 override val session get() = sessionIn(cookies.getCookie(origin.text))
                 override fun set(cookie: String) = cookies.setCookie(origin.text, cookie)
@@ -620,12 +656,19 @@ class SignIn(
                     get() = kept.getLong("made-at", 0)
                     set(value) { kept.edit().putLong("made-at", value).apply() }
             }
-            val account = Account(server, Vault(SealedFile(context.noBackupFilesDir, "sign-in", origin.text, KeystoreKeys)), SystemClock::elapsedRealtime)
+            val account = Account(server, vault(context, origin), SystemClock::elapsedRealtime)
             AppSignIn(server, account, jar, made, SystemClock::elapsedRealtime).also {
                 it.name = (Settings.Global.getString(context.contentResolver, "device_name") ?: Build.MODEL ?: "Android").take(80)
                 one = it
                 files = SystemSaver(context.contentResolver)
+                link = server
                 if (GoEngine.isHere) engines = engines(context, origin, it)
+                val push = SystemPush.of(context)
+                // It must not wait: who that is is read once more, there.
+                it.follower = { who ->
+                    engines?.isThere(who)
+                    push.look()
+                }
             }
         }
 
@@ -655,7 +698,6 @@ class SignIn(
                 steps = Executors.newSingleThreadExecutor(), calls = calls, asks = working, exports = exports,
                 after = { milliseconds, work -> clock.postDelayed(work, milliseconds) }, report = { what, word -> Log.w(GoEngine.TAG, "$what: $word") },
             )
-            app.follower = keeper::isThere
             val watch = NetworkWatch(keeper::metered, keeper::networkBack)
             context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) = watch.available(network)

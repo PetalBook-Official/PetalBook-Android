@@ -102,7 +102,7 @@
     return answer
   }
   const shell = {
-    bridge: 1, platform: 'android', os: 'android', place: '__PLACE__',
+    bridge: 1, platform: 'android', os: 'android', place: '__PLACE__', version: '__VERSION__',
     calls: Object.freeze(__CALLS__), events: Object.freeze(__EVENTS__),
     // The app has to know which page is before this one. An older web does not say the entry's place: it is the number that
     // its router keeps.

@@ -83,6 +83,11 @@ class AppSignInTest {
         for ((answer, said) in listOf(
             AppServer.Answer(500) to mapOf("result" to "offline"), FakeServer.no(429, "rate_limited") to mapOf("result" to "offline"), AppServer.Answer(403) to mapOf("result" to "offline"), AppServer.Answer(302) to mapOf("result" to "offline"),
             FakeServer.no(403, "app_refused") to mapOf("result" to "refused", "code" to "app_refused"),
+            // The page has words for two codes, and any other of a 426 means the first.
+            FakeServer.no(426, "client_too_old", "min" to "9.9.9") to mapOf("result" to "refused", "code" to "client_too_old"),
+            FakeServer.no(426, "interface_too_old") to mapOf("result" to "refused", "code" to "interface_too_old"),
+            FakeServer.no(426, "something_new") to mapOf("result" to "refused", "code" to "client_too_old"),
+            AppServer.Answer(426) to mapOf("result" to "refused", "code" to "client_too_old"),
         )) {
             server.off("/api/app/signin").on("/api/app/signin") { answer }
             assertEquals(said, app.begin(false))
@@ -284,6 +289,23 @@ class AppSignInTest {
         assertFalse(app.account.isSignedIn)
         assertEquals("ended", app.renew())
         assertNull(jar.session)
+    }
+
+    /** An app that is too old, by whatever word: the person is still signed in, and what waited goes on after the update. */
+    @Test fun nobodyIsSignedOutOfAnAppThatIsTooOld() {
+        signIn()
+        val before = file.bytes!!.toList()
+        val session = jar.session
+        for (code in listOf("client_too_old", "interface_too_old", "something_new")) {
+            for (path in listOf("/oauth/token", "/api/app/session", "/api/session")) server.off(path).on(path) { FakeServer.no(426, code, "min" to "9.9.9") }
+            now += 3_600_000
+            assertEquals(code, "offline", app.renew())
+            assertEquals(code, Engine.Token.None, app.token("u1", null))
+            assertEquals(listOf(before, session, true), listOf(file.bytes!!.toList(), jar.session, app.account.isSignedIn))
+        }
+        server.works()
+        assertEquals("ok", app.renew())
+        assertTrue(app.token("u1", null) is Engine.Token.Is)
     }
 
     // ---- The page's requests

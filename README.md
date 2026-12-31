@@ -17,7 +17,7 @@ the server.
 
 - **Native:** the bar at the bottom of a narrow window, back, the edges of the window, light and dark around the page,
   choosing, saving and sharing files.
-  Later: passkeys, notifications, quick capture.
+  Later: passkeys, quick capture.
 - **The engine:** Core's, as a library. It keeps chosen spaces on the device, to be read without a network. Only in the builds for testing so far.
 - **Web:** everything else. A new feature is written once, for the web, and every platform has it.
 
@@ -30,6 +30,8 @@ contract between an app and the web content. What was measured before this app w
 - [`docs/packaged-web.md`](docs/packaged-web.md): the interface in the package, and what the carrier lets through
 - [`docs/engine.md`](docs/engine.md): the engine, how it is built and what the app does around it
 - [`docs/test-build.md`](docs/test-build.md): the build for testers, and what Google Play needs for it
+- [`docs/release.md`](docs/release.md): how a version goes out, to Google Play and to the website
+- [`docs/updates.md`](docs/updates.md): how the app from the website updates itself, and how it differs from the one in Google Play
 - [`docs/checks.md`](docs/checks.md): what was checked, on what, and how to do it again
 
 ## Needs
@@ -43,11 +45,11 @@ JDK 21, the Android SDK (platform 36), for the interface git, Go and Node.js in 
 ```sh
 scripts/web.sh                 # Core's interface, at the commit in core.json
 scripts/engine.sh              # Core's engine, at the same commit
-./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew testPlayDebugUnitTest lintPlayDebug assemblePlayDebug
 ```
 
-Install the SDK's platform 36 and build tools 36.0.0 beforehand: the build fetches no part of the SDK. `./gradlew bundleRelease`
-makes the package for the store, unsigned.
+Install the SDK's platform 36 and build tools 36.0.0 beforehand: the build fetches no part of the SDK. `./gradlew bundlePlayRelease`
+makes the package for the store, unsigned. `assembleSiteDebug` makes a debug build of the one for the website.
 
 ## Licence
 

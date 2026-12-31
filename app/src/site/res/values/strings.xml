@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Of the app's own updates. What is also said by the interface is word for word as Core's i18n/update has it, but for what cannot be done here. -->
+<resources>
+    <string name="app_update_downloading">Downloading version %1$s</string>
+    <string name="app_update_ready">Version %1$s is ready</string>
+    <string name="app_update_install">Install</string>
+    <string name="app_update_latest">This is the latest version.</string>
+    <string name="app_update_offline">The update server could not be reached. Check the network connection, then try again.</string>
+    <string name="app_update_refused">The update did not pass verification and was not installed.</string>
+    <string name="app_update_space">There is not enough space on this device. Free some space, then try again.</string>
+    <string name="app_update_failed">The update failed. Try again later.</string>
+    <string name="app_update_working">Installing the new version…</string>
+    <string name="app_update_not_installed">The new version was not installed</string>
+    <string name="app_update_allow_title">Allow PetalBook to install its updates</string>
+    <string name="app_update_allow_text">Android asks for this once. Allow it in the settings, then return to PetalBook.</string>
+    <string name="app_update_settings">Open settings</string>
+    <string name="app_update_downloads_title">Downloads are still in progress</string>
+    <string name="app_update_downloads_text">Installing the new version stops them. They can be downloaded again afterwards.</string>
+</resources>

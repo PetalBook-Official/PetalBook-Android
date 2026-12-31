@@ -39,14 +39,14 @@ class LocalKeeper(
 
     val isUsed get() = maker.isUsed
 
-    /** The pages of this device cannot be opened before the app is updated: for whoever asks for them, and no account's page does. */
+    /** The pages of this device cannot be opened before the app is updated: for their own page, as at a start. An account's page that asks for them with [open] is answered, and says it itself. */
     val newer = Newer()
     /** They are not tried again: another version of the app is another process. */
     @Volatile var isNewer = false
         private set
 
     /** Makes the pages of this device where there are none yet. */
-    fun open(done: (Result<Unit>) -> Unit) = steps.execute { done(runCatching { asked() }.map {}) }
+    fun open(done: (Result<Unit>) -> Unit) = steps.execute { done(runCatching { opened() }.map {}) }
 
     // On `steps`. One that did not open is tried again the next time.
     private fun opened(): LocalEngine = synchronized(lock) { engine } ?: try {
@@ -58,7 +58,7 @@ class LocalKeeper(
         throw e
     }
 
-    /** [opened], for the person. */
+    /** [opened], for a page of this device, which cannot say it. */
     private fun asked() = try { opened() } catch (e: Engine.Fault) {
         if (isNewer) newer.found()
         throw e

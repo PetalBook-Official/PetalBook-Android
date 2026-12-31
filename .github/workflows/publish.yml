@@ -1,0 +1,311 @@
+# Sends a release out (docs/release.md): signed, to Google Play and to the address that the app from the website looks at. It starts when a release is
+# published on GitHub, and by hand to repeat that, or to withdraw the version: choose the tag under "Use workflow from". The environment "release" lets in
+# tags v* only. Neither Gradle nor a package of npm runs here, where the keys are.
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      withdraw:
+        description: Withdraw this version instead, and go back to the one before
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One at a time, as a version goes to both channels; a run under way is never stopped.
+# Of several that wait GitHub keeps the last one: start the others again by hand.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ github.ref_name }}
+  WITHDRAW: ${{ inputs.withdraw == true }}
+
+jobs:
+  # No key is here. What does not come from our build of this tag goes no further.
+  check:
+    name: Check the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      website: ${{ steps.release.outputs.website }}
+    steps:
+      - name: Check that this is a version tag
+        run: '[[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "Start this from a tag like v1.2.3 or v1.2.3-rc.1"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that the tag is on main
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo "$TAG is not on main"; exit 1; }
+      # Also the signed lists kept with earlier releases: the numbers go on from them if the server has lost its list.
+      - name: Fetch the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          IFS=$'\t' read -r draft prerelease < <(gh release view "$TAG" --json isDraft,isPrerelease --jq '[.isDraft, .isPrerelease] | @tsv')
+          [ "$draft" = false ] || { echo "The release $TAG is not published"; exit 1; }
+          candidate=false; [[ "$TAG" != *-rc.* ]] || candidate=true
+          [ "$prerelease" = "$candidate" ] || { echo "On GitHub a version with -rc is a pre-release, and no other is: correct that at the release, then start this again"; exit 1; }
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/files" "$RUNNER_TEMP/files/earlier"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/files" --pattern 'PetalBook-*' --pattern SHA256SUMS
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.draft | not) | .assets[] | select(.name | test(\"^updates-(stable|beta)[.]json$\")) | [.id, .name] | @tsv" > "$RUNNER_TEMP/lists"
+          while IFS=$'\t' read -r id name; do
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "$RUNNER_TEMP/files/earlier/$id-$name"
+          done < "$RUNNER_TEMP/lists"
+          website=true
+          if [ ! -f "$RUNNER_TEMP/files/PetalBook-${TAG#v}-android-unsigned.apk" ]; then
+            [ "$candidate" = true ] || { echo "The package for the website is missing in the release"; exit 1; }
+            echo "::warning::This release has no package for the website, as updates.json has no address: it goes to Google Play only"
+            website=false
+          fi
+          echo "website=$website" >> "$GITHUB_OUTPUT"
+      # Whoever can change a release's files cannot make this proof. A package signed by hand has none; before it goes out, its content is compared with ours.
+      - name: Check that our build made the files from this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/files"
+          [ -f "PetalBook-${TAG#v}-play-unsigned.aab" ] || { echo "The package for Google Play is missing in the release"; exit 1; }
+          for file in PetalBook-*; do
+            [ "$file" != "PetalBook-${TAG#v}-android.apk" ] || continue
+            gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/build.yml" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checked
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Apart from the website: what one of them lacks does not hold up the other.
+  play:
+    name: Google Play
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      # The script that signs asks once more where the package was made.
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked
+          path: files
+      - name: Check the settings
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          PLAY_UPLOAD_STORE: ${{ secrets.PLAY_UPLOAD_STORE }}
+          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+        run: node scripts/play.mjs settings
+      - name: Sign with the upload key
+        if: env.WITHDRAW != 'true'
+        env:
+          PLAY_UPLOAD_STORE: ${{ secrets.PLAY_UPLOAD_STORE }}
+          STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          store=$RUNNER_TEMP/upload.p12; trap 'rm -f "$store"' EXIT
+          (umask 077 && base64 -d <<< "$PLAY_UPLOAD_STORE" > "$store")
+          unset PLAY_UPLOAD_STORE
+          scripts/sign-release.sh play "files/PetalBook-${TAG#v}-play-unsigned.aab" "$store"
+      - name: Send it
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          if [ "$WITHDRAW" = true ]; then
+            node scripts/play.mjs withdraw --tag "$TAG"
+          else
+            node scripts/play.mjs publish --tag "$TAG" --file "files/PetalBook-${TAG#v}-play.aab"
+          fi
+
+  website:
+    name: Website
+    if: needs.check.outputs.website == 'true'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: read
+      # The script that signs asks once more where the package was made.
+      attestations: read
+      # For the private network: it takes this run's own proof, and no lasting secret.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      # The runner has it. The app's reader of the list needs it.
+      - run: echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked
+          path: files
+      - name: Check the settings
+        env:
+          UPDATES_KEY: ${{ secrets.UPDATES_KEY }}
+          UPDATES_SECOND_KEY: ${{ secrets.UPDATES_SECOND_KEY }}
+          UPLOAD_HOST: ${{ secrets.UPLOAD_HOST }}
+          UPLOAD_PORT: ${{ secrets.UPLOAD_PORT }}
+          UPLOAD_USER: ${{ secrets.UPLOAD_USER }}
+          UPLOAD_KEY: ${{ secrets.UPLOAD_KEY }}
+          UPLOAD_HOST_KEY: ${{ secrets.UPLOAD_HOST_KEY }}
+          TAILSCALE_CLIENT_ID: ${{ secrets.TAILSCALE_CLIENT_ID }}
+          TAILSCALE_AUDIENCE: ${{ secrets.TAILSCALE_AUDIENCE }}
+          TAILSCALE_TAG: ${{ secrets.TAILSCALE_TAG }}
+          APP_SIGNING_STORE: ${{ secrets.APP_SIGNING_STORE }}
+          APP_SIGNING_STORE_PASSWORD: ${{ secrets.APP_SIGNING_STORE_PASSWORD }}
+        run: node scripts/publish.mjs settings
+      # Signed by hand and attached to the release, or here if the key is here. What was attached is what goes out, in a repeat too.
+      - name: Take the signed package, or sign it
+        if: env.WITHDRAW != 'true'
+        env:
+          APP_SIGNING_STORE: ${{ secrets.APP_SIGNING_STORE }}
+          STORE_PASSWORD: ${{ secrets.APP_SIGNING_STORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unsigned=files/PetalBook-${TAG#v}-android-unsigned.apk signed=files/PetalBook-${TAG#v}-android.apk
+          if [ -f "$signed" ]; then
+            unset APP_SIGNING_STORE STORE_PASSWORD
+            scripts/sign-release.sh check "$unsigned" "$signed"
+          elif [ -n "$APP_SIGNING_STORE" ]; then
+            store=$RUNNER_TEMP/app.p12; trap 'rm -f "$store"' EXIT
+            (umask 077 && base64 -d <<< "$APP_SIGNING_STORE" > "$store")
+            unset APP_SIGNING_STORE
+            scripts/sign-release.sh site "$unsigned" "$store"
+          else
+            echo "The package for the website is not signed. Sign it on your computer with scripts/sign-release.sh, attach PetalBook-${TAG#v}-android.apk to the release and start this again; or put APP_SIGNING_STORE and APP_SIGNING_STORE_PASSWORD into the environment \"release\" (docs/release.md)"
+            exit 1
+          fi
+      # The runner is a passing guest there, and its tag reaches one port of one host.
+      - name: Join the private network
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TAILSCALE_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_AUDIENCE }}
+          tags: ${{ secrets.TAILSCALE_TAG }}
+          use-cache: false
+          log-mode: quiet
+      - name: Sign the list, upload and read back
+        env:
+          TMPDIR: ${{ runner.temp }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+          UPDATES_KEY: ${{ secrets.UPDATES_KEY }}
+          UPDATES_SECOND_KEY: ${{ secrets.UPDATES_SECOND_KEY }}
+          UPDATES_OLD_KEY: ${{ vars.UPDATES_OLD_KEY }}
+          UPDATES_NEW_KEY_FOR: ${{ vars.UPDATES_NEW_KEY_FOR }}
+          UPLOAD_HOST: ${{ secrets.UPLOAD_HOST }}
+          UPLOAD_PORT: ${{ secrets.UPLOAD_PORT }}
+          UPLOAD_USER: ${{ secrets.UPLOAD_USER }}
+          UPLOAD_KEY: ${{ secrets.UPLOAD_KEY }}
+          UPLOAD_HOST_KEY: ${{ secrets.UPLOAD_HOST_KEY }}
+        run: |
+          mkdir out
+          what=(--prerelease "$PRERELEASE"); [ "$WITHDRAW" != true ] || what=(--withdraw)
+          node scripts/publish.mjs --tag "$TAG" "${what[@]}" --files files --earlier files/earlier --to sftp --out out
+          [ "$WITHDRAW" = true ] || cp "files/PetalBook-${TAG#v}-android.apk" out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sent
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # The website shows version and sizes. Whatever happens here, the release is out.
+  site:
+    name: Renew the website
+    if: ${{ !contains(github.ref_name, '-rc.') }}
+    needs: website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    permissions: {}
+    env:
+      COMPLETE: ${{ secrets.SITE_APP_CLIENT_ID != '' && secrets.SITE_APP_KEY != '' }}
+    steps:
+      # For this one repository and right, and for an hour at most.
+      - name: Get access to the website's workflow
+        id: access
+        if: env.COMPLETE == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.SITE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SITE_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: PetalBook-Site
+          permission-actions: write
+      - name: Start it
+        id: start
+        if: steps.access.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.access.outputs.token }}
+          SITE: ${{ github.repository_owner }}/PetalBook-Site
+        run: gh workflow run publish.yml --repo "$SITE" --field mode=release
+      - name: Say what happened
+        env:
+          STARTED: ${{ steps.start.outcome }}
+        run: |
+          if [ "$STARTED" = success ]; then echo "The website is being renewed." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          why="its start failed (see the steps above)"
+          [ "$COMPLETE" = true ] || why="SITE_APP_CLIENT_ID or SITE_APP_KEY is missing in the environment \"release\""
+          echo "::warning::The release is out, but the website was not renewed: $why"
+          printf '**The release is out, but the website was not renewed:** %s. Start "Publish" of PetalBook-Site by hand, mode "release".\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+
+  # Apart, so that the job with the keys cannot write to the repository.
+  attach:
+    name: Keep what was sent with the release
+    needs: website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sent
+      - name: Attach the signed lists and the signed package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir before
+          gh release download "$TAG" --pattern 'updates-*.json' --pattern 'PetalBook-*-android.apk' --dir before 2> /dev/null || true
+          shopt -s nullglob
+          for file in updates-*.json PetalBook-*-android.apk; do
+            if cmp -s "before/$file" "$file"; then echo "$file: there already"; else gh release upload "$TAG" "$file" --clobber; fi
+          done

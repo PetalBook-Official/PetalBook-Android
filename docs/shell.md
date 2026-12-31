@@ -67,7 +67,7 @@ and the web view can keep two storages apart (`Places.areThere`); without them t
 - **In the pages of this device** nothing is asked of a server: `/api` is answered with 404 by the app itself. No call of an account, a sign-in or a copy is listed there, and one that is made all the same is `unsupported`.
 - **The account goes on.** Whoever is signed in stays so, and their engine sends what waits, with the app in front (`SignIn.Behind`). What a sign-out that was cut off has still to clear in the web view waits until the account's place is opened.
 - **From one to the other** (`MainActivity.goTo`): the window as it is on the screen stays over everything (`PlaceCover`) while the other page opens under it, and fades in 200 ms once that has said `app.shown`, or after ten seconds.
-  If the pages of this device do not open, the call says `failed` and the page stays.
+  If the pages of this device do not open, the call says `failed`, or `newer` where [a newer version of the app](engine.md#made-by-a-newer-version-of-the-app) made them, and the page stays.
 - **Where each one was** is kept with the window, as Android keeps it: a place that is opened again is where it was, with its history. The app starts in the one that was shown last, but in the account's if [a newer version of the app](engine.md#made-by-a-newer-version-of-the-app) made the pages of this device.
 - Light, dark and the palette are each place's own, and so is the list of [downloads](#saving-files): what was saved from the pages of this device stays there after a sign-out, and no account sees it.
 - Back does in both what [it does](#back). It does not lead from one to the other.
@@ -79,7 +79,7 @@ none of it. After a restore, a page is as old as it was (`PagesBackup`): Android
 ## Reminders
 
 The page hands over the whole list of its place (`reminders.set`, Core's `docs/design/apps.md` §7.2), and the app shows the notices, also when it does not run: `Reminders` has the rules, `SystemNotices` Android's part,
-`ReminderReceiver` hears the alarm. The calls are listed in both places, and only where there are [two](#two-places). A release has none of it, nor the permissions: they are in `src/keeps/AndroidManifest.xml`.
+`ReminderReceiver` hears the alarm. The calls are listed in both places, and only where there are [two](#two-places). A release has none of it, nor the permission for the alarm: that is in `src/keeps/AndroidManifest.xml`.
 
 - **The lists** are in `no_backup/reminders`, a file for each place, and one with what was said (`said`). A sign-out deletes the account's list, and nothing of an account touches the other.
 - **One alarm** stands for the next one of both places. What is due when it comes is shown, and the next is set. The same title at the same minute in both places is one notice. None comes twice, also after the clock was set back.
@@ -87,15 +87,47 @@ The page hands over the whole list of its place (`reminders.set`, Core's `docs/d
   second stands beside an exact one too: Android ends the app and drops exact alarms, without a word, when the permission is taken back.
 - **Set anew** after a start of the phone, an update of the app, a change of the clock, the time zone or the language, when alarms are allowed, and each time the app comes to the front. That last one is all there is after a "Force stop", which takes every alarm away. What was missed meanwhile comes then.
 - **Not shown:** what was due while notices were off, and a time that had passed by more than a minute when it was first in the list.
-- **The system's question** comes only with `ask`, and only if it was never answered. One that was wiped away is not answered (`unasked`); after a "Don't allow" the app does not ask again.
-- **The notice** has the to-do's title and the name of its space. A locked screen that hides what is private says "Reminder" alone. The channel, "Reminders", has the app's language, and a new name when that changes.
+- **The system's question** comes with `ask` or [after the first sign-in](#notices-of-the-account), whichever is first, and only once. One that was wiped away is not answered (`unasked`), and neither brings it again.
+- **The notice** has the to-do's title and the name of its space. A locked screen that hides what is private says "To-do reminder" alone ([more](#what-a-locked-screen-shows)). The channel, "Reminders", has the app's language, and a new name when that changes.
 - **A tap** opens the to-do's place at its page: by `nav.open` where the page is up and has said `app.shown`, else by loading it. The notice names the to-do by its key alone, and the app looks up the address in its list, so that another app that starts the window leads nowhere.
+
+- **With the server's notices** no to-do comes twice: what the phone [leaves to the server](#who-reminds) it does not say itself.
+
+## Notices of the account
+
+What the server has Google bring to a closed app: Core's `docs/api.md`, "Push", and `docs/design/apps.md` §7.2. `Pushing` has the rules, `PushKeys` opens what is sealed, `Pushed` reads a message, `SystemPush` is Android's and Google's part, and
+`PushService` gets the messages. Everything is listed in the account's place alone, in a release too.
+
+- **Where it is possible:** the build has the public ids of a Firebase project ([the build for testers](test-build.md#notices-for-a-closed-app)), the phone has Google's services, and the server has a key for them. Else `push.state` says
+  `unavailable`: nothing is asked, no error is shown, and reminders go on.
+- **Google hears nothing** before notices are allowed and somebody is signed in. The library does not start with the app, and what measures or reports is left out of it (`build.gradle.kts`, `AndroidManifest.xml`). What Google sees of a message is in Core's `docs/api.md`.
+- **One question** for reminders and these. From Android 13 on the app puts it once on a device, by itself, after the first sign-in: when the page of somebody signed in says what is unread (`notices.keep`), and nothing lies over it, neither the start nor a dialog of the page, the app or the system (`FirstAsk`). That it was put is kept through a sign-out and an update, so a second person is not asked. `reminders.set` with `ask` puts it where it was never put, also without an account. Wiped away or refused, it comes again only by a press, `push.enable`, or is changed on the system's page. Whichever it was, both follow. Before Android 13 there is no question, and notices are on.
+- **The address and the keys** are of one sign-in. They are made at its first use, and the server is told at each start of the app, and when the address, the keys, `asOf` or `until` changed. Without an answer it is tried again when a network is there, and while the app is in front. Google's library says the address by itself each time it is asked, so that the app asks only for the first one, when another one is said, and after a day; never twice within a minute. Turned
+  off in the system, the server is told once. The private key lies in `no_backup/push`, under a key of the Android Keystore: before Android 12 that cannot hold a key for this itself.
+- **A sign-out** destroys the keys and takes the notices away at once, also without a network. What still comes to the old address is dropped, and nobody gets a new one before Google has given the old one up. The same goes for somebody else, or the same person, who signs in anew.
+- **A message** is data alone, and the app draws the notice: who and what, where that opens with the keys and is of this notice; the sentence of the group, whatever else is the case. With the account's page in front there is no notice, and the page hears `notices.changed`; with the pages of this device in front the notice is shown.
+- **Channels:** "Shares and invitations", "Account and security", "Urgent announcements" and "Other notifications", beside "Reminders", which the to-dos share. A later notice of one thing takes the place of the earlier one; two and more of one space lie in one stack.
+- **Taken away:** what was read on another device, by a message or by `notices.keep`, but for what was shown in the last minute. The phone's own reminders are not touched.
+- **A tap** leads to `/notifications/{id}`, as with a reminder, also when the app was not running. It goes through a name of the window that no other app can start (`.FromNotice`), and the id is checked before it is part of an address.
+
+### Who reminds
+
+The phone tells the server of which list it reminds (`asOf`) and from when on it does not (`until`: where a page handed over 100, the most there are, the time of the last). The server says only what the phone cannot know. `Reminders` keeps to the `until` that the server
+has taken; while that is not known, as when its answer was lost or Google cannot be reached, the phone reminds of more and not of less. Where the server says a to-do whose time is there, the phone does not say it as well, and takes its own notice of it away.
+
+### What a locked screen shows
+
+Every notice is private and has a public version with the sentence of its group, word for word as in Core's `client/push`. **Whether a locked screen shows the one or the other is the person's choice**, in the system's settings, for all apps or for each channel. As Android
+is at first, it shows the contents. An app cannot be stricter: every channel is made private too, but Android takes that from the system and the person alone and puts its own in its place (`PreferencesHelper`, read for Android 11, 14 and 16, and seen on 17). It is said all the same, as **a
+channel cannot be changed once it is there**: one that is added is made by `SystemNotices.channel`.
 
 ## The bridge
 
 `bridge.js` runs before any script of the page and offers `window.petalbookShell`. It speaks through the web view's own
 message channel (`addWebMessageListener`), which is open to the app's one address only. `Bridge` checks address and main
 frame again, and `Call` checks every payload before anything is done with it.
+
+The object itself says `version`, the app's own, before any script of the page asks: one to four numbers with an optional word after them (`0.1.0-test`), 32 characters at most, the same as `app` in `shell.info`. The build stops at any other form.
 
 | Listed | What it does here |
 |---|---|
@@ -109,10 +141,13 @@ frame again, and `Call` checks every payload before anything is done with it.
 | `app.shown` | [The start](#the-start) |
 | `language.set` | [The language of the app's words](#the-language-of-the-apps-words) |
 | `account.signIn`, `account.renew`, `account.reauthenticate`, `account.signOut` with `account.signOut.keep`, `signin.finish`, `signin.external`, event `account.changed` | [Signing in](#signing-in) |
+| `update.store` | [The app's page in the store, or its update](#an-app-that-is-too-old) |
+| `update.state`, `update.check`, `update.download`, `update.restart`, event `update.changed`, only in the build of the website | [Updates](updates.md) |
 | `unsent.changed` | Taken, and nothing done with it: the page itself asks before a sign-out |
 | `nav.bar`, event `nav.select` | [The bar](#the-bar-at-the-bottom) |
 | `menu.choose` | [The menu of an entry](#the-menu-of-an-entry) |
 | `reminders.set`, `reminders.settings`, event `nav.open`, only where there are two places | [Reminders](#reminders) |
+| `push.state`, `push.enable`, `notices.keep`, events `notices.changed` and `nav.open`, only in the account's place | [Notices of the account](#notices-of-the-account) |
 | event `insets` | [The edges](#the-edges-of-the-window) |
 | event `keyboard` | [The keyboard](#the-keyboard) |
 | event `keyboard.hardware` | [A keyboard on the desk](#a-keyboard-on-the-desk) |
@@ -139,6 +174,7 @@ names and icons come from Core's `navEntries.json` in the package; an app withou
   is, is not pushed up, and is found neither by a screen reader nor by a key while it is covered.
 - `room` in `nav.bar`: with `false` the page is told of the system's bar alone, with `true` the height of the bar counts
   also while a dialog hides it, so that the page behind holds still. Without it, the bar counts once it was shown.
+- `updateReady` in `nav.bar`: a small dot on "Me", 8 dp in the accent color with a ring of the bar's, where the web's own bar has it. The entry's name then says so too. Without the field there is none.
 - The names are in [the language of the page's words](#the-language-of-the-apps-words).
 
 It floats over the page, drawn with plain views, in the colors of the web's palette and not the ones of the wallpaper ([below](#light-and-dark-and-the-palette)):
@@ -497,10 +533,19 @@ app's own. As long as there are both, the page's session is left alone, and a si
 If they, or somebody else, begin another sign-in and leave it, they are signed in as before. The app remembers that session in memory only: if Android ends the app in the middle of the other sign-in, they have to sign in again, and the server
 keeps the session until it expires. Unsent text stays.
 
+### An app that is too old
+
+Every request that the app makes says which app it is, `PetalBook-Client: android/<version> (os android)` (`Client`): of a sign-in, of its renewal, for a file, and by the engine, which adds its own version. What the page says in a request that [the app sends for it](#what-the-page-asks-the-server-meanwhile) stays where it names the same version.
+
+A server can refuse an app that is too old for it: Core's `docs/api.md`, "An app that is too old". For the app such an answer, 426 with whatever word, means "not now" and nothing else. Nobody is signed out, no text and no copy goes, and what waited is sent once the app is updated.
+A sign-in that is refused so is `refused` with `client_too_old`, or `interface_too_old` where the server says that.
+
+`update.store` opens the app's own page in Google Play, or on Google Play's website where that app is missing or off, by the name of the package alone. It takes no address from the page or from a server, and is `failed` where nothing can open either. The build of the website never leads there, but to [its own update](updates.md#for-the-page).
+
 ### Signing out
 
 The page asks its own questions first, about text that was not sent among them, and nothing is cleared before it has the answer: a person who cancels loses nothing. Then it calls `account.signOut`.
-First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app takes it up again before a page of the account is open, [without losing what is unsent](engine.md#signing-out-with-something-unsent).
+First of all the [spaces kept on the device](engine.md#whose-it-is) are deleted, which is refused where something of them would be lost. That a sign-out was asked for is on the disk before it (`wanted`), so a start of the app takes it up again before a page of the account is open, [without losing what is unsent](engine.md#signing-out-with-something-unsent). `changes: 'leave'` is not noted, as it deletes nothing there: an app that is ended before it is out is still signed in.
 The app is signed out at once, **with a network or without:** the refresh token stays in the encrypted file only to be revoked, and goes when the server has heard of it. That is tried at once, at each start and when a network comes. In a sign-in that is not finished it ends that
 alone; who was signed in before stays so. Signing out in the very moment in which a sign-in is completed ends that sign-in.
 
@@ -647,4 +692,4 @@ A link to another site opens in the browser, and only after a press; in the same
 ## Not here yet
 
 The official server, and with it [the way back from a provider](#over-another-site); passkeys,
-downloads that go on without the app, notifications of an account, updates of the interface.
+downloads that go on without the app, updates of the interface.

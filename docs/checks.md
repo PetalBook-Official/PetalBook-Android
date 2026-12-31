@@ -9,15 +9,16 @@ both; the measures under [With the finger](#with-the-finger) and the rest with t
 
 ## The build
 
-`./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug bundleRelease`, and for the testers' build `lintInternal assembleInternal bundleInternal`, with Gradle 9.9.4 and JDK 21 on Linux:
+`./gradlew testPlayDebugUnitTest testSiteDebugUnitTest lintPlayDebug lintSiteDebug lintPlayRelease lintSiteRelease assembleDebug bundlePlayRelease checkSiteReleaseUpdater`, and for the testers' build `lintPlayInternal assemblePlayInternal bundlePlayInternal`, with Gradle 9.9.4 and JDK 21 on Linux:
 
 | What | Result |
 |---|---|
-| Unit tests | 664, all passed; and 34 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
+| Unit tests | 718 for the build of Google Play and 756 for the one of the website, all passed; and 36 of the scripts in the page (`node --test tools/unit/*.test.mjs`) |
 | Lint, debug, release and the testers' build | Nothing found. Set aside, each at its one place with the reason: views never made from a layout, calls whose feature was asked for before, a resource read by its name, scripts in the web view, back before Android 13, the long path of the drawn name, permissions that a release does not have. Three checks are off, which only say that something newer exists |
-| Debug package | 59.9 MB (59,887,998 bytes), 50 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
-| Release bundle (AAB) | 5.9 MB (5,911,298 bytes), unsigned; neither the engine nor anything of the test server is in it |
-| The testers' build | 32.4 MB to install by hand, 15.3 MB as a bundle, with the engine for arm64 |
+| Debug package | 68.3 MB (68,259,991 bytes), 52 MB of it the engine for two architectures, which lies in it uncompressed; signed with the key Gradle makes for the computer |
+| Release bundle (AAB) | 7.9 MB (7,909,621 bytes), unsigned, 1.7 MB of it Google's part of the [notices](#notices-of-the-account); neither the engine nor anything of the test server is in it |
+| Release for the website (APK), with a made-up address | 9.0 MB, unsigned |
+| The testers' build | 38.4 MB to install by hand, 17.7 MB as a bundle, with the engine for arm64 |
 | The wrapper | Its SHA-256 and that of Gradle are the ones gradle.org publishes |
 | Another sum in the list for `webkit-1.18.0.aar`; `junit` missing in the list; another sum for Gradle | The build stops each time, and names the file |
 
@@ -555,6 +556,38 @@ software, so a motion has between 3 and 25 pictures and the times are rough. Tha
 | A sign-out while the message, the list or the menu is open | In unit tests only (`OfPersonTest`, `MotionUseTest`); **not tested** on a device |
 | A real phone | **Not tested** |
 
+## The app updates itself
+
+`tools/checks/updates.mjs`, on emulators, with debug builds of `site` (`versionCode` 2, 3 and 4), a list on this computer and a key made for it ([updates.md](updates.md)), and Core's sample data. What Core's page shows was looked at with a
+copy of Core in which one condition was taken out, as it shows updates on a computer only.
+
+| Tried | Android 17, WebView 149 | Android 11, WebView 147 |
+|---|---|---|
+| The version is found, fetched and ready; restart; Android's permission is given; installed | Without a further question. The app comes back by itself within a few seconds, on the page where it was | Android ends the app as the permission is given; the window comes back, and Android asks once more. After "Install" the person is **on the home screen**: Android 11 does not let the app open itself. Opened by hand it is on the page where it was |
+| The next version | No question at all | Not tried |
+| Text written a moment before the restart, with the server cut off | There, and still to be sent. The sign-in too | The same |
+| Back instead of the permission; "Cancel" at Android's question | The page as it was, the text there, the version still ready | The same |
+| The app ended (`kill -9`) after 20 of 63 MB | Goes on from there at the next look (`Range`) | |
+| One byte of the package changed, by a list that names the changed one | Android cannot read it: refused, deleted, and not fetched again | |
+| A package signed by somebody else, in a list that is signed rightly | Refused, deleted, not fetched again | |
+| One letter of the list changed | Refused, nothing fetched | |
+| The package that is ready changed on the disk | "The update did not pass verification and was not installed." | |
+| A metered network | Told, nothing fetched. `update.store` then fetches it and offers "Install" | |
+
+Tried later, with Core `f39329ea` as it is, which shows updates on a phone too. The emulators were slow: Android 17 had the package after about 10 seconds.
+
+| Tried | Android 17, WebView 149 | Android 11, WebView 147 |
+|---|---|---|
+| Text typed, restart, and Back after 0 to 9 seconds (`back=<ms>`) | At 0, 0.2, 0.5, 0.9, 1.3, 1.7, 2.2, 3, 4.5, 5.5, 6 and 7 seconds: back at the page. 14 seconds later the same process runs, the text is there and the version is still ready. At 6.5, 7.5 and 8.5 seconds: installed, Back did nothing | At 0, 0.5, 1.5, 2.5, 4, 6 and 9 seconds: back at the page, the same |
+| The home screen during the installation (`home=<ms>`) | Installed without a question, while the app was in the background | Nothing appears over the home screen. Back through the recent apps, Android's question is there; by the app's icon (`,icon`) the page is, and the version is still ready |
+| The dot at "Me" with a version ready, light and dark | There, on "Me" and elsewhere; TalkBack's name is "Me, a new version is ready" | The same |
+
+In unit tests only: an unsigned list, one of the desktop or of the other channel, one with an older or too large number, redirects, a package longer or shorter than the list says, a full disk, a network that becomes metered, three failed installations.
+
+The builds: the one for Google Play stops when a permission of the updater is put into its manifest. A release for the website stops without an address, a bundle of it always, and a trial address that is not of this computer or not https stops every build.
+
+**Not tested:** a real phone; Android 12 to 16; a real server and a real key; a release of `site` installed and updated; Google Play Protect's opinion of the package; a phone that has the app from Google Play and then this one; a disk that is really full; downloads still under way at the restart; the app's own words in Chinese on the screen; the check of a real attestation before signing (`gh` was a stand-in).
+
 ## The engine
 
 With Core `66072cdc`, a debug package made with Gradle, and PetalBook's own server with made-up data: 60 pages, one of them 560 KB in the engine's answer, and an attachment of 700,000 bytes.
@@ -627,20 +660,23 @@ With Core `71c8d8c6`, a debug package, and PetalBook's own server with made-up d
 
 ### An update of the app
 
-The debug package of `490c1c9`, with Core `1fb3f5d6`, and over it that with Core `4dae2b3a`, the commit in `core.json`. Android 17 (API 37.2), WebView 149, on an emulator and a busy computer, with PetalBook's own server and made-up data. `tools/checks/upgrade.mjs`; the writes and the calls were made in the page by their names. For the later version the number in both `local.db` was made one larger by hand.
+The debug package of `490c1c9`, with Core `1fb3f5d6`, and over it that with Core `4dae2b3a`. Android 17 (API 37.2), WebView 149, on an emulator and a busy computer, with PetalBook's own server and made-up data. The rows of a later version are with Core `f42bf472`, the commit in `core.json`. `tools/checks/upgrade.mjs`; the writes and the calls were made in the page by their names. For the later version the number in both `local.db` was made one larger by hand.
 
 | What | Result |
 |---|---|
 | Three pages made and one changed without a network, and two pages of this device; the new package installed over the old one, still without a network | `local.db` is converted from 6 to 7 in both places. All six pages have their text, and four changes are unsent |
 | The network back | All four are on the server with their text, and nothing is unsent |
 | A later version, with something unsent: the app started | The message, over home. Closed, it does not come back with the app from the home screen. Whoever was signed in still is, and the server's pages are there |
-| Then `places.open` of the pages of this device | `failed`, the message, and the page stays |
+| Then `places.open` of the pages of this device | `newer`, and the page stays. The app shows no message of its own; the page has the words |
 | Started where the pages of this device were seen last | The account's place, with the message, and it is the place that is noted from then on |
-| `account.signOut` without `changes`, with `send` and with `discard` | `unsent` each time |
+| `account.signOut` without `changes`, with `send`, `export` and `discard`, and with `discard` and `everything: true` | `newer` each time, and whoever is signed in still is |
+| Then with `changes: 'leave'` | The sign-in is over, and all files stay |
 | The files of both places, by their sums, after each of these rows | The same bytes. Only an empty log beside a database, of no bytes, was gone |
-| The number put back, as if the app was updated | All is there, and what was unsent is sent |
+| The number put back, as if the app was updated | All is there. After signing in again, what was unsent is sent, once |
 
-**Not tested:** a sign-out with `everything: true`, a sign-in at a provider with the window made anew meanwhile, a real phone, Android 11, the message in Chinese on the screen, a package whose Core has a later version of its own, a full disk during the update, and the app ended while it converts.
+`update.store`, called on the same emulator, whose store is only a stub: the browser came up for the page of Google Play.
+
+**Not tested:** `update.store` with a store that works, the answer 426 from a server (only in the unit tests), a sign-in at a provider with the window made anew meanwhile, a real phone, Android 11, the message in Chinese on the screen, a package whose Core has a later version of its own, a full disk during the update, and the app ended while it converts.
 
 ### Without an account
 
@@ -675,7 +711,7 @@ The debug package with Core `82cda07d`, `6344266c` and `a7b1029c` merged for the
 | What | Result |
 |---|---|
 | A list without `ask`, notices never allowed | No question; `unasked` |
-| With `ask` | Android's question. Wiped away with back: `unasked`, and it comes again with the next `ask`. "Don't allow": `off`, and it does not come again. "Allow": `on` |
+| With `ask` | Android's question. Wiped away with back: `unasked`, and no `ask` brings it again. "Don't allow": `off`, and it does not come again. "Allow": `on` |
 | "Alarms & reminders" allowed on Android's page, the app awake | `exact`, 0.2 s after its time. On Android 11 it is so from the start, and `reminders.settings` for it is `denied` |
 | Not allowed | Two alarms; a reminder set 20 s ahead came within 40 s. While the phone slept (Doze, forced) one set 30 s ahead came 23 s late; with the permission 0.03 s |
 | The permission taken back while a reminder waited | Android ended the app and dropped the exact alarm. The second one brought it 30 s late, of 40 s ahead. Allowed again: exact again, without the app being opened |
@@ -689,9 +725,42 @@ The debug package with Core `82cda07d`, `6344266c` and `a7b1029c` merged for the
 | `account.signOut` | The account's list, its notice and its alarm are gone; those of this device are there. Tried with nobody signed in |
 | Notices allowed again after some came due | Those do not come; the next ones do |
 | The phone's language changed, the app not opened | The channel has the new name |
-| A locked screen that hides what is private | "Reminder", without the title |
+| A locked screen that hides what is private | The public sentence, without the title. It said "Reminder" then, and says "To-do reminder" now |
 
 **Not tested:** a real phone, and what makers add to save battery; a whole night in Doze; Android 12 to 16; more than two reminders at once.
+
+### Notices of the account
+
+`tools/checks/push.mjs`, on Android 17 (API 37.2), with the interface and the engine of Core `928e9857`, PetalBook's own server with made-up data, and no Google: the debug package had a made-up address, the proxy in front of the server answered `/api/app/push`
+and kept what it got, and the messages were sealed on the computer for the key that the app had sent. The last three rows are of other packages, as they say.
+
+| What | Result |
+|---|---|
+| A fresh install, at the sign-in page; then signed in, the tour over the home page | No question. It comes once the tour is closed, over the home page |
+| "Allow" there | The server has the address and the keys |
+| Wiped away with back; then a cold start, a to-do time set (`ask`), an update of the app, a second person signing in | No question again; `unasked` |
+| `push.enable` after that | The question |
+| `push.enable`, "Allow" | One question. `on`; the address, the key (65 bytes) and the secret (16 bytes) are with the server |
+| A message with the account's page in front | No notice; the page got `notices.changed` |
+| The same with the pages of this device in front ² | The notice is shown |
+| An address that is said again each time it is asked for, as Google's library does ² | Asked for once in 150 s after a start, and the server told once |
+| All five groups with the app closed | Who and what, in the channel of the group; two of one space in one stack |
+| A message that nobody can open; one whose details are of another notice | The sentence of the group |
+| Locked, as the phone is at first | **The contents show.** Android gives each channel `lockscreenVisibility` "no override", whatever the app has said |
+| Locked, where the person hides what is private | The sentence alone; the contents once it is unlocked |
+| Read on another device; `notices.keep` with nothing unread | Those notices go, the others stay; all go |
+| Tapped with the app in the background, and with it ended | `/notifications/{id}`: one `nav.open`; the app opens there. Another app that starts `.FromNotice` is refused |
+| A message with the app ended | The notice comes, without a window |
+| A to-do that the phone has said already, from the server too | One notice |
+| A sign-out without a network | The notices and the keys are gone, with the network still off; what comes after is not shown |
+| Signed in again | Another address and another key. What was sealed for the one before shows its sentence alone |
+| No ids of a Firebase project in the package | `unavailable`, nothing sent; a build without reminders does not ask either. The settings say that this device cannot receive notifications while PetalBook is closed |
+| Made-up ids, in airplane mode, the message handed to the receiver of Google's library | The library starts, and the notice comes |
+| The same with the testers' build, which is shrunk as a release is | The same |
+
+² With the interface and the engine of Core `f42bf472`.
+
+**Not tested:** Google itself, so no real address, delivery or new address; a phone without Google's services; the server's own `/api/app/push`; 100 reminders and more; a real phone, and what makers add to save battery.
 
 ### The interface and the app together, without an account
 
@@ -804,7 +873,7 @@ OUT=<a folder outside the repository> node tools/checks/first.mjs phone
 ```
 
 For signing in, the server is PetalBook's own, in accounts mode with `--public-url` the address in `server.json`: `REAL=1 node tools/dev-server/server.mjs …`, then
-`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…`, `writes.mjs <check>…` and `upgrade.mjs <check>…` are for the [engine](engine.md). For files `tools/files-app/build.sh` makes the app that gives them, and
+`signin.mjs <check>…` and `appsignin.mjs <check>…`; the scripts say what they are given. `engine.mjs <check>…`, `writes.mjs <check>…` and `upgrade.mjs <check>…` are for the [engine](engine.md). `push.mjs <check>…` needs `<string name="dev_push_address" translatable="false">made-up</string>` in `dev/res/values`, and `PUSHES`, a file, for the script and for `server.mjs`, which then answers `/api/app/push` itself and writes down each request. For files `tools/files-app/build.sh` makes the app that gives them, and
 `files.mjs <check>…` does the rest; it switches off other apps of the emulator that answer for files, and on again. `PETALBOOK_ORIGIN` counts for these tools as it does for the build.
 
 `first.mjs` signs in, and the others go on from there: `changes.mjs`, `plugged.mjs`, `back.mjs`, `finger.mjs`, `held.mjs`, `starts.mjs`, `lost.mjs`,

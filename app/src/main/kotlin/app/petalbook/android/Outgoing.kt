@@ -98,6 +98,7 @@ class Outgoing private constructor(private val context: Context) {
         connection.readTimeout = PATIENCE
         connection.instanceFollowRedirects = false
         connection.useCaches = false
+        connection.setRequestProperty(Client.HEADER, Client.ours.header)
         CookieManager.getInstance().getCookie(url)?.let { connection.setRequestProperty("Cookie", it) }
         val status = connection.responseCode
         val body = (if (status < 400) connection.inputStream else null) ?: "".byteInputStream()

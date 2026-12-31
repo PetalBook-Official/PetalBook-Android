@@ -121,7 +121,10 @@ class EngineKeeper(
     }
 
     private fun forget(other: String) {
-        if (tried("the copies of somebody else") { maker.forget(other, Engine.Changes.DISCARD.takeIf { other in kept.givenUp }) } != null) return
+        val isGivenUp = other in kept.givenUp
+        val word = tried("the copies of somebody else") { maker.forget(other, Engine.Changes.DISCARD.takeIf { isGivenUp }) }
+        // Given up before a newer version of the app was there. It is not tried again: only that one could, and there they have it again.
+        if (word != null && !(isGivenUp && word == Newer.WORD)) return
         kept.persons -= other
         kept.givenUp -= other
     }
@@ -278,6 +281,7 @@ class EngineKeeper(
     private fun refusal(from: Throwable) = when {
         from is Refusal -> from
         from is Engine.Fault && from.word == "unsent" -> Refusal.unsent()
+        from is Engine.Fault && from.word == Newer.WORD -> Refusal.newer()
         else -> Refusal.failed().also { if (from is Engine.Fault) report("a call of the page's", from.word) else throw from }
     }
 
@@ -308,8 +312,9 @@ class EngineKeeper(
 
     /**
      * The first step of a sign-out: deletes what is kept of the person, and waits until it is done, for [Engine.Changes.EXPORT] also for the person.
-     * Throws a [Refusal] where it is not: then all is as it was. Who has given it up is let out whatever is wrong with the engine, but for one thing: `unsent`
-     * says that there is something they were not shown, and the page asks them again. From here to [left] no engine is opened, and nothing is written.
+     * Throws a [Refusal] where it is not: then all is as it was. Who has given it up is let out whatever is wrong with the engine, but for two things. `unsent`
+     * says that there is something they were not shown, and the page asks them again. What a newer version of the app made is not given up either: `newer`,
+     * and only [Engine.Changes.LEAVE] lets them out. From here to [left] no engine is opened, and nothing is written.
      */
     fun leave(changes: Engine.Changes?) {
         synchronized(lock) { isLeaving = true }
@@ -317,7 +322,7 @@ class EngineKeeper(
             // Not on `steps`, while the person looks for a place: the page reads meanwhile. After it, for the engine that is just being opened.
             var saved: File? = null
             val engine = if (changes == Engine.Changes.EXPORT) FutureTask { mine() }.also(steps::execute).get() else null
-            if (engine == null) return now { leaveNow(changes, null) }
+            if (engine == null) return now { if (changes == Engine.Changes.LEAVE) leaveIt() else leaveNow(changes, null) }
             // What the page has written is in the files.
             synchronized(lock) {
                 val until = System.nanoTime() + WRITES * 1_000_000
@@ -350,6 +355,17 @@ class EngineKeeper(
     private fun mine() = mine(user(held()))
     private fun mine(user: String?) = synchronized(lock) { engine.takeIf { user != null && person == user } }
 
+    /** All of theirs stays, and nothing remembers that it was to go: it is there again when they are. */
+    private fun leaveIt() {
+        val user = user(held()) ?: return
+        mine(user)?.let {
+            tried("it") { it.close() }
+            gone()
+        }
+        kept.persons -= user
+        kept.givenUp -= user
+    }
+
     /** [saved]: the files that the person has by now. */
     private fun leaveNow(changes: Engine.Changes?, saved: File?) {
         val held = held()
@@ -366,7 +382,7 @@ class EngineKeeper(
         fun ask(changes: Engine.Changes?) = tried("the engine did not sign out") { if (mine != null) mine.signOut(changes, rest) else maker.forget(user, changes) }
         var word = ask(changes.takeIf { it != Engine.Changes.EXPORT || rest != null })
         // Where it cannot send now it does not say what is here, and that may be a copy with nothing unsent in it that is held all the same.
-        if (changes == Engine.Changes.SEND && word !in setOf(null, LEFT, "unsent")) word = ask(null)
+        if (changes == Engine.Changes.SEND && word !in setOf(null, LEFT, "unsent", Newer.WORD)) word = ask(null)
         if (word == null || word == LEFT) {
             if (mine != null) gone()
             // Else still remembered, so that the rest goes with the next look at who is there.
@@ -382,6 +398,7 @@ class EngineKeeper(
             return
         }
         rest?.let(exports::forget)
+        if (word == Newer.WORD) throw Refusal.newer()
         if (changes?.isGivenUp == true && word != "unsent") {
             if (mine != null) {
                 tried("it") { mine.close() }
@@ -391,6 +408,7 @@ class EngineKeeper(
                     null -> { kept.persons -= user; return }
                     // [left] opens an engine again.
                     "unsent" -> throw Refusal.unsent()
+                    Newer.WORD -> throw Refusal.newer()
                 }
             }
             kept.persons += user

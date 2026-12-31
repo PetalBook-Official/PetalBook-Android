@@ -50,12 +50,9 @@ func TestMadeByANewerVersion(t *testing.T) {
 	was := newer(t, found[0])
 	_, err = Open(with(dir, srv.URL, "bo", false), a)
 	is(t, err, "newer")
-	for _, how := range []string{"", "send", "discard"} {
-		if err := Forget(dir, srv.URL, "bo", how, ""); err == nil {
-			t.Errorf("%q deletes it", how)
-		} else {
-			t.Logf("%q: %v", how, err)
-		}
+	// Whatever the person agreed to: `everything` is for what is damaged.
+	for _, how := range []string{"", "send", "discard", "everything"} {
+		is(t, Forget(dir, srv.URL, "bo", how, ""), "newer")
 	}
 	same(t, found[0], was)
 	// Somebody else is not kept from opening theirs.

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The language of these words, for what has its own in each: the names of the bar. -->
-    <string name="words_language">en</string>
+    <!-- The language of these words, as Core names it, for what has its own in each: the names of the bar. -->
+    <string name="words_language">en-US</string>
     <string name="app_name" translatable="false">PetalBook</string>
     <string name="update_title">Update Android System WebView</string>
     <string name="update_text">PetalBook shows its pages with this part of Android, and the version on this device is too old. Update it, then open PetalBook again.</string>

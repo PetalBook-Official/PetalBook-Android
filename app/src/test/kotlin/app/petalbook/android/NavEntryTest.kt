@@ -12,8 +12,11 @@ class NavEntryTest {
     @Test fun theyComeInTheirOrderWithTheirNames() {
         val entries = NavEntry.read(listOf(entry("b", 2, "search"), entry("a", 1)))
         assertEquals(listOf("a", "b"), entries.map { it.id })
-        assertEquals("首页", entries[0].title("zh"))
-        assertEquals("Home", entries[0].title("de"))
+        assertEquals("首页", entries[0].title("zh-CN"))
+        assertEquals("Home", entries[0].title("en-US"))
+        assertEquals("首页", entries[0].title("zh-TW"))
+        val three = mapOf("id" to "a", "order" to 1, "icon" to mapOf("android" to "home"), "label" to mapOf("en-US" to "Home", "zh-CN" to "首页", "zh-TW" to "首頁"))
+        assertEquals("首頁", NavEntry.read(listOf(three))[0].title("zh-TW"))
     }
 
     @Test fun whatCannotBeReadIsLeftOut() {

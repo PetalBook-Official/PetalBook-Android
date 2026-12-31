@@ -100,6 +100,31 @@ class PushingTest {
         assertEquals(listOf(0, 0), listOf(google.asked, asked.size))
     }
 
+    @Test fun afterALostAnswerTheServerIsToldAgainThoughNothingIsDifferent() {
+        app.look()
+        asked()
+        // It took the DELETE, and nobody heard of it.
+        answers = { null }
+        system.standing = Standing.OFF
+        app.look()
+        assertEquals(listOf("DELETE ann"), asked())
+        answers = { AppServer.Answer(204) }
+        system.standing = Standing.ON
+        app.look(); app.look()
+        assertEquals("allowed again", listOf("PUT ann fid1"), asked())
+
+        reminds = Reminders.Reminds("2027-01-15T08:00:00.123Z", 100)
+        app.look()
+        answers = { null }
+        reminds = Reminders.Reminds("2027-01-15T08:00:00.123Z", 50)
+        app.look()
+        answers = { AppServer.Answer(204) }
+        reminds = Reminders.Reminds("2027-01-15T08:00:00.123Z", 100)
+        asked()
+        app.look(); app.look()
+        assertEquals("as it was before the lost answer", listOf("PUT ann fid1"), asked())
+    }
+
     @Test fun withoutAnAnswerItIsTriedAgain() {
         for (answer in listOf(null, AppServer.Answer(500), AppServer.Answer(426), AppServer.Answer(429))) {
             answers = { answer }

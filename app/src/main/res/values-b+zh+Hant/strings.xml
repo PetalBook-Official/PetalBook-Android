@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Traditional, with the words of Taiwan: for zh-TW, zh-HK, zh-MO and every zh-Hant (WordsTest). -->
+    <!-- The language of these words, as Core names it, for what has its own in each: the names of the bar. -->
+    <string name="words_language">zh-TW</string>
+    <string name="update_title">請更新 Android System WebView</string>
+    <string name="update_text">PetalBook 用 Android 的這個元件顯示頁面，這台裝置上的版本太舊。請更新後重新開啟 PetalBook。</string>
+    <string name="update_action">更新</string>
+    <string name="failed_title">頁面無法載入</string>
+    <string name="failed_text">已儲存的內容不受影響。</string>
+    <string name="try_again">重試</string>
+    <string name="sign_in_unsupported">此應用程式目前不支援這種登入方式</string>
+    <string name="sign_in_late">此次登入已失效，請重新登入。</string>
+    <string name="not_here">此處不可用</string>
+    <string name="downloads">下載</string>
+    <string name="downloads_clear">清除清單</string>
+    <string name="close">關閉</string>
+    <string name="share">分享</string>
+    <string name="download_of">%1$s / %2$s</string>
+    <string name="show">檢視</string>
+    <string name="download_begins">正在下載「%1$s」</string>
+    <string name="download_done">「%1$s」已儲存到「下載」</string>
+    <string name="download_failed">「%1$s」未能下載</string>
+    <string name="download_network">網路連線已中斷</string>
+    <string name="download_signed_out">請重新登入後再試</string>
+    <string name="download_gone">檔案已不存在</string>
+    <string name="download_stopped">下載已中斷</string>
+    <string name="download_refused">無法下載</string>
+    <string name="no_space">儲存空間不足</string>
+    <string name="no_app">此裝置上沒有可開啟此檔案的應用程式</string>
+    <string name="file_moved">檔案已不在「下載」中</string>
+    <string name="reading_file">正在讀取檔案…</string>
+    <string name="not_read">無法讀取此檔案</string>
+    <string name="left_unsaved">之前登出時有變更尚未儲存，目前僅存在於此裝置上。</string>
+    <string name="saved_by_newer">此裝置上的內容由更新版本的應用程式儲存。請更新應用程式後再開啟。</string>
+    <string name="save_files">儲存為檔案</string>
+    <string name="not_saved">無法儲存此檔案</string>
+    <string name="reminders">提醒</string>
+    <string name="reminder">待辦事項提醒</string>
+    <string name="push_shares">分享與邀請</string>
+    <string name="push_shares_public">新的分享或邀請</string>
+    <string name="push_account">帳號與安全</string>
+    <string name="push_account_public">帳號與安全通知</string>
+    <string name="push_announcements">緊急公告</string>
+    <string name="push_announcements_public">緊急公告</string>
+    <string name="push_results">其他通知</string>
+    <string name="push_results_public">新通知</string>
+    <string name="shared_unreadable">無法從其他應用程式讀取「%1$s」。</string>
+    <string name="shared_too_large">「%1$s」超過 %2$s，無法儲存。</string>
+    <plurals name="shared_too_many">
+        <item quantity="other">一次最多可以分享 %1$d 個檔案。</item>
+    </plurals>
+    <string name="shared_text_too_long">這段文字過長，無法儲存。</string>
+    <string name="shared_device_full">此裝置的儲存空間不足。</string>
+    <string name="shared_outbox_full">等待儲存的內容過多。請先開啟 PetalBook。</string>
+    <string name="shared_interrupted">分享的內容未能儲存，請重新分享。</string>
+    <string name="update_ready">%1$s，新版本已就緒</string>
+    <plurals name="unread">
+        <item quantity="other">%1$s，%2$d 則未讀</item>
+    </plurals>
+</resources>

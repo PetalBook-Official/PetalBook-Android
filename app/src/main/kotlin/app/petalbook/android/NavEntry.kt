@@ -2,7 +2,8 @@ package app.petalbook.android
 
 /** An entry of the bar, from Core's `web/src/lib/navEntries.json`: the web and the apps have one list. */
 data class NavEntry(val id: String, val icon: String, private val label: Map<String, String>) {
-    fun title(language: String) = label[if (language == "zh") "zh-CN" else "en-US"] ?: id
+    /** [language]: `words_language`. An interface from before Traditional Chinese has the Simplified name for it. */
+    fun title(language: String) = label[language] ?: (if (language == "zh-TW") label["zh-CN"] else null) ?: label["en-US"] ?: id
 
     companion object {
         /** Those that cannot be read are left out; with none there is no bar here, and the web draws its own. */

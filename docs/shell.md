@@ -315,6 +315,11 @@ The last tag is kept, one for both places, so that the next start has it before 
 language the app has no words in, the system's order of languages decides. Every word is read through `Context.words` (`Words`);
 `WordsTest` holds that.
 
+There are three: English, Simplified Chinese (`values-zh`) and Traditional Chinese (`values-b+zh+Hant`). Android goes by the script,
+also where a tag only implies it: `zh-TW`, `zh-HK`, `zh-MO` and every `zh-Hant` get the Traditional words, and never those of
+`values-zh`, so no folder for a region is needed. They have Taiwan's words, the same as Core's interface. A new word goes into all
+three files; `WordsTest` compares them.
+
 What the system draws stays in the system's language: its question about notices, the sheets for sharing and for files, the web
 view's own dialogs and menus, the app's name under its icon.
 

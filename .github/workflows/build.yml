@@ -1,9 +1,10 @@
-# Builds the app with Core's interface and runs the unit tests. For a tag v* it also makes the packages of that release, without any signature, and puts
-# them into a draft (docs/release.md). Nothing is signed for the store, and nothing is published.
+# Builds the app with Core's interface and runs the unit tests, for a pull request and on main. For a tag v* it only makes the packages of that release, if
+# this passed for its commit on main, without any signature, and puts them into a draft (docs/release.md). Nothing is signed for the store, and nothing is published.
 name: Build
 
 on:
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
   push:
     branches: [main]
     tags: ['v*']
@@ -12,8 +13,14 @@ on:
 permissions:
   contents: read
 
+# A newer push takes the place of the one before, never of a release.
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
   build:
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -69,9 +76,41 @@ jobs:
           name: PetalBook-debug
           path: app/build/outputs/apk/play/debug/app-play-debug.apk
           if-no-files-found: error
-      # The interface and the engine that were tested are the ones that the release gets.
-      - if: github.ref_type == 'tag'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+
+  # Nothing is tested again for a release. Only the run of main counts.
+  parts:
+    name: Interface and engine of the release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check that main passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --event push --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          [ "$n" -ge 1 ] || { echo "::error::No successful Build of main for $GITHUB_SHA. Wait for it or repair it, then run this again."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # What Core's build asks for.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          cache: false
+      - run: scripts/web.sh
+      # The engine, with the NDK that the script names.
+      - run: |
+          ndk=$(sed -nE 's/^go=.* ndk=([0-9.]+) .*/\1/p' scripts/engine.sh)
+          [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+          env -u ANDROID_NDK_HOME scripts/engine.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vendor
           path: vendor/
@@ -83,7 +122,7 @@ jobs:
   packages:
     name: Packages of the release
     if: github.ref_type == 'tag'
-    needs: build
+    needs: parts
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release

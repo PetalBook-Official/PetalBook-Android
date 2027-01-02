@@ -6,7 +6,7 @@ A release is made by a tag and sent out by a click. `v1.2.0-rc.1` is a candidate
 
 **There can be candidates only, for now.** The build for testers keeps spaces on the device and the release does not yet, as it has no engine: a tester who got the release would no longer see them. The build refuses the tag of a release and says so, and nothing goes out. That ends by itself once the release has the engine (`KEEPS_SPACES`).
 
-1. A tag `v*` on `main` starts [`build.yml`](../.github/workflows/build.yml): the tests, then both packages, unsigned, in a **draft** release with their sums and a proof (attestation) that this run made them from this tag.
+1. A tag `v*` on `main` starts [`build.yml`](../.github/workflows/build.yml): both packages, unsigned, in a **draft** release with their sums and a proof (attestation) that this run made them from this tag. It tests nothing again: it stops unless the same workflow passed on `main` for that commit.
 2. The owner looks at the draft, and signs the package for the website if its key is not on GitHub (below).
 3. Publishing the draft starts [`publish.yml`](../.github/workflows/publish.yml). It checks the proof first, then signs and sends exactly those files:
 
